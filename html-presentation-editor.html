@@ -79,9 +79,9 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;pad
 .selectionPath:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:4px;color:var(--muted);font-size:.85rem}
 .selectionPath button{padding:2px 6px;min-height:24px}
 #showElementCode[hidden],#showCode[hidden]{display:none}
-body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]) #stylePanel{display:none}
+body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]):not([data-block-selected]) #stylePanel{display:none}
 body[data-fragment-selected] #stylePanel{display:none}
-#fragmentHint[hidden]{display:none}
+#fragmentHint[hidden],#blockHint[hidden]{display:none}
 body[data-box-selected] #textDesign,body[data-box-selected] #textMore,body[data-box-selected] #styleMore>summary,body:not([data-box-selected]) #boxLayout{display:none}
 body[data-box-selected] #appearanceTitle{margin-top:0}
 #imagePanel[hidden],#linePanel[hidden],#tableBorderPanel[hidden],#tableBorderOuter[hidden],#tableBorderPanel [hidden],#borderLayout[hidden],#linePanel [hidden]{display:none!important}
@@ -308,7 +308,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
    <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><div class="emptyBody"><p id="emptyTitle">プレビューで直したい文字・画像・表をクリック</p><p id="emptyReason" class="msg" hidden></p><div class="row emptyActions"><button id="emptyOpen" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg>開く</button><button id="emptyPaste" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>貼り付け</button><button id="emptyOpenCode" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソースを開く</button><button id="emptyStopJs" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>JSを停止</button></div></div></div>
   <section class="card" data-card="text" aria-labelledby="textHead"><div class="cardHead" id="textHead"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章<span class="badge" data-for="text">未反映</span></div>
-   <p id="fragmentHint" class="msg" hidden>この部分の文字だけを変えます。段落全体の書式は変更できません。</p>
+   <p id="fragmentHint" class="msg" hidden>この部分の文字だけを変えます。</p>
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
    <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
   </section>
@@ -359,6 +359,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
    <p id="tableStatus" class="msg" role="status" aria-live="polite"></p>
   </section>
   <details id="stylePanel" class="card" open><summary class="cardHead" title="空欄・「変更しない」は現在の指定を維持します"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg><span id="stylePanelLabel">文字・デザイン</span><span class="badge" data-for="design">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
+   <p id="blockHint" class="msg" hidden>装飾部分に個別の書式がある場合、その部分は変わりません。</p>
    <fieldset id="styleFields" disabled>
     <div id="textDesign">
     <div class="styleGrid">
@@ -580,6 +581,9 @@ const all=d=>Array.from(d.querySelectorAll('*'));
   if(Array.from(el.children).some(c=>c.namespaceURI!=='http://www.w3.org/1999/xhtml'||c.matches(excluded+',svg,math,base,iframe,frame,frameset,object,embed,portal,link,meta[http-equiv]')))return [];
   return Array.from(el.childNodes).flatMap((n,i)=>n.nodeType===3&&n.data.trim()?[i]:[]);
  }
+ const blockTags=new Set('P H1 H2 H3 H4 H5 H6 LI DT DD BLOCKQUOTE FIGCAPTION CAPTION'.split(' '));
+ function blockKind(el,slots){return blockTags.has(el?.tagName)&&(slots??fragmentIndexes(el)).length>0}
+ function targetKind(el,slots){return selectionKind(el)??(blockKind(el,slots)?'block':null)}
  function locateFragment(s,index,nodeIndex,old){
   const doc=parse(s),base=all(doc)[index],node=base?.childNodes[nodeIndex];
   if(!fragmentIndexes(base).includes(nodeIndex)||node?.nodeType!==3||node.data!==old)throw Error('元ソースに対応する文章の一部分ではありません。');
@@ -617,7 +621,7 @@ const all=d=>Array.from(d.querySelectorAll('*'));
   if(!doc.isEqualNode(after)||all(after)[index]?.childNodes[nodeIndex]?.data!==value)throw Error('修正でHTML構造が変化するため中止しました。');
   return next;
  }
- function designableSelection(){return selected?.kind==='text'||selected?.kind==='box'}
+ function designableSelection(){return selected?.kind==='text'||selected?.kind==='box'||selected?.kind==='block'}
 function escapeText(v){return v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
 function decodeRaw(raw){const t=document.createElement('textarea');t.innerHTML='x'+raw;return t.textContent.slice(1)}
 function sameTree(a,b){return a.documentElement.outerHTML===b.documentElement.outerHTML}
@@ -953,7 +957,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  }
  function patchLine(s,target,action){
   const doc=parse(s),elements=all(doc),el=elements[target.index];
-  if(!lineAllowed(el)||el.localName!==target.tag||selectionKind(el)!==target.kind)throw Error('区切り線を安全に操作できない位置です。');
+  if(!lineAllowed(el)||el.localName!==target.tag||targetKind(el)!==target.kind)throw Error('区切り線を安全に操作できない位置です。');
   const span=locateStartTag(s,doc,target.index,el),path=tableElementPath(el.parentElement);
   let next=null;
   if(action==='delete'){
@@ -1224,7 +1228,7 @@ function patchDesign(s,index,oldText,pairs){
  function patchLocatedAttributes(s,target,changesFor){
   const doc=parse(s),base=all(doc)[target.index];
   const error='開始タグを安全に特定できません。要素を選び直してください。';
-  if(target.source!==s||selectionKind(base)!==target.kind||base.localName!==target.tag)throw Error(error);
+  if(target.source!==s||targetKind(base)!==target.kind||base.localName!==target.tag)throw Error(error);
   const {start,end}=target.range;
   const tag=readStartTag(s,start+base.localName.length+1,base);
   if(tag?.end!==end)throw Error(error);
@@ -1325,12 +1329,14 @@ function applyDesign(){
   if(!designableSelection()||!ready||pending||textDirty()||codeDirty()||tableDirty()||tableComposing||rendered!==source)return; textGroup=null;codeGroup=null;
  try{
   const pairs=designInput();if(!pairs.length){$('styleStatus').textContent='変更したい項目を入力してください。';return}
-   const patch=selected.kind==='box'?patchBoxDesign(source,selected,pairs):patchDesign(source,selected.index,selected.old,pairs);
+   const block=selected.kind==='block';
+   const patch=block||selected.kind==='box'?patchBoxDesign(source,selected,pairs):patchDesign(source,selected.index,selected.old,pairs);
+   const expected=block?previewModel(source,attr).elements[selected.index].outerHTML:null;
   if(new TextEncoder().encode(patch.next).length>MAX)throw Error('変更後のHTMLが2MiBを超えます。');
   const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
    pending={kind:'design',seq,next:patch.next,before:source,id:selected.id,range:patch.range,timer:setTimeout(()=>render('デザイン変更の応答がないため中止しました。',false,previewScroll),2500)};
   refresh();$('styleStatus').textContent='デザイン変更を確認中…';
-  frame.contentWindow.postMessage({key:session,kind:'design',id:selected.id,old:selected.old,oldStyle:patch.old,style:patch.nextStyle,pairs,seq},'*');
+  frame.contentWindow.postMessage({key:session,kind:'design',id:selected.id,old:selected.old,oldStyle:patch.old,style:patch.nextStyle,pairs,seq,expected},'*');
  }catch(err){$('styleStatus').textContent=err.message;refreshEditState()}
 }
 
@@ -1456,12 +1462,12 @@ function validScrollSnapshot(v){
    const fragment=nodeIndex===null?null:fragmentNode(el,nodeIndex);
    if(nodeIndex!==null&&!fragment)return false;
    const selection=fragment?'fragment':kinds.get(id);
-   if(selection==='fragmentHost')return false;
+   if(selection==='fragmentHost'||selection==='block'&&(from===undefined||!fragmentChildren(el,id)))return false;
    const value=fragment?fragment.data:selection==='text'?el.textContent:null;
    send('selected',{id,selection,value,node:fragment?nodeIndex:null,from,tableChild,current:['image','table','fragment'].includes(selection)?null:currentStyle(el)});
    return true;
   }
-  function hoverTarget(e){const fragment=hitFragment(e),el=fragment?.node??(selectable(e.target)&&kinds.get(e.target.getAttribute(attribute))!=='fragmentHost'?e.target:null);targets.hover=el!==targets.sel?el:null;placeMarks()}
+  function hoverTarget(e){const fragment=hitFragment(e),el=fragment?.node??(selectable(e.target)&&!['fragmentHost','block'].includes(kinds.get(e.target.getAttribute(attribute)))?e.target:null);targets.hover=el!==targets.sel?el:null;placeMarks()}
   document.addEventListener('mouseover',hoverTarget,true);
   document.addEventListener('mousemove',hoverTarget,true);
  document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
@@ -1511,7 +1517,7 @@ function validScrollSnapshot(v){
     return;
    }
    const child=originals.get(d.from), ancestor=originals.get(d.id);
-   const self=ancestor===child&&d.self===true&&fragmentOriginals.has(d.from)&&['box','table'].includes(kinds.get(d.from));
+   const self=ancestor===child&&d.self===true&&fragmentOriginals.has(d.from)&&['box','table','block'].includes(kinds.get(d.from));
    if(!selectable(child)||unique(d.from)!==child||!ancestor||(!self&&(ancestor===child||!ancestor.contains(child)))||!reportSelection(ancestor,d.from)){
     send('parent-unavailable',{from:d.from});
    }
@@ -1547,11 +1553,12 @@ function validScrollSnapshot(v){
     if(d.kind==='image'){void applyPreviewImage(d);return}
     if(d.kind==='design'){
     const el=originals.get(d.id), kind=kinds.get(d.id);
-    const sameContent=kind==='box'?d.old===null:kind==='text'&&el?.textContent===d.old;
+    const sameContent=kind==='block'?d.old===null&&typeof d.expected==='string'&&fragmentChildren(el,d.id)&&el.outerHTML===d.expected:
+     kind==='box'?d.old===null:kind==='text'&&el?.textContent===d.old;
     if(!sameContent||!selectable(el)||unique(d.id)!==el||el.getAttribute('style')!==d.oldStyle||typeof d.style!=='string'||typeof d.seq!=='string'||!Array.isArray(d.pairs)){
      send('reject',{seq:d.seq});return;
     }
-    const position=kind==='box'||d.pairs.some(([p])=>/^border-(top|right|bottom|left)-/.test(p))?scrollState():null;
+    const position=kind==='box'||kind==='block'||d.pairs.some(([p])=>/^border-(top|right|bottom|left)-/.test(p))?scrollState():null;
     el.setAttribute('style',d.style);
     const computed=getComputedStyle(el), probe=document.createElement('span');
     probe.style.cssText=d.style;
@@ -1578,7 +1585,7 @@ function validScrollSnapshot(v){
   const doc=parse(s),elements=all(doc),notice=warnings(doc);
   const candidates=[];
   for(let i=0;i<elements.length;i++){
-   const slots=fragmentIndexes(elements[i]),kind=selectionKind(elements[i])||(slots.length?'fragmentHost':null);
+   const slots=fragmentIndexes(elements[i]),kind=targetKind(elements[i],slots)||(slots.length?'fragmentHost':null);
    if(kind){const id=String(i);elements[i].setAttribute(attribute,id);candidates.push(slots.length?[id,kind,slots]:[id,kind])}
   }
  // Strip active elements/redirects in preview only. Original source is untouched. Trusted mode still restricts network and navigation.
@@ -1606,7 +1613,7 @@ function clearSelection(msg){cancelText();textGroup=null;textComposing=false;sel
 function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?'JS実行中（信頼済み資料のみ）':'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending;$('reset').disabled=!!pending;$('paste').disabled=!!pending;refreshEditState();}
 function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
  function acceptSelection(d){
-  if(typeof d.id!=='string'||!/^\d{1,7}$/.test(d.id))return;
+  if(typeof d.id!=='string'||!/^\d{1,7}$/.test(d.id)||d.selection==='block'&&(typeof d.from!=='string'||d.tableChild===true))return;
   if(d.from!==undefined){
    if(!selected||selected.id!==d.from)return;
    const allowed=d.tableChild===true?selected.tag==='table'&&selected.table?.cells?.some(row=>row.includes(d.id)):selected.parents.some(p=>p.id===d.id);
@@ -1616,7 +1623,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
   if(selected?.id===d.id&&selected.kind===d.selection&&selected.node===(d.node??null)&&selected.old===d.value){updateSelectionStyle(d.current);syncChrome();return}
   if(!discardDraftOK())return;
   try{
-   const doc=parse(source), elements=all(doc), index=Number(d.id), el=elements[index],baseKind=selectionKind(el);
+   const doc=parse(source), elements=all(doc), index=Number(d.id), el=elements[index],baseKind=targetKind(el);
    const isFragment=d.selection==='fragment',kind=isFragment?'fragment':baseKind,isText=kind==='text'||isFragment;
    const node=isFragment?d.node:null;
    if(!kind||kind!==d.selection||(isText?(typeof d.value!=='string'||d.value.length>=MAX||(isFragment?!Number.isInteger(node)||!fragmentIndexes(el).includes(node)||el.childNodes[node]?.data!==d.value:el.textContent!==d.value)):d.value!==null))throw Error('動的な要素または対応不明な要素です。');
@@ -1624,11 +1631,18 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    const parents=[];
    if(!trusted){
     for(let parent=el.parentElement;parent&&parent!==doc.body;parent=parent.parentElement){
-     const parentKind=selectionKind(parent);
-     if(parentKind==='box'||parentKind&&tableSelectionTags.has(parent.localName))parents.unshift({id:String(elements.indexOf(parent)),tag:parent.localName});
+     const kind=targetKind(parent);
+     if(['box','table','block'].includes(kind))parents.unshift({id:String(elements.indexOf(parent)),tag:parent.localName,kind});
     }
    }
-   if(isFragment&&['box','table'].includes(baseKind))parents.push({id:d.id,tag:el.localName});
+   if(isFragment&&['box','table','block'].includes(baseKind))parents.push({id:d.id,tag:el.localName,kind:baseKind});
+   if(isFragment){
+    const blockParent=parents.findLast(({id,kind})=>{
+     if(kind!=='block')return false;
+     try{locateStartTag(source,doc,Number(id),elements[id]);return true}catch{return false}
+    });
+    $('fragmentHint').textContent='この部分の文字だけを変えます。'+(blockParent?'全体の書式は、階層の［'+tagLabels[blockParent.tag]+'］から変更できます。':'');
+   }
    const pathHadFocus=$('selectionPath').contains(document.activeElement);
    cancelText();textGroup=null;textComposing=false;
    selected={index,id:d.id,kind,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,table:isFragment?null:selectedTable(el,elements),lineAllowed:!isFragment&&lineAllowed(el)};
@@ -1639,7 +1653,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
    $('value').value=isText?d.value:'';
    $('value').disabled=!isText;
-   $('status').textContent=isText?'文章を選択しました。右の欄で修正できます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右のデザインで色や余白を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':'選択しました。';
+   $('status').textContent=isText?'文章を選択しました。右の欄で修正できます。':kind==='block'?tagLabels[el.localName]+'を選択しました。右の文字・デザインで書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右のデザインで色や余白を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':'選択しました。';
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPath').querySelector('button:last-of-type')||$('showElementCode')).focus();
@@ -1794,7 +1808,10 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
  }
 function syncSwatch(id){const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id],wrap=document.querySelector('.swatch[data-for="'+id+'"]');const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;wrap.classList.toggle('unset',!show);wrap.classList.toggle('current',!ok&&!!show);if(show)$(id+'Pick').value=show}
 function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';else delete b[k]};
- set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',selected?.kind==='fragment');$('fragmentHint').hidden=selected?.kind!=='fragment';set('boxSelected',selected?.kind==='box');set('busy',!!pending);set('trusted',trusted);set('diff',source!==saved);set('notice',!!$('notice').textContent);
+ const block=selected?.kind==='block',fragment=selected?.kind==='fragment';
+ set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',fragment);set('boxSelected',selected?.kind==='box');set('blockSelected',block);
+ $('blockHint').hidden=!block;$('fragmentHint').hidden=!fragment;
+ set('busy',!!pending);set('trusted',trusted);set('diff',source!==saved);set('notice',!!$('notice').textContent);
  set('textDirty',textDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());set('imageDirty',imageDirty());$('imagePanel').hidden=selected?.kind!=='image';
  set('tableDirty',tableDirty());
  $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
@@ -1807,6 +1824,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
 // A new selection starts at the top of the panel, so the first card is always in view.
 let panelSelection='';
 function syncPanelScroll(){const k=selected?session+'|'+selected.id+'|'+selected.kind+'|'+(selected.node??''):'';if(k===panelSelection)return;panelSelection=k;document.querySelector('aside').scrollTop=0;
+ if(selected?.kind==='block')$('stylePanel').open=true;
  $('styleMore').open=false;$('tablePickerPanel').open=false;if(selected?.kind==='table'&&selected.tag==='table')$('tableBorderPanel').open=true}
 // Guidance shown in place of the cards while nothing is selected. Text only; it never changes the document.
 let emptyNote='';
