@@ -808,6 +808,84 @@ test('24 プレビューのホバー枠・選択枠と保存内容への非混�
     Array.from(document.querySelectorAll('hpe-mark')).every((m) => !m.style.outline.includes('solid') || m.style.display === 'none')), true));
 });
 
+test('25 親要素の選択・同じ開始タグの識別・未反映入力の保護', async (page) => {
+  const tag = "<DIV class=card title='大 > 小 &amp; 中'>";
+  const raw = html('<!-- ' + tag + ' -->' +
+    '<section id="sample"><style>.card{padding:24px}.card p{margin:0}</style>' +
+    tag + '<p>同じ文章</p></DIV>' + tag + '<p>同じ文章</p></DIV></section>');
+  await paste(page, raw);
+  const box = preview(page).locator('.card').nth(1);
+  await pick(page, '.card:nth-of-type(2) p', '同じ文章');
+  const path = field(page, 'selectionPath');
+  const parent = path.getByRole('button', { name: 'ブロック' });
+  assert.deepEqual(await path.getByRole('button').allTextContents(), ['セクション', 'ブロック']);
+  assert.equal(await path.locator('[aria-current]').innerText(), '段落');
+  await screenshot(page, '17-parent-selection');
+  await field(page, 'live').uncheck();
+  await field(page, 'value').fill('未反映の文章');
+  await Promise.all([answer(page, false, /まだ反映していない/), parent.click()]);
+  assert.equal(await field(page, 'value').inputValue(), '未反映の文章');
+  await parent.focus();
+  await Promise.all([answer(page, true, /まだ反映していない/), parent.press('Enter')]);
+  await status(page, 'selKindText', /ブロック/);
+  assert.equal(await path.locator('[aria-current]').innerText(), 'ブロック');
+  assert.equal(await field(page, 'value').isDisabled(), true);
+  assert.equal(await field(page, 'stylePanel').isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'セクション');
+  await click(page, 'showElementCode');
+  const code = field(page, 'code');
+  const selectedCode = () => code.evaluate(el => [el.selectionStart, el.value.slice(el.selectionStart, el.selectionEnd)]);
+  assert.deepEqual(await selectedCode(), [raw.lastIndexOf(tag), tag]);
+  await until(async () => assert.equal(await box.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const mark = Array.from(document.querySelectorAll('hpe-mark')).find(m => m.style.outline.includes('solid'));
+    return mark?.style.display === 'block' && Math.abs(mark.getBoundingClientRect().top - r.top) < 1;
+  }), true));
+  await preview(page).locator('.card').first().click({ position: { x: 5, y: 5 } });
+  await until(async () => assert.match(await field(page, 'status').innerText(), /開始タグを特定/));
+  await click(page, 'showElementCode');
+  assert.deepEqual(await selectedCode(), [raw.indexOf(tag, raw.indexOf('-->')), tag]);
+  await path.getByRole('button', { name: 'セクション' }).click();
+  await status(page, 'selKindText', /セクション/);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
+test('26 長い埋め込み画像の開始タグ・BOM/CRLF・保存の同一性', async (page) => {
+  const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  const data = 'data:image/gif;base64,' + Buffer.concat([gif, Buffer.alloc(72 * 1024)]).toString('base64');
+  const tag = '<IMG id=art\r\n alt="画像 &amp; 図" src="' + data + '" />';
+  const raw = '\uFEFF' + html('<style>#art{width:40px;height:40px}</style>\n<figure>' + tag + '</figure>').replace(/\r?\n/g, '\r\n');
+  await loadPayload(page, 'image.html', Buffer.from(raw));
+  const image = preview(page).locator('#art');
+  await until(async () => assert.equal(await image.evaluate(el => el.naturalWidth), 1));
+  await image.click();
+  await status(page, 'selKindText', /画像/);
+  await click(page, 'showElementCode');
+  assert.equal(await field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), tag.replace(/\r\n/g, '\n'));
+  assert.deepEqual(await download(page, 'image-edited.html'), Buffer.from(raw));
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
+test('27 開始タグを照合できない要素と資料JS実行時の選択制限', async (page) => {
+  const raw = html('<style>.box{padding:24px}</style>' +
+    '<div id="bad" class="box" CLASS="重複"><p>要素の中の文章</p></div>' +
+    '<div id="ok" class="box"><p>選べる文章</p></div><table><tr><td>セル</td></tr></table>');
+  await paste(page, raw);
+  await preview(page).locator('#bad').click({ position: { x: 5, y: 5 } });
+  await status(page, 'status', /開始タグを安全に特定できません/);
+  assert.equal(await field(page, 'showElementCode').isVisible(), false);
+  assert.equal(await preview(page).locator('tbody').evaluate(el => Array.from(el.attributes).some(a => a.name.startsWith('data-hpe-'))), false);
+  await trusted(page);
+  await preview(page).locator('#ok').click({ position: { x: 5, y: 5 } });
+  await status(page, 'status', /直接編集できません/);
+  await pick(page, '#ok p', '選べる文章');
+  assert.equal(await field(page, 'selectionPath').isVisible(), false);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));

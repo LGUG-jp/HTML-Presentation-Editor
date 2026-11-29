@@ -1,4 +1,4 @@
-# 0.1a6 ブラウザ回帰テスト
+# ブラウザ回帰テスト
 
 リポジトリのルートから実行します。Node.js と Playwright 1.62.1、Windows にインストール済みの Chrome / Edge を使用します。Playwright は開発用で、配布ファイルには含まれません。
 
@@ -28,4 +28,4 @@ node tests/browser-qa.cjs chrome
 Remove-Item Env:QA_SCREENSHOTS
 ```
 
-使用資料は [3ページの合成資料](fixtures/ui-regression.html)、[スクロール検証資料](fixtures/scroll-regression.html) と、スクリプト内で生成する小さな合成HTMLです。結果・画面・手動確認の残項目は [QAレポート](../docs/QA-REPORT-0.1a6.md) を参照してください。
+使用資料は [3ページの合成資料](fixtures/ui-regression.html)、[スクロール検証資料](fixtures/scroll-regression.html) と、スクリプト内で生成する合成HTMLです。ケース25〜27は親選択、長い画像の開始タグ、安全に照合できない要素の拒否を扱います。 [0.1a7の検証記録](../docs/ELEMENT-SELECTION-0.1a7.md) · [0.1a6のQAレポート](../docs/QA-REPORT-0.1a6.md)
