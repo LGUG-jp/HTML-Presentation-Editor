@@ -1165,6 +1165,222 @@ test('33 画像ファイルの読み込み中に選択を変えても反映し�
   await history(page, 0, 0);
 });
 
+const tableAction = (page, name) => page.locator('[data-table-action="' + name + '"]');
+const tableSelection = (page, name) => field(page, 'selectionPath').getByRole('button', { name, exact: true });
+async function tableApplied(page) {
+  try {
+    await status(page, 'status', /表を反映しました/);
+  } catch (error) {
+    error.message += '\n表の状態: ' + await field(page, 'tableStatus').textContent();
+    throw error;
+  }
+}
+
+test('34 表の行・列を変更し保存とUndo/Redoを照合', async (page, tmp) => {
+  const head = '<tr><th id="header" style="text-align:right" scope="col">同じ</th><th>同じ</th></tr>';
+  const first = '<tr id="row" data-row="a"><td id="first" class="donor" data-value="a" onclick="return false" style="padding-left:4px; border:1px solid">同じ</td><td>同じ</td></tr>';
+  const second = '<tr><td id="second">同じ</td><td>同じ</td></tr>';
+  const foot = '<tr><td id="foot">同じ</td><td>同じ</td></tr>';
+  const newHead = '<tr><th style="text-align: right;"></th><th></th></tr>';
+  const newBody = '<tr><td style="padding-left: 4px;"></td><td></td></tr>';
+  const raw = '\uFEFF' + html([
+    '<style>th,td{min-width:70px;height:25px}#scroller{height:240px;width:400px;overflow:auto}#area{width:800px;min-height:850px}#top{height:200px}body{min-height:1500px}</style>',
+    '<div id="scroller"><div id="area"><div id="top"></div><table id="target"><caption>確認</caption><!-- <tr><td>同じ</td></tr> -->',
+    '<thead>' + head + '</thead>', first, second, '<tfoot>' + foot + '</tfoot></table></div></div>',
+    '<table id="other"><tbody><tr><td>同じ</td></tr></tbody></table><script>window.demo=1;</script>',
+  ].join('\n')).replace(/\n/g, '\r\n');
+  await loadPayload(page, 'table.html', Buffer.from(raw));
+  await field(page, 'zoomLevel').selectOption('1.25');
+  await pick(page, '#header', '同じ');
+  await tableSelection(page, '行').click();
+  await status(page, 'tablePosition', /見出し・1行目/);
+  assert.equal(await tableAction(page, 'column-before').isVisible(), false);
+  await tableAction(page, 'row-before').click();
+  await tableApplied(page);
+  const withHead = raw.replace(head, newHead + head);
+  assert.equal(await source(page), withHead);
+  await history(page, 1, 0);
+
+  await pick(page, '#first', '同じ');
+  await tableAction(page, 'row-after').click();
+  await tableApplied(page);
+  const withRow = withHead.replace(first, first + newBody);
+  assert.equal(await source(page), withRow);
+  await history(page, 2, 0);
+  assert.deepEqual(await preview(page).locator('#target').evaluate(el => Array.from(el.children, child => child.localName)),
+    ['caption', 'thead', 'tbody', 'tfoot']);
+
+  await pick(page, '#first', '同じ');
+  const pos = async () => (await frame(page)).evaluate(() => {
+    const el = document.getElementById('scroller');
+    return [scrollX, scrollY, el.scrollLeft, el.scrollTop];
+  });
+  await (await frame(page)).evaluate(() => {
+    scrollTo(0, 40);
+    document.getElementById('scroller').scrollTo(6, 120);
+  });
+  await until(async () => assert.deepEqual(await pos(), [0, 40, 6, 120]));
+  const lastCell = /(<\/t[dh]>)(?=<t[dh][ >])/;
+  const rows = [newHead, head, first, newBody, second, foot];
+  const newCells = ['<th style="text-align: right;"></th>', '<th style="text-align: right;"></th>',
+    '<td style="padding-left: 4px;"></td>', '<td style="padding-left: 4px;"></td>', '<td></td>', '<td></td>'];
+  let withColumn = withRow;
+  for (const [i, row] of rows.entries()) {
+    // Replace the whole occurrence, including its row tags, to keep duplicate values distinguishable.
+    withColumn = withColumn.replace(row, row.replace(lastCell, '$1' + newCells[i]));
+  }
+  await tableAction(page, 'column-after').click();
+  await tableApplied(page);
+  assert.equal(await source(page), withColumn);
+  assert.deepEqual(await pos(), [0, 40, 6, 120]);
+  assert.equal(await field(page, 'zoomLevel').inputValue(), '1.25');
+  await history(page, 3, 0);
+  const saved = await download(page, 'table-edited.html');
+  assert.deepEqual(saved, Buffer.from(withColumn));
+  const savedPath = path.join(tmp, 'table-edited.html');
+  await fs.writeFile(savedPath, saved);
+  const standalone = await page.context().newPage();
+  try {
+    await standalone.goto(pathToFileURL(savedPath).href);
+    assert.equal(await standalone.locator('#target tbody tr').count(), 3);
+    assert.deepEqual(await standalone.locator('#target tr').evaluateAll(list => list.map(row => row.cells.length)), [3, 3, 3, 3, 3, 3]);
+  } finally {
+    await standalone.close();
+  }
+  assert.equal(await preview(page).locator('#target tbody').evaluate(el =>
+    Array.from(el.attributes).some(a => a.name.startsWith('data-hpe-'))), false);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), withRow);
+  assert.deepEqual(await pos(), [0, 40, 6, 120]);
+  await history(page, 2, 1);
+  await click(page, 'redo');
+  await ready(page);
+  assert.equal(await source(page), withColumn);
+  assert.deepEqual(await pos(), [0, 40, 6, 120]);
+  await history(page, 3, 0);
+
+  await preview(page).locator('#first + td').click();
+  await status(page, 'tablePosition', /3行目・2列目/);
+  await Promise.all([answer(page, false, /2列目の6セル/), tableAction(page, 'column-delete').click()]);
+  await history(page, 3, 0);
+  await Promise.all([answer(page, true, /2列目の6セル/), tableAction(page, 'column-delete').click()]);
+  await tableApplied(page);
+  assert.equal(await source(page), withRow);
+  await history(page, 4, 0);
+  await pick(page, '#first', '同じ');
+  await tableAction(page, 'column-before').click();
+  await tableApplied(page);
+  assert.deepEqual(await preview(page).locator('#target tr').evaluateAll(list => list.map(r => r.cells.length)), [3, 3, 3, 3, 3, 3]);
+  assert.equal(await preview(page).locator('#first').evaluate(el => el.previousElementSibling.outerHTML.includes('padding-left: 4px;')), true);
+  await click(page, 'undo');
+  await ready(page);
+  await preview(page).locator('#target tbody tr').nth(1).locator('td').first().click();
+  await status(page, 'tablePosition', /4行目・1列目/);
+  await Promise.all([answer(page, true, /4行目の2セル/), tableAction(page, 'row-delete').click()]);
+  await tableApplied(page);
+  assert.equal(await source(page), withHead);
+  await history(page, 5, 0);
+});
+
+test('35 空欄セルを位置で選択し日本語と特殊文字を反映', async (page) => {
+  const raw = html('<style>td{min-width:60px}tr:first-child td{height:24px}</style><p>別の文章</p>' +
+    '<table id="target"><tr><td id="existing">既存の文章</td><td></td></tr><tr><td></td><td></td></tr></table>');
+  await paste(page, raw);
+  await pick(page, '#existing', '既存の文章');
+  await tableSelection(page, '表').click();
+  await status(page, 'tablePosition', /2行 × 2列/);
+  await field(page, 'tableRowNumber').fill('2');
+  await field(page, 'tableColumnNumber').fill('2');
+  await click(page, 'tablePick');
+  await status(page, 'tablePosition', /2行目・2列目/);
+  await field(page, 'tableValue').dispatchEvent('compositionstart');
+  await field(page, 'tableValue').fill('日本語 <>&');
+  assert.equal(await field(page, 'tableApply').isDisabled(), true);
+  assert.equal(await tableAction(page, 'row-after').isDisabled(), true);
+  await click(page, 'save');
+  await status(page, 'status', /未反映/);
+  await field(page, 'tableValue').dispatchEvent('compositionend');
+  await click(page, 'tableApply');
+  await tableApplied(page);
+  const expected = raw.replace('<tr><td></td><td></td></tr>', '<tr><td></td><td>日本語 &lt;&gt;&amp;</td></tr>');
+  assert.equal(await source(page), expected);
+  assert.equal(await preview(page).locator('#target tr').last().locator('td').last().textContent(), '日本語 <>&');
+  await history(page, 1, 0);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), raw);
+  await click(page, 'redo');
+  await ready(page);
+  assert.equal(await source(page), expected);
+  await pick(page, '#existing', '既存の文章');
+  await field(page, 'live').uncheck();
+  const before = await renderSource(page);
+  await manualText(page, '従来の部分更新');
+  assert.equal(await renderSource(page), before);
+  assert.equal(await source(page), expected.replace('既存の文章', '従来の部分更新'));
+  await history(page, 2, 0);
+});
+
+test('36 曖昧な表・実行時生成・変化したプレビューを拒否', async (page) => {
+  const raw = html('<style>td{min-width:40px;height:24px}</style>' +
+    '<table><tr><td id="uneven">不揃い</td><td>二</td></tr><tr><td>一</td></tr></table>' +
+    '<table><tr><td id="merged" colspan="2">結合</td></tr></table>' +
+    '<table><tr><td><table><tr><td id="nested">入れ子</td></tr></table></td></tr></table>' +
+    '<table><tr><td id="omitted">省略<td>二</td></tr></table>' +
+    '<table><colgroup><col><col></colgroup><tbody><tr><td id="columns">列定義</td><td>二</td></tr></tbody></table>' +
+    '<p id="dynamic"></p><script>document.getElementById("dynamic").innerHTML="<table><tr><td id=generated>生成</td></tr></table>";</script>');
+  await paste(page, raw);
+  for (const [id, label, reason] of [
+    ['uneven', '不揃い', /列数が揃っていない/], ['merged', '結合', /結合指定/], ['nested', '入れ子', /入れ子/],
+  ]) {
+    await pick(page, '#' + id, label);
+    await status(page, 'tablePosition', reason);
+    assert.equal(await field(page, 'tableFields').evaluate(el => el.disabled), true);
+  }
+  await pick(page, '#omitted', '省略');
+  await tableAction(page, 'row-after').click();
+  await status(page, 'tableStatus', /タグ境界を安全に特定できません/);
+  await pick(page, '#columns', '列定義');
+  await status(page, 'tablePosition', /列定義がある/);
+  assert.equal(await tableAction(page, 'column-before').isDisabled(), true);
+  assert.equal(await tableAction(page, 'row-after').isEnabled(), true);
+  assert.equal(await tableAction(page, 'row-delete').isDisabled(), true);
+  await (await frame(page)).evaluate(() => document.querySelector('#columns').nextElementSibling.textContent = '表示だけ変更');
+  await tableAction(page, 'row-after').click();
+  await status(page, 'tableStatus', /表示中の表と元ソースが一致しない/);
+  await history(page, 0, 0);
+  assert.equal(await source(page), raw);
+  await (await frame(page)).evaluate(() => document.querySelector('#columns').nextElementSibling.textContent = '二');
+  await field(page, 'preview').evaluate(iframe => {
+    Object.defineProperty(iframe, 'srcdoc', {
+      configurable: true,
+      set(value) {
+        delete this.srcdoc;
+        this.srcdoc = value.replace('>列定義</td>', '>再描画時だけ不一致</td>');
+      },
+    });
+  });
+  await tableAction(page, 'row-after').click();
+  await status(page, 'tableStatus', /変更後の表を確認できない/);
+  await until(async () => assert.equal(await preview(page).locator('#columns').textContent(), '列定義'));
+  assert.equal(await preview(page).locator('#columns').locator('xpath=ancestor::table').locator('tr').count(), 1);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  await tableAction(page, 'row-after').click();
+  await tableApplied(page);
+  assert.match(await source(page), /列定義<\/td><td>二<\/td><\/tr><tr><td><\/td><td><\/td><\/tr><\/tbody>/);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), raw);
+  await trusted(page);
+  await preview(page).locator('#generated').click();
+  await status(page, 'status', /表編集は資料のJSを停止/);
+  assert.equal(await field(page, 'tablePanel').isVisible(), false);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 1);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
