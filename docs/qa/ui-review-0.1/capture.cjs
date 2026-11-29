@@ -28,6 +28,11 @@ fs.mkdirSync(out, { recursive: true });
   const chooser = page.waitForEvent('filechooser'); await page.click('#open');
   await (await chooser).setFiles(deck); await delay(1200);
   const f = page.frameLocator('#preview');
+  // 0.1 final UI fits a wide document when it is loaded. Record that, then work at 100%:
+  // Playwright cannot click reliably inside a scaled iframe (see docs/UI-MODERNIZE-0.1a6.md).
+  await page.screenshot({ path: path.join(out, tag + '-loaded.png') });
+  console.log('loaded zoom', await page.locator('#zoomLevel').inputValue());
+  await page.selectOption('#zoomLevel', '1'); await delay(400);
   const record = async (name) => {
     await delay(500);
     const r = await page.evaluate(() => {
