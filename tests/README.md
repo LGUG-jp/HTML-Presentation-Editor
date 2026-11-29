@@ -1,0 +1,31 @@
+# 0.1a6 ブラウザ回帰テスト
+
+リポジトリのルートから実行します。Node.js と Playwright 1.62.1、Windows にインストール済みの Chrome / Edge を使用します。Playwright は開発用で、配布ファイルには含まれません。
+
+```powershell
+$qaTools = Join-Path $env:TEMP 'hpe-qa-tools'
+npm install --no-save --no-package-lock --prefix $qaTools playwright@1.62.1
+$env:NODE_PATH = Join-Path $qaTools 'node_modules'
+node tests/browser-qa.cjs chrome
+node tests/browser-qa.cjs msedge
+```
+
+Playwright がインストール済みの場合は、その `node_modules` を指定して実行できます。依存関係の準備後はテストにインターネット接続やローカルサーバーは不要です。各ケースは一時ブラウザコンテキストで単一HTMLを `file://` から開き、オフライン設定で動作を確認します。失敗した場合は終了コード1を返します。クリップボードのケースは合成HTMLをクリップボードにコピーします。
+
+特定のケースを実行する場合は `QA_CASE` に2桁の番号を、別のコミットのHTMLを検証する場合は `QA_APP` にそのファイルの絶対パスを指定します。
+
+```powershell
+$env:QA_CASE = '06'
+node tests/browser-qa.cjs chrome
+Remove-Item Env:QA_CASE
+```
+
+画面キャプチャを再生成する場合は、全件実行時に `QA_SCREENSHOTS` に出力フォルダーを指定します。指定先に同名のPNGがある場合は上書きします。
+
+```powershell
+$env:QA_SCREENSHOTS = Join-Path $env:TEMP 'hpe-qa-screenshots'
+node tests/browser-qa.cjs chrome
+Remove-Item Env:QA_SCREENSHOTS
+```
+
+使用資料は [3ページの合成資料](fixtures/ui-regression.html)、[スクロール検証資料](fixtures/scroll-regression.html) と、スクリプト内で生成する小さな合成HTMLです。結果・画面・手動確認の残項目は [QAレポート](../docs/QA-REPORT-0.1a6.md) を参照してください。

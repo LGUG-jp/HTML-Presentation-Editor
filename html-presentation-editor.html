@@ -1,13 +1,291 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a6</title>
 <style>
-:root{--ui-bg:#f2f5f9;--ui-text:#24334a;--ui-accent:#2456a6;--ui-border:#aebccc;--ui-surface:#fff}*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-text);font:15px system-ui,sans-serif}header{padding:16px 22px;background:#fff;border-bottom:1px solid #d3dce7}h1{font-size:20px;margin:0}small{color:#65758b;font-size:12px}p{margin:8px 0;line-height:1.6}button,input,textarea{font:inherit}button{padding:8px 12px;background:white;border:1px solid #aebccc;border-radius:6px;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}button.primary{background:var(--ui-accent);color:white;border-color:var(--ui-accent)}nav{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px;align-items:center}#fileName{overflow-wrap:anywhere;color:#53657c}main{display:grid;grid-template-columns:minmax(0,3fr) minmax(250px,1fr);gap:12px;padding:0 20px 12px}iframe{width:100%;height:65vh;min-height:320px;border:1px solid #aab5c5;background:white;border-radius:8px}aside,details{background:white;padding:14px;border:1px solid #d5dce6;border-radius:8px}aside h2{font-size:16px;margin:0 0 8px}textarea{width:100%;min-height:100px;padding:8px;border:1px solid #aebccc;border-radius:5px;resize:vertical}#status,#notice{white-space:pre-wrap;overflow-wrap:anywhere}#notice{font-size:13px;color:#8a4c14}details{margin:0 20px 20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:35vh;overflow:auto}#drop{border:1px dashed #aebccc;border-radius:6px;padding:7px 10px}#drop.over{background:#dbeafe}dialog{width:min(800px,calc(100% - 32px));max-height:90vh;border:1px solid #aebccc;border-radius:10px;padding:20px;color:inherit;background:white}dialog::backdrop{background:#24334a88}dialog h2{margin:0;font-size:18px}#pasteSource{min-height:220px;height:38vh;font:13px ui-monospace,monospace;white-space:pre;tab-size:2}#pasteError{color:#a12b22;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em}#pasteActions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}#editState{font-size:13px;color:#53657c}#diffDialog pre{min-height:60px;max-height:28vh;margin:4px 0 12px;padding:10px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-bg)}#diffDialog pre mark{color:inherit;white-space:pre-wrap;overflow-wrap:anywhere}#diffBefore mark{background:#fee2e2}#diffAfter mark{background:#dcfce7}#diffDialog h3{font-size:14px;margin:10px 0 0}#diffSummary{overflow-wrap:anywhere}#previewColumn{min-width:0}#codePanel{margin:8px 0 0}#codePanel summary{cursor:pointer}#code{height:30vh;min-height:150px;font:13px ui-monospace,Consolas,monospace;white-space:pre;tab-size:2}#codePanel[open]~*{min-width:0}#previewColumn:has(#codePanel[open]) iframe{height:40vh;min-height:240px}.codeTools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}.codeTools input[type=search]{min-width:100px;max-width:240px;padding:6px;border:1px solid var(--ui-border);border-radius:5px}#codeStatus{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}label.live{display:block;margin:8px 0}#source[hidden]{display:none}#stylePanel{margin:12px 0 0;padding:10px}#stylePanel summary{cursor:pointer;font-weight:600}.styleGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.styleGrid label{display:grid;gap:4px;font-size:13px;min-width:0}.styleGrid input,.styleGrid select{width:100%;min-width:0;font:inherit;padding:5px;border:1px solid var(--ui-border);border-radius:4px}#styleStatus{font-size:12px;overflow-wrap:anywhere}@media(max-width:800px){main{grid-template-columns:1fr}iframe{height:50vh}}
+:root{--bg:#eef1f5;--surface:#fff;--surface-2:#f6f8fb;--text:#1f2a37;--muted:#5b6878;--line:#d5dbe3;--line-strong:#9aa6b5;--accent:#1d5fc4;--accent-strong:#164c9e;--accent-weak:#e7effb;--danger:#b42318;--danger-weak:#fdecea;--warn:#8a5000;--warn-strong:#b45309;--warn-weak:#fff4e0;--ok:#1d7a46;--ok-weak:#e6f4ec;--focus:#1d5fc4;--radius:8px;--ctl:34px;--panel:340px;color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Segoe UI","Yu Gothic UI","Meiryo",sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh;overflow:hidden}
+p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* Buttons */
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--ctl);padding:0 10px;background:var(--surface);border:1px solid var(--line-strong);border-radius:6px;cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){background:var(--surface-2);border-color:var(--text)}
+button:disabled{background:var(--surface-2);color:#8a95a3;border-color:var(--line);border-style:dashed;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.primary:hover:not(:disabled){background:var(--accent-strong);border-color:var(--accent-strong)}
+button.primary:disabled{background:var(--surface-2);color:#8a95a3;border-color:var(--line)}
+button.icon{width:var(--ctl);padding:0}
+button.ghost{border-color:transparent;background:transparent}
+button.ghost:hover:not(:disabled){border-color:var(--line-strong)}
+button.ghost:disabled{background:transparent;border-color:transparent}
+button.danger{color:var(--danger)}
+button.danger:hover:not(:disabled){background:var(--danger-weak);border-color:var(--danger)}
+/* Header */
+header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px}
+.brand .logo{width:26px;height:26px;border-radius:6px;background:var(--accent);color:#fff;display:grid;place-items:center}
+.brand .logo .ic{width:16px;height:16px}
+h1{font-size:15px;font-weight:650;margin:0;white-space:nowrap}
+.ver{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+.file{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 160px;color:var(--muted)}
+#fileName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-weight:500}
+.dirty{display:none;align-items:center;gap:4px;flex:none;font-size:12px;color:var(--warn);background:var(--warn-weak);border-radius:999px;padding:1px 8px}
+.dirty::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--warn-strong)}
+body[data-diff] .dirty{display:inline-flex}
+nav{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.group{display:flex;align-items:center;gap:4px;padding-right:8px;border-right:1px solid var(--line)}
+#drop{display:inline-flex;align-items:center;gap:6px;height:var(--ctl);padding:0 10px;border:1px dashed var(--line-strong);border-radius:6px;color:var(--muted)}
+#drop.over{background:var(--accent-weak);border-color:var(--accent);color:var(--accent)}
+.seg{display:inline-flex;align-items:center;border:1px solid var(--line-strong);border-radius:7px;padding:2px;gap:2px;background:var(--surface-2)}
+.seg .segLabel{font-size:12px;font-weight:600;color:var(--muted);padding:0 6px}
+.seg button{height:28px;border-color:transparent;background:transparent;padding:0 8px}
+.seg button:disabled{border-style:solid;border-color:transparent}
+#safe[aria-pressed=true]{background:var(--surface);border-color:var(--line-strong);color:var(--accent);font-weight:600}
+#trusted[aria-pressed=true]{background:var(--warn-strong);border-color:var(--warn-strong);color:#fff;font-weight:600}
+/* Main layout */
+main{display:grid;grid-template-columns:minmax(0,1fr) var(--panel);min-height:0}
+#previewColumn{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;padding:10px;overflow:auto}
+#stage{position:relative;flex:1 1 auto;min-height:180px;overflow:hidden;border:1px solid var(--line-strong);border-radius:var(--radius);background:#fff}
+#stage[data-zoomed]{background:repeating-conic-gradient(#e6eaf0 0 25%,#f3f5f8 0 50%) 0 0/16px 16px}
+#preview{position:absolute;top:0;left:0;width:100%;height:100%;border:0;background:#fff;transform-origin:0 0}
+body[data-trusted] #stage{border-color:var(--warn-strong);box-shadow:0 0 0 2px var(--warn-strong)}
+.banner{display:none;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid #f0c57a;background:var(--warn-weak);color:var(--warn);border-radius:var(--radius);font-size:13px}
+body[data-notice] .banner{display:flex}
+#notice{white-space:pre-wrap;overflow-wrap:anywhere}
+/* Code panel */
+#codePanel{flex:none;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+#codePanel>summary{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;cursor:pointer;font-weight:600;list-style:none;user-select:none}
+#codePanel>summary::-webkit-details-marker{display:none}
+#codePanel>summary .chev{margin-left:auto;transition:transform .15s}
+#codePanel[open]>summary .chev{transform:rotate(180deg)}
+#codePanel[open]>summary{border-bottom:1px solid var(--line)}
+body[data-code-dirty] #codePanel{border-color:var(--warn-strong)}
+.codeBody{padding:8px 10px 10px}
+.codeTools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.codeTools .grow{flex:1}
+.search{display:inline-flex;align-items:center;gap:6px;height:var(--ctl);padding:0 8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--muted)}
+.search:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+.search input{border:0;outline:0;width:160px;min-width:60px;background:transparent;color:var(--text)}
+#code{display:block;width:100%;height:30vh;min-height:140px;margin:8px 0;padding:8px;border:1px solid var(--line-strong);border-radius:6px;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre;tab-size:2;resize:vertical}
+#code:read-only{background:var(--surface-2)}
+/* Inspector */
+aside{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;padding:12px;background:var(--surface);border-left:1px solid var(--line)}
+.inspHead{display:flex;align-items:center;gap:8px}
+.selKind{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);font-weight:600}
+body[data-selected] .selKind{background:var(--accent-weak);border-color:var(--accent);color:var(--accent)}
+.empty{display:flex;gap:10px;align-items:center;padding:12px;border:1px dashed var(--line-strong);border-radius:var(--radius);color:var(--muted);font-size:13px}
+.empty .ic{width:28px;height:28px;color:var(--accent)}
+body[data-selected] .empty{display:none}
+.card{border:1px solid var(--line);border-radius:var(--radius);padding:10px;background:var(--surface)}
+body:not([data-selected]) .card{opacity:.6}
+.cardHead{display:flex;align-items:center;gap:6px;font-weight:650;margin-bottom:8px}
+details.card>summary{list-style:none;cursor:pointer;margin-bottom:0}
+details.card>summary::-webkit-details-marker{display:none}
+details.card[open]>summary{margin-bottom:8px}
+details.card>summary .chev{margin-left:auto;transition:transform .15s}
+details.card[open]>summary .chev{transform:rotate(180deg)}
+.badge{display:none;font-size:11px;font-weight:600;color:var(--warn);background:var(--warn-weak);border:1px solid #f0c57a;border-radius:999px;padding:0 7px}
+body[data-text-dirty] .badge[data-for=text],body[data-design-dirty] .badge[data-for=design],body[data-code-dirty] .badge[data-for=code]{display:inline-block}
+body[data-text-dirty] .card[data-card=text],body[data-design-dirty] #stylePanel{border-color:var(--warn-strong);box-shadow:0 0 0 1px var(--warn-strong)}
+#value{display:block;width:100%;min-height:88px;padding:8px;border:1px solid var(--line-strong);border-radius:6px;resize:vertical;background:var(--surface)}
+#value:disabled,#value:read-only{background:var(--surface-2)}
+.row{display:flex;align-items:center;gap:6px;margin-top:8px}
+.row .grow{flex:1}
+.switch{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;white-space:nowrap}
+.switch input{appearance:none;-webkit-appearance:none;margin:0;width:32px;height:18px;border-radius:999px;background:var(--line-strong);position:relative;cursor:pointer;flex:none;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch input:checked{background:var(--accent)}
+.switch input:checked::after{transform:translateX(14px)}
+.switch input:disabled{opacity:.5;cursor:not-allowed}
+#styleFields{border:0;padding:0;margin:0;min-width:0}
+.grpTitle{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 4px}
+.grpTitle:first-child{margin-top:0}
+.styleGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
+.fld{display:grid;gap:3px;min-width:0}
+.fld>.lab{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+.fld>.lab .ic{width:15px;height:15px}
+.glyph{width:15px;text-align:center;font-size:13px;line-height:1;color:var(--text)}
+.ctl{display:flex;align-items:center;gap:4px;min-width:0;height:32px;padding:0 6px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface)}
+.ctl:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+.ctl input{flex:1;min-width:0;width:100%;border:0;outline:0;padding:0;background:transparent}
+.ctl .unit{font-size:11px;color:var(--muted)}
+.styleGrid select{width:100%;min-width:0;height:32px;padding:0 4px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface)}
+#styleFields:disabled .ctl,#styleFields:disabled select{background:var(--surface-2);border-color:var(--line)}
+.fld input::placeholder{color:#8a95a3}
+.swatch{position:relative;flex:none;width:22px;height:22px;border-radius:4px;overflow:hidden;border:1px solid var(--line-strong)}
+.swatch input{position:absolute;inset:-6px;width:34px;height:34px;padding:0;border:0;cursor:pointer;background:none}
+.swatch.unset::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,#fff 45%,var(--danger) 45% 55%,#fff 55%)}
+#styleFields:disabled .swatch input{cursor:not-allowed}
+.msg{font-size:12px;color:var(--muted);overflow-wrap:anywhere;white-space:pre-wrap;margin-top:6px}
+.msg:empty{display:none}
+[data-tone=error]{color:var(--danger)}
+[data-tone=warn]{color:var(--warn)}
+[data-tone=ok]{color:var(--ok)}
+.msg[data-tone]::before,#status[data-tone]::before{display:inline-grid;place-items:center;width:15px;height:15px;margin-right:5px;border-radius:50%;font-size:10px;font-weight:700;color:#fff;vertical-align:-2px}
+[data-tone=error]::before{content:"!";background:var(--danger)}
+[data-tone=warn]::before{content:"!";background:var(--warn-strong)}
+[data-tone=ok]::before{content:"✓";background:var(--ok)}
+[data-tone=""]::before{display:none!important}
+/* Status bar */
+footer{display:flex;align-items:center;gap:12px;min-height:30px;padding:4px 12px;background:var(--surface);border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+#status{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+#status[data-tone=error]{color:var(--danger)}
+#editState{white-space:nowrap}
+body[data-busy] #status::after{content:"";display:inline-block;width:10px;height:10px;margin-left:6px;border:2px solid var(--line-strong);border-top-color:var(--accent);border-radius:50%;animation:hpe-spin .8s linear infinite;vertical-align:-1px}
+@keyframes hpe-spin{to{transform:rotate(360deg)}}
+body[data-busy]{cursor:progress}
+.jsChip{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;padding:1px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line)}
+.jsChip .ic{width:13px;height:13px}
+.jsChip .on{display:none}
+body[data-trusted] .jsChip{background:var(--warn-strong);border-color:var(--warn-strong);color:#fff}
+body[data-trusted] .jsChip .on{display:inline}
+body[data-trusted] .jsChip .off{display:none}
+#source[hidden]{display:none}
+.zoom{display:inline-flex;align-items:center;gap:2px;flex:none;order:5}
+button.sm{--ctl:24px;height:24px;width:24px;border-color:transparent;background:transparent}
+button.sm .ic{width:15px;height:15px}
+#zoomLevel{height:24px;padding:0 2px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font-size:12px}
+.step{flex:none;width:20px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);font-size:13px;line-height:1}
+.step:disabled{border-style:solid}
+.ctl input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.ctl input::-webkit-inner-spin-button,.ctl input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.swatch.current{border-style:dashed;border-color:var(--muted)}
+/* Dialogs */
+dialog{width:min(820px,calc(100% - 32px));max-height:90vh;border:1px solid var(--line);border-radius:12px;padding:18px 20px;color:inherit;background:var(--surface);box-shadow:0 12px 40px #1f2a3740}
+dialog::backdrop{background:#1f2a3780}
+dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
+.dlgNote{font-size:13px;color:var(--muted);margin-bottom:10px}
+#pasteSource{display:block;width:100%;min-height:220px;height:38vh;padding:8px;border:1px solid var(--line-strong);border-radius:6px;font:13px ui-monospace,Consolas,monospace;white-space:pre;tab-size:2;resize:vertical}
+#pasteError{color:var(--danger);white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em;margin:6px 0}
+#pasteActions,.dlgActions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+#diffSummary{overflow-wrap:anywhere;font-size:13px}
+#diffDialog h3{display:flex;align-items:center;gap:6px;font-size:13px;margin:12px 0 4px}
+#diffDialog h3::before{content:"";width:10px;height:10px;border-radius:2px}
+#diffDialog h3.before::before{background:#f5b5ae}
+#diffDialog h3.after::before{background:#9fd8b5}
+#diffDialog pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;min-height:60px;max-height:28vh;overflow:auto;margin:0 0 8px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
+#diffDialog pre mark{color:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+#diffBefore mark{background:#fee2e2}
+#diffAfter mark{background:#dcfce7}
+/* Narrow screens: keep every control reachable; stack preview, inspector, then code. */
+@media (max-width:1100px){.brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (max-width:800px){
+ body{display:block;height:auto;overflow:visible}
+ header{position:sticky;top:0;z-index:5;padding:6px 8px;gap:6px}
+ .file{flex-basis:100px}
+ nav{width:100%;gap:4px}
+ .group{padding-right:4px}
+ nav .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ nav button:not(.primary){padding:0 8px}
+ #save{margin-left:auto}
+ main{display:flex;flex-direction:column}
+ #previewColumn{display:contents}
+ .banner{order:0;margin:8px 8px 0}
+ #stage{order:1;height:55vh;margin:8px 8px 0;flex:none}
+ aside{order:2;overflow:visible;border:0;border-top:1px solid var(--line);margin-top:8px}
+ #codePanel{order:3;margin:0 8px 8px}
+ footer{position:sticky;bottom:0;z-index:5;gap:8px;padding:4px 8px}
+ #editState{display:none}
+ .jsChip span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
 </style></head><body>
-<header><h1>HTMLプレゼンテーションエディター <small>0.1a6 技術検証版</small></h1><p>自己完結型 UTF-8 HTML の単純な文章を部分修正します。外部参照・特殊要素は初期検証対象外です。信頼できる資料だけを開いてください。</p></header>
-<nav><button id="open">HTMLを開く</button><button id="paste">HTMLを貼り付け</button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop">ここにHTMLをドロップ</span><button id="safe">通常編集（JS停止）</button><button id="trusted">JS実行を許可</button><button id="undo" disabled>元に戻す</button><button id="redo" disabled>やり直す</button><button id="diff">差分確認</button><button id="reset">原本に戻す</button><button id="save" class="primary">別名保存</button><span id="fileName"></span></nav>
-<main><div id="previewColumn"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe><details id="codePanel"><summary>HTMLソースコード（編集）</summary><div class="codeTools"><label for="codeSearch">検索</label><input id="codeSearch" type="search" placeholder="文字列"><button id="findPrev">前へ</button><button id="findNext">次へ</button><button id="copyCode">確定済みHTMLをコピー</button></div><textarea id="code" aria-label="HTMLソースコード" spellcheck="false" autocapitalize="off" wrap="off"></textarea><label class="live"><input id="codeLive" type="checkbox"> コードをリアルタイム更新（再読み込み・JS停止）</label><div class="codeTools"><button id="codeApply" class="primary">コードの変更を反映</button><button id="codeDiscard">コード入力を取り消す</button></div><p id="codeStatus" role="status" aria-live="polite">コード全体の変更はプレビューを再読み込みします。資料のJSは停止します。</p></details></div><aside><h2>選択した文章</h2><p id="mode"></p><p>プレビュー内の見出し・段落などをクリックしてください。装飾を含む要素や動的な要素は編集できない場合があります。</p><p id="selected">未選択</p><textarea id="value" disabled aria-label="選択した文章"></textarea><label class="live"><input id="live" type="checkbox" checked> リアルタイム更新</label><button id="apply" class="primary" disabled>変更を反映</button><button id="showCode" disabled>選択箇所をコードで表示</button><details id="stylePanel" open><summary>文字・デザイン</summary><p>空欄・「変更しない」は現在の指定を維持します。選択した文章要素に適用します。</p><fieldset id="styleFields" disabled style="border:0;padding:0;margin:0;min-width:0"><div class="styleGrid"><label>文字サイズ（px）<input id="fontSize" type="number" min="1" max="300" step="0.5" placeholder="例: 24"></label><label>文字色（#RRGGBB）<input id="fontColor" placeholder="#24334a" maxlength="7"></label><label>背景色（#RRGGBB）<input id="bgColor" placeholder="#ffffff" maxlength="7"></label><label>太字<select id="fontWeight"><option value="">変更しない</option><option value="bold">太字</option><option value="normal">標準</option></select></label><label>斜体<select id="fontStyle"><option value="">変更しない</option><option value="italic">斜体</option><option value="normal">標準</option></select></label><label>下線<select id="underline"><option value="">変更しない</option><option value="underline">あり</option><option value="none">なし</option></select></label><label>文字揃え<select id="textAlign"><option value="">変更しない</option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></label><label>行間（倍率）<input id="lineHeight" type="number" min="0.5" max="5" step="0.1" placeholder="例: 1.5"></label><label>不透明度（0〜1）<input id="opacity" type="number" min="0" max="1" step="0.05" placeholder="例: 0.8"></label><label>角丸（px）<input id="borderRadius" type="number" min="0" max="500" step="1" placeholder="例: 8"></label></div><button id="styleApply" type="button">デザインを反映</button> <button id="styleClear" type="button">入力クリア</button></fieldset><p id="styleStatus" role="status" aria-live="polite">文章要素を選択してください。</p></details><p id="editState" aria-live="polite"></p><p id="status" role="status" aria-live="polite">準備中</p><p id="notice"></p></aside></main>
-<dialog id="pasteDialog" aria-labelledby="pasteTitle"><h2 id="pasteTitle">HTMLを貼り付け</h2><p>チャット画面などからコピーしたHTMLソースを貼り付けてください。HTML文書全体が対象です。MarkdownのHTMLコードブロックも読み込めます。</p><textarea id="pasteSource" aria-label="貼り付けるHTMLソース" spellcheck="false" autocapitalize="off" placeholder="&lt;!DOCTYPE html&gt;"></textarea><p id="pasteError" role="alert"></p><div id="pasteActions"><button id="pasteCancel">キャンセル</button><button id="pasteLoad" class="primary">読み込む</button></div></dialog>
-<dialog id="diffDialog" aria-labelledby="diffTitle"><h2 id="diffTitle">原本との差分</h2><p id="diffSummary"></p><p>原本と現在の保存用HTMLを比較します。複数の変更がある場合は、最初から最後の変更までの範囲を表示します。途中の未変更部分も含まれます。</p><h3>変更前</h3><pre id="diffBefore"></pre><h3>変更後</h3><pre id="diffAfter"></pre><button id="diffClose">閉じる</button></dialog>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-logo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h4"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></symbol>
+<symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3v11M8 10l4 4 4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+<symbol id="i-diff" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/><path d="M5.5 12h3M15.5 12h3M17 10.5v3"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></symbol>
+<symbol id="i-pointer" viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.5"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-1.3-1.2-1.7-1.2-2.9 0-1 .8-1.8 1.9-1.8H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
+<symbol id="i-fsize" viewBox="0 0 24 24"><path d="M3 7V5h11v2M8.5 5v14M6.5 19h4M14 12v-1.5h7V12M17.5 10.5V19M16 19h3"/></symbol>
+<symbol id="i-fcolor" viewBox="0 0 24 24"><path d="M6.5 16 12 3l5.5 13M8.5 11.5h7"/><path d="M4 20.5h16" stroke-width="3"/></symbol>
+<symbol id="i-bg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8.5 16 12 7.5l3.5 8.5M9.7 13h4.6"/></symbol>
+<symbol id="i-align" viewBox="0 0 24 24"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></symbol>
+<symbol id="i-lh" viewBox="0 0 24 24"><path d="M11 6h9M11 12h9M11 18h9M5 4v16M3 6l2-2 2 2M3 18l2 2 2-2"/></symbol>
+<symbol id="i-opacity" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
+</defs></svg>
+<header>
+ <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="技術検証版">0.1a6</span></div>
+ <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
+ <nav aria-label="操作">
+  <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><span class="lbl">ドロップ</span></span></div>
+  <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す" aria-label="元に戻す" disabled><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す" aria-label="やり直す" disabled><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
+  <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><button id="reset" class="danger" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg><span class="lbl">原本に戻す</span></button></div>
+  <div class="seg" role="group" aria-label="資料のJavaScript" title="資料のJavaScript。通常は停止。信頼できる資料だけ実行してください。"><span class="segLabel" aria-hidden="true">JS</span><button id="safe" aria-pressed="true" title="通常編集（資料のJSを停止）"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="lbl">停止</span></button><button id="trusted" aria-pressed="false" title="資料のJSを実行（信頼できる資料のみ）"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">実行</span></button></div>
+  <button id="save" class="primary" title="別名で保存（ダウンロード）"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg>別名保存</button>
+ </nav>
+</header>
+<main>
+ <div id="previewColumn">
+  <div class="banner" role="note"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg><p id="notice"></p></div>
+  <div id="stage"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe></div>
+  <details id="codePanel"><summary><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソース<span class="badge" data-for="code">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-up"/></svg></summary><div class="codeBody">
+   <div class="codeTools"><label class="search" title="検索（Enterで次、Shift+Enterで前）"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">検索</span><input id="codeSearch" type="search" placeholder="検索"></label><button id="findPrev" class="icon" title="前を検索" aria-label="前へ"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button id="findNext" class="icon" title="次を検索" aria-label="次へ"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button><span class="grow"></span><button id="copyCode" title="確定済みHTMLをコピー"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>コピー</button></div>
+   <textarea id="code" aria-label="HTMLソースコード" spellcheck="false" autocapitalize="off" wrap="off"></textarea>
+   <div class="codeTools"><label class="switch" title="入力のたびに反映（プレビューを再読み込みし、資料のJSを停止）"><input id="codeLive" type="checkbox"><span>リアルタイム更新</span></label><span class="grow"></span><button id="codeDiscard" class="ghost" title="未反映のコード入力を取り消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>取り消し</button><button id="codeApply" class="primary" title="コードの変更を反映（再読み込み・JS停止）"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+   <p id="codeStatus" class="msg" role="status" aria-live="polite">コード全体の変更はプレビューを再読み込みします。資料のJSは停止します。</p>
+  </div></details>
+ </div>
+ <aside aria-label="編集パネル">
+  <div class="inspHead"><span class="selKind" id="selKind"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span id="selKindText">未選択</span></span><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p></div>
+  <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span>プレビューの文章をクリック</span></div>
+  <section class="card" data-card="text" aria-labelledby="textHead"><div class="cardHead" id="textHead"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章<span class="badge" data-for="text">未反映</span></div>
+   <textarea id="value" disabled aria-label="選択した文章"></textarea>
+   <div class="row"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+  </section>
+  <details id="stylePanel" class="card" open><summary class="cardHead" title="空欄・「変更しない」は現在の指定を維持します"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg>文字・デザイン<span class="badge" data-for="design">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
+   <fieldset id="styleFields" disabled>
+    <h3 class="grpTitle">文字</h3>
+    <div class="styleGrid">
+     <label class="fld" title="文字サイズ（1〜300px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fsize"/></svg>サイズ</span><span class="ctl"><input id="fontSize" type="number" min="1" max="300" step="0.5" placeholder="変更なし" aria-label="文字サイズ（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="fontSize" data-dir="-1" aria-label="文字サイズを下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="fontSize" data-dir="1" aria-label="文字サイズを上げる" title="現在の値から上げる">＋</button></span></label>
+     <div class="fld" title="文字色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fcolor"/></svg>文字色</span><span class="ctl"><span class="swatch unset" data-for="fontColor"><input id="fontColorPick" type="color" aria-label="文字色を選ぶ" tabindex="-1"></span><input id="fontColor" placeholder="変更なし" maxlength="7" aria-label="文字色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
+     <label class="fld" title="太字"><span class="lab"><span class="glyph" aria-hidden="true" style="font-weight:800">B</span>太字</span><select id="fontWeight"><option value="">変更しない</option><option value="bold">太字</option><option value="normal">標準</option></select></label>
+     <label class="fld" title="斜体"><span class="lab"><span class="glyph" aria-hidden="true" style="font-style:italic;font-family:Georgia,serif">I</span>斜体</span><select id="fontStyle"><option value="">変更しない</option><option value="italic">斜体</option><option value="normal">標準</option></select></label>
+     <label class="fld" title="下線"><span class="lab"><span class="glyph" aria-hidden="true" style="text-decoration:underline">U</span>下線</span><select id="underline"><option value="">変更しない</option><option value="underline">あり</option><option value="none">なし</option></select></label>
+    </div>
+    <h3 class="grpTitle">段落</h3>
+    <div class="styleGrid">
+     <label class="fld" title="文字揃え"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-align"/></svg>揃え</span><select id="textAlign"><option value="">変更しない</option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></label>
+     <label class="fld" title="行間（文字サイズの倍率 0.5〜5）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-lh"/></svg>行間</span><span class="ctl"><input id="lineHeight" type="number" min="0.5" max="5" step="0.1" placeholder="変更なし" aria-label="行間（倍率）"><span class="unit" aria-hidden="true">倍</span><button type="button" class="step" data-step-for="lineHeight" data-dir="-1" aria-label="行間を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="lineHeight" data-dir="1" aria-label="行間を上げる" title="現在の値から上げる">＋</button></span></label>
+    </div>
+    <h3 class="grpTitle">見た目</h3>
+    <div class="styleGrid">
+     <div class="fld" title="背景色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-bg"/></svg>背景色</span><span class="ctl"><span class="swatch unset" data-for="bgColor"><input id="bgColorPick" type="color" aria-label="背景色を選ぶ" tabindex="-1"></span><input id="bgColor" placeholder="変更なし" maxlength="7" aria-label="背景色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
+     <label class="fld" title="不透明度（0＝透明〜1＝不透明）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-opacity"/></svg>不透明度</span><span class="ctl"><input id="opacity" type="number" min="0" max="1" step="0.05" placeholder="変更なし" aria-label="不透明度（0〜1）"><button type="button" class="step" data-step-for="opacity" data-dir="-1" aria-label="不透明度を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="opacity" data-dir="1" aria-label="不透明度を上げる" title="現在の値から上げる">＋</button></span></label>
+     <label class="fld" title="角丸（0〜500px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-radius"/></svg>角丸</span><span class="ctl"><input id="borderRadius" type="number" min="0" max="500" step="1" placeholder="変更なし" aria-label="角丸（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="borderRadius" data-dir="-1" aria-label="角丸を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="borderRadius" data-dir="1" aria-label="角丸を上げる" title="現在の値から上げる">＋</button></span></label>
+    </div>
+    <div class="row"><span class="grow"></span><button id="styleClear" type="button" class="ghost" title="入力をクリア"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="styleApply" type="button" class="primary" title="デザインを反映"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+   </fieldset>
+   <p id="styleStatus" class="msg" role="status" aria-live="polite">文章要素を選択してください。</p>
+  </details>
+ </aside>
+</main>
+<footer><div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div><p id="status" role="status" aria-live="polite">準備中</p><p id="editState" aria-live="polite"></p><span class="jsChip" title="資料のJavaScriptの状態"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="off">JS停止中</span><span class="on">JS実行中</span></span></footer>
+<dialog id="pasteDialog" aria-labelledby="pasteTitle"><h2 id="pasteTitle"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>HTMLを貼り付け</h2><p class="dlgNote">HTML文書全体、またはMarkdownの html コードブロック</p><textarea id="pasteSource" aria-label="貼り付けるHTMLソース" spellcheck="false" autocapitalize="off" placeholder="&lt;!DOCTYPE html&gt;"></textarea><p id="pasteError" role="alert"></p><div id="pasteActions"><button id="pasteCancel">キャンセル</button><button id="pasteLoad" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>読み込む</button></div></dialog>
+<dialog id="diffDialog" aria-labelledby="diffTitle"><h2 id="diffTitle"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg>原本との差分</h2><p id="diffSummary"></p><p class="dlgNote">最初から最後の変更までの範囲を表示（途中の未変更部分を含む）</p><h3 class="before">変更前</h3><pre id="diffBefore"></pre><h3 class="after">変更後</h3><pre id="diffAfter"></pre><div class="dlgActions"><button id="diffClose">閉じる</button></div></dialog>
 <pre id="source" hidden aria-hidden="true"></pre>
 <script>
 'use strict';
@@ -54,8 +332,8 @@ function cancelText(){clearTimeout(textTimer);textTimer=null}
 function cancelCode(){clearTimeout(codeTimer);codeTimer=null}
 function nextGroup(kind){const now=Date.now();if(kind==='text'){if(textGroup===null||now-lastTextInput>1500)textGroup='text-'+(++groupCounter);lastTextInput=now;return textGroup}if(codeGroup===null||now-lastCodeInput>1500)codeGroup='code-'+(++groupCounter);lastCodeInput=now;return codeGroup}
 function syncCode(force=false){if(!force&&codeBase===source)return;const box=$('code'),next=normalizeText(source);if(box.value!==next){const a=box.selectionStart,b=box.selectionEnd;box.value=next;box.setSelectionRange(Math.min(a,next.length),Math.min(b,next.length))}codeBase=source}
-function scheduleText(){cancelText();if(designDirty()||!$('live').checked||!selected||!ready||pending||textComposing||codeDirty()||!textDirty())return;const target=selected,epoch=session,group=textGroup??nextGroup('text');textTimer=setTimeout(()=>{textTimer=null;if(selected===target&&session===epoch&&!textComposing&&$('live').checked)applyText(group)},400)}
-function scheduleCode(){cancelCode();if(designDirty()||!$('codeLive').checked||pending||codeComposing||textDirty()||!codeDirty())return;const base=source,group=codeGroup??nextGroup('code');codeTimer=setTimeout(()=>{codeTimer=null;if(source===base&&!codeComposing&&$('codeLive').checked)applyCode(group)},500)}
+function scheduleText(){cancelText();if(pasteDialog.open||designDirty()||!$('live').checked||!selected||!ready||pending||textComposing||codeDirty()||!textDirty())return;const target=selected,epoch=session,group=textGroup??nextGroup('text');textTimer=setTimeout(()=>{textTimer=null;if(selected===target&&session===epoch&&!textComposing&&$('live').checked)applyText(group)},400)}
+function scheduleCode(){cancelCode();if(pasteDialog.open||designDirty()||!$('codeLive').checked||pending||codeComposing||textDirty()||!codeDirty())return;const base=source,group=codeGroup??nextGroup('code');codeTimer=setTimeout(()=>{codeTimer=null;if(source===base&&!codeComposing&&$('codeLive').checked)applyCode(group)},500)}
 // Convert a normalized textarea position back to the original raw string. Preserve unchanged bytes/line endings.
 function rawOffset(raw,offset){let i=0,n=0;while(i<raw.length&&n<offset){if(raw[i]==='\r'&&raw[i+1]==='\n')i++;i++;n++}return i}
 function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';return raw.slice(0,a)+edited.slice(d.start,d.endB).replace(/\n/g,lineBreak)+raw.slice(b)}
@@ -64,7 +342,7 @@ function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){
 function showSelectedCode(){if(!selected||pending||codeDirty()||textDirty()||designDirty())return;try{const range=locate(source,selected.index,selected.old),box=$('code');$('codePanel').open=true;syncCode();box.focus();const a=normalizeText(source.slice(0,range.start)).length,b=normalizeText(source.slice(0,range.end)).length;box.setSelectionRange(a,b);const line=box.value.slice(0,a).split('\n').length;box.scrollTop=Math.max(0,(line-3)*16);$('codeStatus').textContent='選択した文章の元ソース（'+line+'行目）。'}catch(err){$('status').textContent=err.message}}
 async function copyCode(){if(pending||draftDirty())return;const value=source;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);$('codeStatus').textContent='確定済みHTMLをコピーしました。';return}}catch{}const box=$('code');$('codePanel').open=true;box.focus();box.select();$('codeStatus').textContent='自動コピーが許可されませんでした。Ctrl+Cで選択中のHTMLをコピーしてください。改行はテキスト欄の形式になります。'}
 function discardDraftOK(){return !draftDirty()||confirm('まだ反映していない入力を破棄しますか？')}
-function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('styleFields').disabled=busy||!selected||!ready||td||cd;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!selected||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd;$('code').readOnly=busy||td||sd;$('value').readOnly=cd||sd;$('codeApply').disabled=busy||td||sd||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd;$('live').disabled=cd;$('codeLive').disabled=td;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';}
+function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('styleFields').disabled=busy||!selected||!ready||td||cd;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!selected||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd;$('code').readOnly=busy||td||sd;$('value').readOnly=cd||sd;$('codeApply').disabled=busy||td||sd||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd;$('live').disabled=cd;$('codeLive').disabled=td;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';syncChrome();}
 function moveHistory(direction){if(pending||!discardDraftOK())return;const next=direction==='undo'?editHistory.undo(source):editHistory.redo(source);if(next===null)return;const position=previewScroll;source=next;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
@@ -202,11 +480,32 @@ function bridge(key,attribute,ids,restorePosition){const send=(kind,extra={})=>p
  document.addEventListener('scroll',e=>{remember(e.target);scheduleSnapshot()},true);
  for(const event of ['wheel','pointerdown','touchstart','keydown'])window.addEventListener(event,e=>{if(e.isTrusted)interacted=true},{capture:true,passive:true});
  function restore(){if(!restorePosition||interacted)return;for(const p of restorePosition.items){const el=resolvePath(p);if(el){remember(el);el.scrollTo({left:p.x,top:p.y,behavior:'instant'})}}window.scrollTo({left:restorePosition.x,top:restorePosition.y,behavior:'instant'});snapshot()}
- document.addEventListener('DOMContentLoaded',()=>{for(const id of ids){const e=unique(id);if(e)originals.set(id,e)}restore();send('ready');snapshot()},{once:true});
- window.addEventListener('load',()=>{restore();snapshot()},{once:true});
- document.addEventListener('click',e=>{if(!e.isTrusted)return;const link=e.target.closest?.('a,area');if(link)e.preventDefault();const el=e.target.closest?.('['+attribute+']');if(!el||e.target!==el){send('unselected');return}const id=el.getAttribute(attribute);if(originals.get(id)!==el||unique(id)!==el||el.childNodes.length!==1||el.firstChild.nodeType!==3){send('unselected');return}send('selected',{id,value:el.textContent})},true);
+ document.addEventListener('DOMContentLoaded',()=>{for(const id of ids){const e=unique(id);if(e)originals.set(id,e)}restore();send('ready');snapshot();metrics()},{once:true});
+ window.addEventListener('load',()=>{restore();snapshot();metrics()},{once:true});
+ // Read-only report of the rendered style of the selected element and of the document width. Display only in the editor.
+ function currentStyle(el){const c=getComputedStyle(el);return {fontSize:c.fontSize,color:c.color,backgroundColor:c.backgroundColor,fontWeight:c.fontWeight,fontStyle:c.fontStyle,textDecorationLine:c.textDecorationLine,textAlign:c.textAlign,lineHeight:c.lineHeight,opacity:c.opacity,borderRadius:c.borderRadius}}
+ function metrics(){const r=document.scrollingElement||document.documentElement;send('metrics',{sw:r.scrollWidth,cw:r.clientWidth})}
+ const marks={},targets={hover:null,sel:null};
+ function markBox(kind){if(marks[kind]?.isConnected)return marks[kind];const m=document.createElement('hpe-mark');m.setAttribute('aria-hidden','true');m.style.cssText='all:initial;position:fixed;display:none;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:3px;'+(kind==='sel'?'outline:2px solid #1d5fc4;outline-offset:2px;box-shadow:0 0 0 4px rgba(255,255,255,.75)':'outline:1px dashed #1d5fc4;outline-offset:2px;background:rgba(29,95,196,.07)');document.documentElement.appendChild(m);return marks[kind]=m}
+ function place(kind){const el=targets[kind];if(!el&&!marks[kind])return;const m=markBox(kind);if(!el||!el.isConnected){m.style.display='none';return}const r=el.getBoundingClientRect();if(!r.width&&!r.height){m.style.display='none';return}m.style.display='block';m.style.left=r.left+'px';m.style.top=r.top+'px';m.style.width=r.width+'px';m.style.height=r.height+'px'}
+ let markQueued=false;function placeMarks(){if(markQueued)return;markQueued=true;requestAnimationFrame(()=>{markQueued=false;place('hover');place('sel');if(targets.sel||targets.hover)placeMarks()})}
+ function editable(el){return !!el&&originals.get(el.getAttribute(attribute))===el&&el.childNodes.length===1&&el.firstChild.nodeType===3}
+ document.addEventListener('mouseover',e=>{const el=e.target.closest?.('['+attribute+']');targets.hover=el&&e.target===el&&editable(el)&&el!==targets.sel?el:null;placeMarks()},true);
+ document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
+ let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics()})});
+ document.addEventListener('click',e=>{if(!e.isTrusted)return;const link=e.target.closest?.('a,area');if(link)e.preventDefault();const el=e.target.closest?.('['+attribute+']');if(!el||e.target!==el){send('unselected');return}const id=el.getAttribute(attribute);if(originals.get(id)!==el||unique(id)!==el||el.childNodes.length!==1||el.firstChild.nodeType!==3){send('unselected');return}send('selected',{id,value:el.textContent,current:currentStyle(el)})},true);
  document.addEventListener('submit',e=>e.preventDefault(),true);
- window.addEventListener('message',e=>{const d=e.data;if(e.source!==parent||!d||d.key!==key)return;if(d.kind==='design'){const el=originals.get(d.id);if(!el||!el.isConnected||unique(d.id)!==el||el.childNodes.length!==1||el.firstChild.nodeType!==3||el.textContent!==d.old||el.getAttribute('style')!==d.oldStyle||typeof d.style!=='string'||typeof d.seq!=='string'||!Array.isArray(d.pairs)){send('reject',{seq:d.seq});return}el.setAttribute('style',d.style);const computed=getComputedStyle(el);const probe=document.createElement('span');probe.style.cssText=d.style;let matches=true;for(const [k,v] of d.pairs){const a=computed.getPropertyValue(k),b=probe.style.getPropertyValue(k);if(a!==b)matches=false}send('design-patched',{seq:d.seq,matches});return}if(d.kind!=='patch'||typeof d.id!=='string'||typeof d.old!=='string'||typeof d.value!=='string'||typeof d.seq!=='string')return;const el=originals.get(d.id);if(!el||!el.isConnected||unique(d.id)!==el||el.childNodes.length!==1||el.firstChild.nodeType!==3||el.textContent!==d.old){send('reject',{seq:d.seq});return}const before=document.getAnimations().map(a=>a.currentTime);el.firstChild.data=d.value;send('patched',{seq:d.seq,before,after:document.getAnimations().map(a=>a.currentTime)})});
+ function designMatches(computed,inline,property){
+  const actual=computed.getPropertyValue(property),requested=inline.getPropertyValue(property);
+  if(property==='font-weight')return actual===(requested==='bold'?'700':'400');
+  if(property==='line-height'){
+   // The editor accepts a multiplier, while CSSOM reports the resolved length in pixels.
+   const pixels=Number(requested)*parseFloat(computed.fontSize);
+   return actual.endsWith('px')&&Math.abs(parseFloat(actual)-pixels)<=Math.max(0.001,pixels*0.000005);
+  }
+  return actual===requested;
+ }
+ window.addEventListener('message',e=>{const d=e.data;if(e.source!==parent||!d||d.key!==key)return;if(d.kind==='highlight'){const el=typeof d.id==='string'?originals.get(d.id):null;targets.sel=el&&unique(d.id)===el?el:null;if(targets.hover===targets.sel)targets.hover=null;placeMarks();return}if(d.kind==='design'){const el=originals.get(d.id);if(!el||!el.isConnected||unique(d.id)!==el||el.childNodes.length!==1||el.firstChild.nodeType!==3||el.textContent!==d.old||el.getAttribute('style')!==d.oldStyle||typeof d.style!=='string'||typeof d.seq!=='string'||!Array.isArray(d.pairs)){send('reject',{seq:d.seq});return}el.setAttribute('style',d.style);const computed=getComputedStyle(el);const probe=document.createElement('span');probe.style.cssText=d.style;const matches=d.pairs.every(([property])=>designMatches(computed,probe.style,property));send('design-patched',{seq:d.seq,matches,current:currentStyle(el)});return}if(d.kind!=='patch'||typeof d.id!=='string'||typeof d.old!=='string'||typeof d.value!=='string'||typeof d.seq!=='string')return;const el=originals.get(d.id);if(!el||!el.isConnected||unique(d.id)!==el||el.childNodes.length!==1||el.firstChild.nodeType!==3||el.textContent!==d.old){send('reject',{seq:d.seq});return}const before=document.getAnimations().map(a=>a.currentTime);el.firstChild.data=d.value;send('patched',{seq:d.seq,before,after:document.getAnimations().map(a=>a.currentTime)})});
 }
 function prepare(s,position=null){const doc=parse(s), elements=all(doc);baseNotice=warnings(doc);const ids=[];for(let i=0;i<elements.length;i++){if(eligible(elements[i])){elements[i].setAttribute(attr,String(i));ids.push(String(i))}}
  // Strip active elements/redirects in preview only. Original source is untouched. Trusted mode still restricts network and navigation.
@@ -216,7 +515,7 @@ function prepare(s,position=null){const doc=parse(s), elements=all(doc);baseNoti
  const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
  const script=doc.createElement('script');script.setAttribute('nonce',session);script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(ids)+','+JSON.stringify(position).replace(/</g,'\\u003c')+');';doc.head.prepend(script);doc.head.prepend(meta);return '<!doctype html>\n'+doc.documentElement.outerHTML}
 function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;clearDesign();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
-function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name+(source!==saved?' ・原本との差分あり':'');$('mode').textContent=trusted?'JS実行中（信頼済み資料のみ）':'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending;$('reset').disabled=!!pending;$('paste').disabled=!!pending;refreshEditState();}
+function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?'JS実行中（信頼済み資料のみ）':'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending;$('reset').disabled=!!pending;$('paste').disabled=!!pending;refreshEditState();}
 function render(msg,keepCodeGroup=false,position=null){previewScroll=validScrollSnapshot(position)?position:null;cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;ready=false;session=Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');attr='data-hpe-'+session;readyMessage=msg||'文章をクリックしてください。';clearSelection('プレビュー準備中');rendered=source;frame.srcdoc=prepare(source,validScrollSnapshot(position)?position:null);syncCode(true);refresh()}
 window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;if(d.kind==='scroll-position'){if(validScrollSnapshot(d.position))previewScroll=d.position;return}if(d.kind==='ready'){ready=true;$('status').textContent=readyMessage;refreshEditState();return}if(d.kind==='unselected'&&ready&&!pending){if(codeDirty()){$('status').textContent='コードを反映または取り消してから選択してください。';return}if(!discardDraftOK())return;clearSelection('この要素は直接編集できません。単純な文章を選択してください。');return}if(d.kind==='selected'&&ready&&!pending&&typeof d.id==='string'&&/^\d+$/.test(d.id)&&typeof d.value==='string'&&d.value.length<MAX){const index=Number(d.id);if(codeDirty()){$('status').textContent='コードを反映または取り消してから選択してください。';return}if(selected&&selected.index===index&&selected.old===d.value)return;if(!discardDraftOK())return;cancelText();textGroup=null;textComposing=false;try{const el=all(parse(source))[index];if(!eligible(el)||el.textContent!==d.value)throw Error('動的な要素または対応不明な文章です。');selected={index,id:d.id,old:d.value};clearDesign();$('selected').textContent=el.tagName.toLowerCase()+' の文章';$('value').value=d.value;$('value').disabled=$('apply').disabled=false;$('status').textContent='選択中。変更を反映すると元ソースを照合します。';refreshEditState()}catch(err){clearSelection(err.message)}return}if(!pending||d.seq!==pending.seq)return;if(d.kind==='design-patched'&&pending.kind==='design'){clearTimeout(pending.timer);if(source!==pending.before||!selected||selected.id!==pending.id){render('変更状態が一致しないため中止しました。',false,previewScroll);return}commitChange(pending.next);rendered=source;pending=null;clearDesign();refresh();$('styleStatus').textContent=d.matches===true?'デザインを反映しました（再読み込みなし）。':'ソースに反映しました。既存CSS・継承・演出により表示が異なる場合があります。';return}if(d.kind==='patched'&&pending.kind!=='design'){clearTimeout(pending.timer);if(source!==pending.before||!selected||selected.id!==pending.id){render('変更状態が一致しないため更新を中止しました。');return}commitChange(pending.next,pending.group);selected.old=pending.value;rendered=source;pending=null;$('value').disabled=$('apply').disabled=false;$('status').textContent='部分更新完了（再読み込みなし）';refresh();if(textDirty())scheduleText()}else if(d.kind==='reject'){render('表示要素が変化したため更新を中止しました。',false,previewScroll)}});
 function applyText(group=null){cancelText();if(designDirty()||!selected||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const next=patchSource(source,selected.index,selected.old,value);if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,timer:setTimeout(()=>render('応答がないため変更を取り消しました。'),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
@@ -227,6 +526,7 @@ function acceptInput(s,inputName){editHistory.clear();source=original=saved=s;na
 async function loadFile(file){if(!file||pending)return;if(!/\.html?$/i.test(file.name)){ $('status').textContent='HTMLファイルを選択してください。';return}if(file.size>MAX){$('status').textContent='検証版の上限は2MiBです。';return}if(!discardOK())return;const epoch=++loadEpoch, previous=source, previousSession=session, previousSelection=selected, previousDraft=$('value').value, previousCode=$('code').value,previousDesign=JSON.stringify(styleSpec.map(x=>$(x[0]).value));try{const bytes=await file.arrayBuffer(),s=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);if(epoch!==loadEpoch)return;if(source!==previous||session!==previousSession||pending||selected!==previousSelection||$('value').value!==previousDraft||$('code').value!==previousCode||JSON.stringify(styleSpec.map(x=>$(x[0]).value))!==previousDesign){$('status').textContent='読み込み中に資料が変化したため中止しました。';return}validateInput(s);acceptInput(s,file.name)}catch(err){$('status').textContent='読み込みできません：'+err.message}}
 function unwrapHtmlFence(s){const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);return match?match[1]:s}
 const pasteDialog=$('pasteDialog'),pasteSource=$('pasteSource'),pasteError=$('pasteError');
+pasteDialog.addEventListener('close',()=>{scheduleText();scheduleCode()});
 $('paste').onclick=()=>{if(pending){$('status').textContent='部分更新の完了後に貼り付けてください。';return}++loadEpoch;cancelText();cancelCode();pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
 $('pasteCancel').onclick=()=>pasteDialog.close();
 pasteSource.oninput=()=>{pasteError.textContent=''};
@@ -253,5 +553,60 @@ $('codeApply').onclick=()=>applyCode(null);$('codeDiscard').onclick=()=>{cancelC
 $('findPrev').onclick=()=>findCode(-1);$('findNext').onclick=()=>findCode(1);$('codeSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findCode(e.shiftKey?-1:1)}};
 $('showCode').onclick=showSelectedCode;$('copyCode').onclick=copyCode;
 $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('redo');$('diff').onclick=showDiff;$('diffClose').onclick=()=>$('diffDialog').close();
+// UI presentation layer: reflects editor state into attributes and styles only. It never changes source, history or the preview.
+const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:'見出し',h6:'見出し',p:'段落',li:'箇条書き',dt:'用語',dd:'説明',td:'表のセル',th:'表の見出しセル',span:'文字',strong:'強調',b:'太字',em:'強調',i:'斜体',u:'下線',small:'小さい文字',label:'ラベル',blockquote:'引用',figcaption:'図の説明',caption:'表の題',div:'ブロック',section:'セクション',article:'記事',header:'ヘッダー',footer:'フッター',main:'本文'};
+function syncSwatch(id){const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id],wrap=document.querySelector('.swatch[data-for="'+id+'"]');const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;wrap.classList.toggle('unset',!show);wrap.classList.toggle('current',!ok&&!!show);if(show)$(id+'Pick').value=show}
+function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';else delete b[k]};
+ set('selected',!!selected);set('busy',!!pending);set('trusted',trusted);set('diff',source!==saved);set('notice',!!$('notice').textContent);
+ set('textDirty',textDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());
+ $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
+ const m=selected&&$('selected').textContent.match(/^([a-z0-9]+) の文章$/);$('selKindText').textContent=m?(tagLabels[m[1]]||'要素')+'（'+m[1]+'）':'未選択';
+ syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncHighlight()}
+let highlighted='';
+function syncHighlight(){if(!ready||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id:'');if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null},'*')}
+// The color picker only assists the HEX field: it writes a value only when the user picks a color. Empty still means "no change".
+for(const id of ['fontColor','bgColor']){$(id+'Pick').addEventListener('input',e=>{$(id).value=e.target.value;$(id).dispatchEvent(new Event('input',{bubbles:true}))});$(id).addEventListener('input',()=>syncSwatch(id))}
+// Values reported by the preview are display hints only: strings are bounded, rendered as text, and never written into the source.
+let selStyle=null,docMetrics=null;
+const styleKeys=['fontSize','color','backgroundColor','fontWeight','fontStyle','textDecorationLine','textAlign','lineHeight','opacity','borderRadius'];
+function cleanStyle(v){if(!v||typeof v!=='object')return null;const out={};for(const k of styleKeys){if(typeof v[k]!=='string'||v[k].length>80)return null;out[k]=v[k]}return out}
+function cssHex(v){const m=/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(v);if(!m)return null;const a=m[4]===undefined?1:m[4].endsWith('%')?parseFloat(m[4])/100:parseFloat(m[4]);if(a===0)return 'transparent';return '#'+[m[1],m[2],m[3]].map(n=>Math.max(0,Math.min(255,Math.round(+n))).toString(16).padStart(2,'0')).join('')}
+const trimNum=n=>String(Math.round(n*100)/100);
+// Current values in the units of the editor fields. Missing entries mean "unknown".
+function currentValues(){if(!selStyle||selStyle.session!==session||!selected||selStyle.id!==selected.id)return null;const c=selStyle.style,o={},fs=parseFloat(c.fontSize);
+ if(Number.isFinite(fs))o.fontSize=trimNum(fs);
+ const fc=cssHex(c.color);if(fc)o.fontColor=fc;const bg=cssHex(c.backgroundColor);if(bg)o.bgColor=bg;
+ const w=parseInt(c.fontWeight,10);if(Number.isFinite(w))o.fontWeight=w>=600?'bold':'normal';
+ o.fontStyle=/italic|oblique/.test(c.fontStyle)?'italic':'normal';o.underline=/underline/.test(c.textDecorationLine)?'underline':'none';
+ o.textAlign={start:'left',left:'left',center:'center',right:'right',end:'right',justify:'justify'}[c.textAlign]||'';
+ if(c.lineHeight==='normal')o.lineHeight='標準';else{const lh=parseFloat(c.lineHeight);if(Number.isFinite(lh)&&fs>0)o.lineHeight=trimNum(lh/fs)}
+ const op=parseFloat(c.opacity);if(Number.isFinite(op))o.opacity=trimNum(op);
+ if(/^[\d.]+px$/.test(c.borderRadius))o.borderRadius=trimNum(parseFloat(c.borderRadius));else if(c.borderRadius)o.borderRadius='複合';
+ return o}
+const optionLabels={fontWeight:{bold:'太字',normal:'標準'},fontStyle:{italic:'斜体',normal:'標準'},underline:{underline:'あり',none:'なし'},textAlign:{left:'左',center:'中央',right:'右',justify:'両端'}};
+function syncCurrent(){const now=currentValues();
+ for(const id of ['fontSize','lineHeight','opacity','borderRadius','fontColor','bgColor']){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}
+ for(const id of Object.keys(optionLabels)){const v=now?.[id],first=$(id).options[0];first.textContent=v&&optionLabels[id][v]?'現在：'+optionLabels[id][v]+'（変更しない）':'変更しない'}}
+// Step from the field value, or from the current rendered value when the field is empty. Writes only on an explicit click.
+const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],opacity:[0.1,0,1],borderRadius:[2,0,500]};
+for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=>{const id=b.dataset.stepFor,[step,min,max]=stepSpec[id],el=$(id),typed=el.value.trim()!==''?Number(el.value):NaN;const now=Number(currentValues()?.[id]);const base=Number.isFinite(typed)?typed:id==='lineHeight'&&currentValues()?.lineHeight==='標準'?1.2:now;
+ if(!Number.isFinite(base)){$('styleStatus').textContent='現在の値が分からないため、数値を入力してください。';return}
+ el.value=trimNum(Math.min(max,Math.max(min,base+step*Number(b.dataset.dir))));el.dispatchEvent(new Event('input',{bubbles:true}))});
+// Preview zoom: scale the iframe box like browser zoom. The document lays out for the scaled viewport; source and scroll handling are unchanged.
+const stage=$('stage'),zoomLevels=Array.from($('zoomLevel').options,o=>Number(o.value));let zoom=1;
+function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;if(zoom===1){frame.style.width=frame.style.height=frame.style.transform='';delete stage.dataset.zoomed;return}frame.style.width=Math.floor(w/zoom)+'px';frame.style.height=Math.floor(h/zoom)+'px';frame.style.transform='scale('+zoom+')';stage.dataset.zoomed=''}
+function setZoom(z){zoom=Math.min(2,Math.max(0.25,Math.round(z*100)/100));const sel=$('zoomLevel');let opt=Array.from(sel.options).find(o=>Number(o.value)===zoom);if(!opt){opt=sel.querySelector('option[data-custom]')||document.createElement('option');opt.dataset.custom='';opt.value=String(zoom);opt.textContent=Math.round(zoom*100)+'%';sel.prepend(opt)}sel.value=opt.value;$('zoomOut').disabled=zoom<=0.25;$('zoomIn').disabled=zoom>=2;layoutZoom()}
+$('zoomLevel').onchange=e=>setZoom(Number(e.target.value));
+$('zoomIn').onclick=()=>setZoom(zoomLevels.find(z=>z>zoom+0.001)??2);
+$('zoomOut').onclick=()=>setZoom([...zoomLevels].reverse().find(z=>z<zoom-0.001)??0.25);
+$('zoomFit').onclick=()=>{if(!docMetrics||docMetrics.session!==session){$('status').textContent='資料の幅を確認中です。もう一度お試しください。';return}const {sw,cw}=docMetrics;setZoom(sw>cw+1?zoom*cw/sw:1)};
+new ResizeObserver(layoutZoom).observe(stage);
+window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.contentWindow||!d||d.key!==session)return;
+ if(d.kind==='metrics'){const ok=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<1e7;if(ok(d.sw)&&ok(d.cw))docMetrics={session,sw:d.sw,cw:d.cw};return}
+ if((d.kind==='selected'||d.kind==='design-patched')&&selected){const st=cleanStyle(d.current);if(!st)return;if(d.kind==='selected'&&d.id!==selected.id)return;selStyle={session,id:selected.id,style:st};syncChrome()}});
+setZoom(1);
+// Message tone is derived from the existing message text, for display only.
+function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|許可されませんでした|変わりました|異なる場合|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
+for(const id of ['status','styleStatus','codeStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
 render();
 </script></body></html>

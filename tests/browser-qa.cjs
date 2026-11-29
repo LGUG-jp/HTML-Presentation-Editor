@@ -1,0 +1,854 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '..');
+const app = process.env.QA_APP || path.join(root, 'html-presentation-editor.html');
+const fixture = path.join(__dirname, 'fixtures', 'ui-regression.html');
+const scrollFixture = path.join(__dirname, 'fixtures', 'scroll-regression.html');
+const channel = process.argv[2] || 'chrome';
+const captures = process.env.QA_SCREENSHOTS;
+const cases = [];
+const test = (name, run) => cases.push({ name, run });
+const html = (body) => '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"></head><body>' + body + '</body></html>';
+const source = (p) => p.locator('#source').textContent();
+const field = (p, id) => p.locator('#' + id);
+const click = (p, id) => field(p, id).click();
+const preview = (p) => p.frameLocator('#preview');
+const frame = async (p) => (await field(p, 'preview').elementHandle()).contentFrame();
+const renderSource = (p) => field(p, 'preview').getAttribute('srcdoc');
+const status = (p, id, pattern) => until(async () => assert.match(await field(p, id).innerText(), pattern));
+const ready = (p) => until(async () => assert.doesNotMatch(await field(p, 'status').innerText(), /^プレビュー準備中$|^$/));
+const history = (p, undo, redo) => status(p, 'editState', new RegExp('元に戻す ' + undo + '件 / やり直す ' + redo + '件'));
+
+async function until(check, timeout = 4500) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    try {
+      return await check();
+    } catch (error) {
+      if (Date.now() >= end) throw error;
+      await delay(35);
+    }
+  }
+}
+
+async function screenshot(page, name) {
+  if (captures) {
+    await fs.mkdir(captures, { recursive: true });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.screenshot({
+      path: path.join(captures, name + '.png'),
+      fullPage: page.viewportSize().width <= 800,
+    });
+  }
+}
+
+async function openFile(page, file = fixture, expectOpen = true) {
+  const chooser = page.waitForEvent('filechooser');
+  await click(page, 'open');
+  await (await chooser).setFiles(file);
+  if (expectOpen) {
+    const name = typeof file === 'string' ? path.basename(file) : file.name;
+    await until(async () => assert.equal(await field(page, 'fileName').innerText(), name));
+    await ready(page);
+  }
+}
+
+function loadPayload(page, name, buffer, expectOpen = true) {
+  return openFile(page, { name, mimeType: 'text/html', buffer: Buffer.from(buffer) }, expectOpen);
+}
+
+async function paste(page, content) {
+  await click(page, 'paste');
+  await field(page, 'pasteSource').fill(content);
+  await click(page, 'pasteLoad');
+  assert.equal(await field(page, 'pasteDialog').isVisible(), false);
+  await ready(page);
+}
+
+async function pick(page, selector, expected) {
+  const target = preview(page).locator(selector);
+  await target.scrollIntoViewIfNeeded();
+  await target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await target.click();
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), expected));
+}
+
+async function manualText(page, text) {
+  await field(page, 'value').fill(text);
+  await click(page, 'apply');
+  await status(page, 'status', /部分更新完了/);
+}
+
+function answer(page, accept, pattern, type = 'confirm') {
+  return new Promise((resolve, reject) => page.once('dialog', async (dialog) => {
+    try {
+      await (accept ? dialog.accept() : dialog.dismiss());
+      assert.equal(dialog.type(), type);
+      assert.match(dialog.message(), pattern);
+      resolve();
+    } catch (error) {
+      reject(error);
+    }
+  }));
+}
+
+async function trusted(page) {
+  await Promise.all([answer(page, true, /信頼できる資料/), click(page, 'trusted')]);
+  await ready(page);
+  await status(page, 'mode', /実行中/);
+}
+
+async function download(page, name) {
+  const event = page.waitForEvent('download');
+  await click(page, 'save');
+  const result = await event;
+  assert.equal(result.suggestedFilename(), name);
+  return fs.readFile(await result.path());
+}
+
+const design = {
+  fontSize: '28', fontColor: '#aa2040', bgColor: '#ffeedd', fontWeight: 'bold',
+  fontStyle: 'italic', underline: 'underline', textAlign: 'center', lineHeight: '1.5',
+  opacity: '0.8', borderRadius: '6',
+};
+const selectFields = new Set(['fontWeight', 'fontStyle', 'underline', 'textAlign']);
+async function fillDesign(page, values) {
+  for (const [id, value] of Object.entries(values)) {
+    if (selectFields.has(id)) await field(page, id).selectOption(value);
+    else await field(page, id).fill(value);
+  }
+}
+
+test('01 初期画面・ファイル選択・ドラッグ＆ドロップ', async (page) => {
+  assert.equal(await field(page, 'preview').getAttribute('sandbox'), 'allow-scripts');
+  assert.equal(await field(page, 'fileName').innerText(), 'sample.html');
+  assert.equal(await field(page, 'live').isChecked(), true);
+  await screenshot(page, '01-initial');
+  await openFile(page);
+  const raw = await fs.readFile(fixture, 'utf8');
+  assert.equal(await source(page), raw);
+  assert.equal(await preview(page).locator('section.page').count(), 3);
+  await screenshot(page, '02-file-loaded');
+  const dropped = html('<h1>ドロップした資料</h1>');
+  const transfer = await page.evaluateHandle((content) => {
+    const data = new DataTransfer();
+    data.items.add(new File([content], 'dropped.htm', { type: 'text/html' }));
+    return data;
+  }, dropped);
+  await field(page, 'drop').dispatchEvent('dragover', { dataTransfer: transfer });
+  assert.match(await field(page, 'drop').getAttribute('class'), /over/);
+  await field(page, 'drop').dispatchEvent('drop', { dataTransfer: transfer });
+  await transfer.dispose();
+  await status(page, 'fileName', /^dropped.htm$/);
+  assert.equal(await source(page), dropped);
+  assert.equal(await preview(page).locator('h1').innerText(), 'ドロップした資料');
+  assert.equal(await field(page, 'drop').getAttribute('class'), '');
+});
+
+test('02 HTML貼り付け・Markdownフェンス・履歴初期化', async (page) => {
+  const raw = html('<p>貼り付けた文章</p>');
+  await click(page, 'paste');
+  await field(page, 'pasteSource').fill(raw);
+  await screenshot(page, '03-paste');
+  await click(page, 'pasteLoad');
+  await status(page, 'fileName', /^pasted.html$/);
+  assert.equal(await source(page), raw);
+  await pick(page, 'p', '貼り付けた文章');
+  await manualText(page, '編集した文章');
+  await history(page, 1, 0);
+  await Promise.all([answer(page, true, /破棄/), paste(page, '  ```HTML\n' + raw + '\n```\n')]);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  assert.equal(await field(page, 'codeLive').isChecked(), false);
+  const saved = await download(page, 'pasted-edited.html');
+  assert.deepEqual(saved, Buffer.from(raw));
+});
+
+test('03 文章手動編集・装飾と特殊文字・差分・原本復元', async (page) => {
+  await openFile(page);
+  const raw = await source(page);
+  await click(page, 'diff');
+  await status(page, 'diffBefore', /^変更なし$/);
+  await click(page, 'diffClose');
+  await preview(page).locator('section:first-child p').nth(1).click();
+  await status(page, 'status', /直接編集できません/);
+  await pick(page, 'h1', '業務改善');
+  await field(page, 'live').uncheck();
+  await field(page, 'value').fill('業務改善 & <試作> 😀');
+  await delay(480);
+  assert.equal(await source(page), raw);
+  await screenshot(page, '04-text-edit');
+  await click(page, 'apply');
+  await status(page, 'status', /部分更新完了/);
+  const edited = raw.replace('<h1>業務改善</h1>', '<h1>業務改善 &amp; &lt;試作&gt; 😀</h1>');
+  assert.equal(await source(page), edited);
+  assert.equal(await preview(page).locator('h1').innerText(), '業務改善 & <試作> 😀');
+  assert.equal(await preview(page).locator('section:first-child p').first().innerText(), '業務改善');
+  assert.equal(await preview(page).locator('strong').innerText(), '文章');
+  await field(page, 'value').fill('未反映の追加文');
+  await click(page, 'diff');
+  assert.match(await field(page, 'diffAfter').locator('mark').innerText(), /&amp; &lt;試作&gt;/);
+  assert.doesNotMatch(await field(page, 'diffAfter').innerText(), /未反映の追加文/);
+  await screenshot(page, '07-diff');
+  await click(page, 'diffClose');
+  await Promise.all([answer(page, true, /原本に戻しますか/), click(page, 'reset')]);
+  await ready(page);
+  assert.equal(await source(page), raw);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), edited);
+});
+
+test('04 リアルタイム更新・IMEイベント・Undo/Redo集約', async (page) => {
+  const raw = await source(page);
+  await pick(page, 'h1', '業務改善');
+  const value = field(page, 'value');
+  await value.dispatchEvent('compositionstart');
+  await value.fill('にほんご');
+  await delay(520);
+  assert.equal(await source(page), raw);
+  assert.equal(await field(page, 'apply').isDisabled(), true);
+  await value.fill('日本語');
+  await value.dispatchEvent('compositionend', { data: '日本語' });
+  await until(async () => assert.equal(await preview(page).locator('h1').innerText(), '日本語'));
+  await value.fill('日本語の編集');
+  await until(async () => assert.equal(await preview(page).locator('h1').innerText(), '日本語の編集'));
+  await history(page, 1, 0);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 1);
+  await click(page, 'redo');
+  await ready(page);
+  assert.equal(await preview(page).locator('h1').innerText(), '日本語の編集');
+  await click(page, 'undo');
+  await ready(page);
+  await pick(page, 'h1', '業務改善');
+  await manualText(page, '別の変更');
+  await history(page, 1, 0);
+});
+
+test('05 実ブラウザの入力経路で日本語を合成・確定', async (page) => {
+  const raw = await source(page);
+  await pick(page, 'h1', '業務改善');
+  await field(page, 'value').focus();
+  await page.keyboard.press('ControlOrMeta+A');
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Input.imeSetComposition', { text: 'にほんご', selectionStart: 4, selectionEnd: 4 });
+    assert.equal(await field(page, 'value').inputValue(), 'にほんご');
+    await delay(520);
+    assert.equal(await source(page), raw);
+    assert.equal(await field(page, 'apply').isDisabled(), true);
+    await cdp.send('Input.insertText', { text: '日本語' });
+    await until(async () => assert.equal(await preview(page).locator('h1').innerText(), '日本語'));
+    await history(page, 1, 0);
+  } finally {
+    await cdp.detach();
+  }
+});
+
+test('06 Undo/Redoの縦・横・入れ子スクロールと新規読込', async (page) => {
+  await openFile(page, scrollFixture);
+  await field(page, 'live').uncheck();
+  await pick(page, '#edit', 'スクロール位置を保つ');
+  await manualText(page, '最初の編集');
+  await manualText(page, '二回目の編集');
+  async function position() {
+    return (await frame(page)).evaluate(() => {
+      const inner = document.getElementById('scroller');
+      return [window.scrollY, inner.scrollLeft, inner.scrollTop];
+    });
+  }
+  await (await frame(page)).evaluate(() => window.scrollTo(0, 810));
+  const box = await preview(page).locator('#scroller').boundingBox();
+  await page.mouse.move(box.x + 80, box.y + 50);
+  await page.mouse.wheel(140, 190);
+  await until(async () => assert.deepEqual(await position(), [810, 140, 190]));
+  // The bridge reports scroll asynchronously on the following animation frame.
+  await (await frame(page)).evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  for (const [action, text] of [['undo', '最初の編集'], ['undo', 'スクロール位置を保つ'], ['redo', '最初の編集'], ['redo', '二回目の編集']]) {
+    await click(page, action);
+    await ready(page);
+    assert.equal(await preview(page).locator('#edit').innerText(), text);
+    assert.deepEqual(await position(), [810, 140, 190]);
+  }
+  await Promise.all([answer(page, true, /破棄/), openFile(page, scrollFixture)]);
+  assert.deepEqual(await position(), [0, 0, 0]);
+});
+
+test('07 レイアウトが縮む場合のスクロール復元', async (page) => {
+  await openFile(page, scrollFixture);
+  await field(page, 'codePanel').locator('summary').click();
+  const code = field(page, 'code');
+  await code.fill((await code.inputValue()).replace('min-height:2600px', 'min-height:4200px'));
+  await click(page, 'codeApply');
+  await ready(page);
+  const f = await frame(page);
+  await f.evaluate(() => window.scrollTo(0, 3500));
+  await until(async () => assert.ok(await f.evaluate(() => window.scrollY > 2500)));
+  await f.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await click(page, 'undo');
+  await ready(page);
+  const position = await (await frame(page)).evaluate(() => ({
+    y: scrollY, max: document.scrollingElement.scrollHeight - innerHeight,
+  }));
+  assert.ok(position.max > 0 && position.max < 2500);
+  assert.equal(position.y, position.max);
+});
+
+test('08 10種類のデザイン編集・既存CSS維持・デザイン履歴', async (page) => {
+  await openFile(page);
+  const raw = await source(page);
+  await pick(page, '#styled', '編集対象');
+  const before = await renderSource(page);
+  await fillDesign(page, design);
+  await screenshot(page, '05-design-edit');
+  assert.equal(await field(page, 'value').evaluate((el) => el.readOnly), true);
+  assert.equal(await field(page, 'code').evaluate((el) => el.readOnly), true);
+  await click(page, 'styleApply');
+  await until(async () => assert.notEqual(await source(page), raw));
+  const expectedStyle = 'padding: 4px; color: #334155; font-size: 28px; color: #aa2040; background-color: #ffeedd; font-weight: bold; font-style: italic; text-decoration-line: underline; text-align: center; line-height: 1.5; opacity: 0.8; border-radius: 6px;';
+  const edited = raw.replace('style="padding: 4px; color: #334155"', 'style="' + expectedStyle + '"');
+  assert.equal(await source(page), edited);
+  assert.equal(await renderSource(page), before);
+  const computed = await preview(page).locator('#styled').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return [style.fontSize, style.color, style.backgroundColor, style.fontWeight, style.fontStyle,
+      style.textDecorationLine, style.textAlign, style.lineHeight, style.opacity, style.borderRadius, style.padding];
+  });
+  assert.deepEqual(computed, ['28px', 'rgb(170, 32, 64)', 'rgb(255, 238, 221)', '700', 'italic', 'underline', 'center', '42px', '0.8', '6px', '4px']);
+  assert.match(await field(page, 'styleStatus').innerText(), /デザインを反映しました/);
+  const scrollY = async () => (await frame(page)).evaluate(() => window.scrollY);
+  // A taller preview may already show the target without scrolling; set a known position explicitly.
+  await (await frame(page)).evaluate(() => new Promise((resolve) => {
+    window.scrollTo(0, 240);
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  const y = await scrollY();
+  assert.ok(y > 0);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), raw);
+  assert.equal(await scrollY(), y);
+  await click(page, 'redo');
+  await ready(page);
+  assert.equal(await source(page), edited);
+  assert.equal(await scrollY(), y);
+  assert.equal(await preview(page).locator('#styled').getAttribute('style'), expectedStyle);
+});
+
+test('09 デザインの入力エラー・複雑CSS拒否・優先指定の警告', async (page) => {
+  await openFile(page);
+  const raw = await source(page);
+  await pick(page, '#complex', '複雑CSS（拒否確認）');
+  await fillDesign(page, { fontSize: '24' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /複雑なインラインCSS/);
+  assert.equal(await source(page), raw);
+  await click(page, 'styleClear');
+  await pick(page, '#styled', '編集対象');
+  await fillDesign(page, { fontColor: '#abc' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /#RRGGBB/);
+  await screenshot(page, '11-design-error');
+  await click(page, 'styleClear');
+  await fillDesign(page, { opacity: '1.1' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /範囲外/);
+  assert.equal(await source(page), raw);
+  await click(page, 'styleClear');
+  await history(page, 0, 0);
+  await paste(page, html('<style>p{color:green!important;font-weight:normal!important;line-height:3!important}</style><p>優先指定</p>'));
+  await pick(page, 'p', '優先指定');
+  for (const [id, property, input, actual] of [
+    ['fontColor', 'color', '#aa2040', 'rgb(0, 128, 0)'],
+    ['fontWeight', 'font-weight', 'bold', '400'],
+    ['lineHeight', 'line-height', '1.5', '48px'],
+  ]) {
+    await fillDesign(page, { [id]: input });
+    await click(page, 'styleApply');
+    await status(page, 'styleStatus', /既存CSS・継承・演出/);
+    assert.ok((await source(page)).includes(property + ': ' + input + ';'));
+    assert.equal(await preview(page).locator('p').evaluate((el, key) => getComputedStyle(el).getPropertyValue(key), property), actual);
+  }
+});
+
+test('10 CSSアニメーション・資料JS・再読み込みなしの部分編集', async (page) => {
+  await preview(page).locator('#tick').click();
+  assert.match(await preview(page).locator('#tick').innerText(), /: 0$/);
+  await trusted(page);
+  await preview(page).locator('#tick').click();
+  await preview(page).locator('#next').click();
+  assert.match(await preview(page).locator('#tick').innerText(), /: 1$/);
+  assert.equal(await preview(page).locator('#slide2').isVisible(), true);
+  await pick(page, '#slide2 p', '第2ページ');
+  const before = await renderSource(page);
+  const f = await frame(page);
+  await f.evaluate(() => { window.qaAnimation = document.querySelector('#spinner').getAnimations()[0]; });
+  const time = await f.evaluate(() => window.qaAnimation.currentTime);
+  await manualText(page, '第2ページを編集');
+  await fillDesign(page, { fontColor: '#225588' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.equal(await renderSource(page), before);
+  assert.equal(await preview(page).locator('#slide2 p').innerText(), '第2ページを編集');
+  assert.match(await preview(page).locator('#tick').innerText(), /: 1$/);
+  await until(async () => assert.equal(await f.evaluate((start) => {
+    const current = document.querySelector('#spinner').getAnimations()[0];
+    return current === window.qaAnimation && current.currentTime > start;
+  }, time), true));
+  await field(page, 'codePanel').locator('summary').click();
+  const code = field(page, 'code');
+  await code.fill((await code.inputValue()).replace('第2ページを編集', 'コードで変更'));
+  await click(page, 'codeApply');
+  await ready(page);
+  await status(page, 'mode', /JS停止/);
+  assert.match(await preview(page).locator('#tick').innerText(), /: 0$/);
+});
+
+test('11 コード選択連携・検索・手動反映・取り消し', async (page) => {
+  await openFile(page);
+  await pick(page, 'h1', '業務改善');
+  await click(page, 'showCode');
+  const code = field(page, 'code');
+  const selection = () => code.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.slice(el.selectionStart, el.selectionEnd)]);
+  const first = await selection();
+  assert.equal(first[2], '業務改善');
+  await field(page, 'codeSearch').fill('業務改善');
+  await click(page, 'findNext');
+  assert.ok((await selection())[0] > first[0]);
+  await click(page, 'findPrev');
+  assert.deepEqual(await selection(), first);
+  await field(page, 'codeSearch').press('Enter');
+  assert.ok((await selection())[0] > first[0]);
+  await field(page, 'codeSearch').press('Shift+Enter');
+  assert.deepEqual(await selection(), first);
+  await screenshot(page, '06-code-editor');
+  const raw = await source(page);
+  await code.fill((await code.inputValue()).replace('業務改善', 'コードから編集'));
+  assert.equal(await field(page, 'value').evaluate((el) => el.readOnly), true);
+  await preview(page).locator('section:first-child p').first().click();
+  await status(page, 'status', /コードを反映または取り消して/);
+  await click(page, 'codeDiscard');
+  assert.equal(await source(page), raw);
+  const changed = (await code.inputValue()).replace('業務改善', '反映したコード');
+  await code.fill(changed);
+  await click(page, 'codeApply');
+  await ready(page);
+  assert.equal(await preview(page).locator('h1').innerText(), '反映したコード');
+  await history(page, 1, 0);
+});
+
+test('12 コードの自動反映・IME待機・履歴集約・不正コード拒否', async (page) => {
+  await field(page, 'codePanel').locator('summary').click();
+  const code = field(page, 'code');
+  const raw = await source(page);
+  await field(page, 'codeLive').check();
+  await code.dispatchEvent('compositionstart');
+  await code.fill(raw.replace('<h1>業務改善', '<h1>にほんご'));
+  await delay(600);
+  assert.equal(await source(page), raw);
+  await code.fill(raw.replace('<h1>業務改善', '<h1>日本語'));
+  await code.dispatchEvent('compositionend', { data: '日本語' });
+  await until(async () => assert.equal(await preview(page).locator('h1').innerText(), '日本語'));
+  await code.fill(raw.replace('<h1>業務改善', '<h1>日本語の続き'));
+  await until(async () => assert.equal(await preview(page).locator('h1').innerText(), '日本語の続き'));
+  await history(page, 1, 0);
+  const edited = await source(page);
+  const invalid = edited.replace('</body>', '<img src="https://example.invalid/test.png"></body>');
+  await code.fill(invalid);
+  await status(page, 'codeStatus', /反映できません.*外部/);
+  assert.equal(await source(page), edited);
+  assert.equal(await code.inputValue(), invalid);
+  await click(page, 'codeDiscard');
+  await history(page, 1, 0);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), raw);
+});
+
+test('13 クリップボードの自動コピーと拒否時の選択', async (page) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await field(page, 'codePanel').locator('summary').click();
+  await click(page, 'copyCode');
+  await status(page, 'codeStatus', /確定済みHTMLをコピーしました/);
+  // Windows clipboard text uses platform line endings.
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.equal(copied.replaceAll('\r\n', '\n'), await source(page));
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new DOMException('test fixture', 'NotAllowedError'); };
+  });
+  await click(page, 'copyCode');
+  await status(page, 'codeStatus', /Ctrl\+C/);
+  const selected = await field(page, 'code').evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd));
+  assert.equal(selected, await source(page));
+});
+
+test('14 文章・デザイン・コードの未反映入力とキャンセル', async (page) => {
+  await pick(page, 'h1', '業務改善');
+  await field(page, 'live').uncheck();
+  const raw = await source(page);
+  const downloads = [];
+  page.on('download', (event) => downloads.push(event));
+  await field(page, 'value').fill('文章ドラフト');
+  await click(page, 'save');
+  await status(page, 'status', /未反映の入力/);
+  await Promise.all([answer(page, false, /まだ反映していない/), preview(page).locator('body > p').first().click()]);
+  assert.equal(await field(page, 'value').inputValue(), '文章ドラフト');
+  await Promise.all([answer(page, false, /未反映/), openFile(page, fixture, false)]);
+  assert.equal(await field(page, 'value').inputValue(), '文章ドラフト');
+  await field(page, 'value').fill('業務改善');
+  await fillDesign(page, { fontSize: '24' });
+  await click(page, 'save');
+  await status(page, 'status', /未反映の入力/);
+  await Promise.all([answer(page, false, /まだ反映していない/), click(page, 'trusted')]);
+  assert.equal(await field(page, 'fontSize').inputValue(), '24');
+  await click(page, 'styleClear');
+  await field(page, 'codePanel').locator('summary').click();
+  await field(page, 'code').fill(raw.replace('業務改善', 'コードドラフト'));
+  await click(page, 'save');
+  await status(page, 'status', /未反映の入力/);
+  await Promise.all([answer(page, false, /原本に戻しますか/), click(page, 'reset')]);
+  assert.match(await field(page, 'code').inputValue(), /コードドラフト/);
+  assert.equal(await source(page), raw);
+  assert.equal(downloads.length, 0);
+});
+
+test('15 貼り付けを閉じた後のリアルタイム更新再開', async (page) => {
+  await pick(page, 'h1', '業務改善');
+  const raw = await source(page);
+  await field(page, 'value').fill('貼り付け取消後の本文');
+  await click(page, 'paste');
+  await delay(480);
+  assert.equal(await source(page), raw);
+  await click(page, 'pasteCancel');
+  await until(async () => assert.equal(await preview(page).locator('h1').innerText(), '貼り付け取消後の本文'));
+  await field(page, 'codePanel').locator('summary').click();
+  await field(page, 'codeLive').check();
+  const text = await source(page);
+  await field(page, 'code').fill(text.replace('貼り付け取消後の本文', '貼り付け取消後のコード'));
+  await click(page, 'paste');
+  await delay(560);
+  assert.equal(await source(page), text);
+  await page.keyboard.press('Escape');
+  await until(async () => assert.equal(await preview(page).locator('h1').innerText(), '貼り付け取消後のコード'));
+});
+
+test('16 無効入力・外部参照拒否・埋め込み画像', async (page) => {
+  const raw = await source(page);
+  await click(page, 'paste');
+  await field(page, 'pasteSource').fill('<p>断片です</p>');
+  await click(page, 'pasteLoad');
+  await status(page, 'pasteError', /完全なHTML文書/);
+  await field(page, 'pasteSource').fill(html('<script src="https://example.invalid/slide.js"></script>'));
+  await click(page, 'pasteLoad');
+  await status(page, 'pasteError', /外部・相対URL/);
+  await screenshot(page, '10-input-warning');
+  await click(page, 'pasteCancel');
+  await loadPayload(page, 'external.html', html('<img src="./slide.png">'), false);
+  await status(page, 'status', /外部・相対URL/);
+  await loadPayload(page, 'external-css.html', html('<style>p{background:url(image.png)}</style>'), false);
+  await status(page, 'status', /CSSのURL参照/);
+  await loadPayload(page, 'invalid.html', Buffer.from([0xff, 0x00]), false);
+  await status(page, 'status', /読み込みできません/);
+  await loadPayload(page, 'too-large.html', Buffer.alloc(2 * 1024 * 1024 + 1, 65), false);
+  await status(page, 'status', /上限は2MiB/);
+  assert.equal(await source(page), raw);
+  const data = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  await loadPayload(page, 'embedded.html', html('<img src="' + data + '" alt="埋め込み画像">'));
+  await until(async () => assert.equal(await preview(page).locator('img').evaluate((img) => img.naturalWidth), 1));
+});
+
+test('17 保存・再読込・BOMとCRLF・原本のバイト維持', async (page, tmp) => {
+  const body = (await fs.readFile(fixture, 'utf8')).replace(/\r?\n/g, '\r\n');
+  const bytes = Buffer.from('\uFEFF' + body);
+  const originalPath = path.join(tmp, 'encoding.html');
+  await fs.writeFile(originalPath, bytes);
+  await openFile(page, originalPath);
+  const identical = await download(page, 'encoding-edited.html');
+  assert.deepEqual(identical, bytes);
+  await pick(page, 'h1', '業務改善');
+  await manualText(page, '保存した見出し');
+  await fillDesign(page, { fontSize: '26' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  await field(page, 'codePanel').locator('summary').click();
+  const code = field(page, 'code');
+  await code.fill((await code.inputValue()).replace('</title>', '（確認）</title>\n<!-- 保存検証 -->'));
+  await click(page, 'codeApply');
+  await ready(page);
+  const result = await download(page, 'encoding-edited.html');
+  const expected = '\uFEFF' + body
+    .replace('<h1>業務改善</h1>', '<h1 style="font-size: 26px;">保存した見出し</h1>')
+    .replace('</title>', '（確認）</title>\r\n<!-- 保存検証 -->');
+  assert.deepEqual(result, Buffer.from(expected));
+  assert.deepEqual(await fs.readFile(originalPath), bytes);
+  assert.doesNotMatch(result.toString(), /data-hpe-|Content-Security-Policy|scroll-position/);
+  const savedPath = path.join(tmp, 'encoding-edited.html');
+  await fs.writeFile(savedPath, result);
+  const standalone = await page.context().newPage();
+  try {
+    await standalone.goto(pathToFileURL(savedPath).href);
+    assert.equal(await standalone.locator('h1').innerText(), '保存した見出し');
+    await standalone.locator('#counter').click();
+    assert.match(await standalone.locator('#counter').innerText(), /: 1$/);
+  } finally {
+    await standalone.close();
+  }
+  await Promise.all([answer(page, true, /破棄/), openFile(page, savedPath)]);
+  await status(page, 'fileName', /^encoding-edited.html$/);
+  assert.equal(await source(page), expected);
+  await history(page, 0, 0);
+  assert.equal(await preview(page).locator('h1').evaluate((el) => getComputedStyle(el).fontSize), '26px');
+});
+
+test('18 動的複製要素と編集時の対象変化を拒否', async (page) => {
+  const sample = html('<p id="item">元の文章</p><button id="clone">複製する</button><script>' +
+    'const item=document.getElementById("item");document.getElementById("clone").onclick=()=>{' +
+    'const copy=item.cloneNode(true);copy.id="copy";item.after(copy)};</script>');
+  await paste(page, sample);
+  await trusted(page);
+  await pick(page, '#item', '元の文章');
+  const f = await frame(page);
+  await f.evaluate(() => document.getElementById('clone').click());
+  await preview(page).locator('#copy').click();
+  await status(page, 'status', /直接編集できません/);
+  await f.evaluate(() => document.getElementById('copy').remove());
+  await pick(page, '#item', '元の文章');
+  await f.evaluate(() => document.getElementById('clone').click());
+  await field(page, 'live').uncheck();
+  await field(page, 'value').fill('変更してはいけない');
+  await click(page, 'apply');
+  await status(page, 'status', /表示要素が変化したため/);
+  assert.equal(await preview(page).locator('#copy').count(), 0);
+  assert.equal(await source(page), sample);
+  await history(page, 0, 0);
+});
+
+test('19 複数ページ・狭い画面・基本のキーボード操作', async (page) => {
+  await openFile(page);
+  await preview(page).locator('#last').scrollIntoViewIfNeeded();
+  assert.equal(await preview(page).locator('#last').innerText(), '最終ページ');
+  assert.ok(await (await frame(page)).evaluate(() => window.scrollY > 1000));
+  await screenshot(page, '08-multi-page');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await field(page, 'open').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'paste');
+  await page.keyboard.press('Enter');
+  assert.equal(await field(page, 'pasteDialog').isVisible(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await field(page, 'pasteDialog').isVisible(), false);
+  await pick(page, 'h1', '業務改善');
+  assert.equal(await field(page, 'stylePanel').isVisible(), true);
+  assert.equal(await field(page, 'save').isVisible(), true);
+  await screenshot(page, '09-narrow');
+});
+
+test('20 読み込み競合中の編集と離脱警告', async (page) => {
+  const raw = await source(page);
+  await pick(page, 'h1', '業務改善');
+  await field(page, 'live').uncheck();
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      await new Promise((resolve) => { window.qaFinishRead = resolve; });
+      return read.call(this);
+    };
+  });
+  await loadPayload(page, 'race.html', html('<p>競合する資料</p>'), false);
+  await field(page, 'value').fill('読み込み待ちの入力');
+  await page.evaluate(() => window.qaFinishRead());
+  await status(page, 'status', /読み込み中に資料が変化/);
+  assert.equal(await source(page), raw);
+  assert.equal(await field(page, 'value').inputValue(), '読み込み待ちの入力');
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await Promise.all([answer(page, false, /^$/, 'beforeunload'), cdp.send('Page.reload')]);
+  } finally {
+    await cdp.detach();
+  }
+  assert.equal(await field(page, 'value').inputValue(), '読み込み待ちの入力');
+});
+
+test('21 履歴の件数・容量上限と差分区間', async (page) => {
+  // Check the history data structure directly so repeated rendering cannot mask its limits.
+  const result = await page.evaluate(() => {
+    const entries = makeHistory();
+    for (let i = 0; i < 45; i++) entries.commit(String(i), String(i + 1));
+    let earliest = '45';
+    const full = entries.state();
+    for (let i = 0; i < 40; i++) earliest = entries.undo(earliest);
+    const limited = makeHistory(40, 200);
+    limited.commit('a'.repeat(50), 'b'.repeat(50));
+    limited.commit('b'.repeat(50), 'c'.repeat(50));
+    const capacity = limited.state();
+    limited.commit('c'.repeat(100), 'd');
+    const oversized = limited.state();
+    const samples = [
+      ['', 'a'], ['abc', 'ac'], ['abc', 'axc'], ['abc', 'abc'],
+      ['\uFEFFa😀\r\nb', '\uFEFFa😀x\r\nb'], ['abcdefgh', 'abXdefYh'],
+    ];
+    const ranges = samples.every(([before, after]) => {
+      const delta = diffRange(before, after);
+      return before.slice(0, delta.start) + after.slice(delta.start, delta.endB) + before.slice(delta.endA) === after;
+    });
+    return { full, earliest, capacity, oversized, ranges };
+  });
+  assert.equal(result.full.undo, 40);
+  assert.equal(result.earliest, '5');
+  assert.equal(result.capacity.undo, 1);
+  assert.equal(result.oversized.undo, 0);
+  assert.equal(result.ranges, true);
+});
+
+test('22 プレビューの拡大縮小・幅に合わせる・縮小中の選択と編集', async (page) => {
+  const wide = html('<style>body{margin:0}.slide{width:1600px;height:900px;padding:40px;box-sizing:border-box;background:#eef}</style><div class="slide"><h1>横長スライド</h1><p id="t">縮小中に編集</p></div>');
+  await loadPayload(page, 'wide.html', wide);
+  const transform = () => field(page, 'preview').evaluate((el) => el.style.transform);
+  assert.equal(await transform(), '');
+  await until(async () => assert.ok(await (await frame(page)).evaluate(() => document.scrollingElement.scrollWidth > innerWidth)));
+  await click(page, 'zoomFit');
+  await until(async () => assert.match(await transform(), /^scale\(0\.\d+\)$/));
+  const fitted = await (await frame(page)).evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
+  assert.ok(fitted <= 1, 'document fits horizontally after zoomFit');
+  await screenshot(page, '14-zoom-fit');
+  // Click with real mouse coordinates mapped through the scaled iframe (as a user would).
+  const scale = Number((await transform()).match(/scale\(([\d.]+)\)/)[1]);
+  const box = await field(page, 'preview').boundingBox();
+  const rect = await preview(page).locator('#t').evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x + 10, y: r.y + r.height / 2 }; });
+  await page.mouse.click(box.x + rect.x * scale, box.y + rect.y * scale);
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), '縮小中に編集'));
+  await field(page, 'live').uncheck();
+  await field(page, 'value').fill('縮小中に編集した');
+  await click(page, 'apply');
+  await until(async () => assert.equal(await preview(page).locator('#t').innerText(), '縮小中に編集した'));
+  assert.match(await source(page), /<p id="t">縮小中に編集した<\/p>/);
+  await field(page, 'zoomLevel').selectOption('1');
+  assert.equal(await transform(), '');
+  await click(page, 'zoomOut');
+  assert.equal(await field(page, 'zoomLevel').inputValue(), '0.9');
+  await click(page, 'zoomIn');
+  await click(page, 'zoomIn');
+  assert.equal(await field(page, 'zoomLevel').inputValue(), '1.1');
+  assert.equal(await transform(), 'scale(1.1)');
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await transform(), 'scale(1.1)');
+  assert.equal(await preview(page).locator('#t').innerText(), '縮小中に編集');
+});
+
+test('23 選択した要素の現在値表示と現在値からの増減', async (page) => {
+  const doc = html('<style>p.big{font-size:22px;color:#336699;line-height:33px;font-weight:700;text-align:center}</style><p class="big" id="t">現在値</p><p id="plain">標準の段落</p>');
+  await loadPayload(page, 'current.html', doc);
+  const raw = await source(page);
+  await pick(page, '#t', '現在値');
+  await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 22'));
+  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #336699');
+  assert.equal(await field(page, 'lineHeight').getAttribute('placeholder'), '現在 1.5');
+  assert.equal(await field(page, 'fontWeight').locator('option').first().innerText(), '現在：太字（変更しない）');
+  assert.equal(await field(page, 'textAlign').locator('option').first().innerText(), '現在：中央（変更しない）');
+  // Current values are hints only: nothing is written and the draft stays clean.
+  assert.equal(await field(page, 'fontSize').inputValue(), '');
+  assert.equal(await field(page, 'styleApply').isDisabled(), true);
+  assert.equal(await source(page), raw);
+  await page.locator('.step[data-step-for="fontSize"][data-dir="1"]').click();
+  assert.equal(await field(page, 'fontSize').inputValue(), '24');
+  await page.locator('.step[data-step-for="fontSize"][data-dir="1"]').click();
+  assert.equal(await field(page, 'fontSize').inputValue(), '26');
+  await page.locator('.step[data-step-for="lineHeight"][data-dir="-1"]').click();
+  await screenshot(page, '15-current-values');
+  assert.equal(await field(page, 'lineHeight').inputValue(), '1.4');
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.match(await source(page), /style="font-size: 26px; line-height: 1\.4;"/);
+  await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 26'));
+  await pick(page, '#plain', '標準の段落');
+  await until(async () => assert.equal(await field(page, 'fontWeight').locator('option').first().innerText(), '現在：標準（変更しない）'));
+  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 16');
+  await click(page, 'reset');
+});
+
+test('24 プレビューのホバー枠・選択枠と保存内容への非混入', async (page) => {
+  await openFile(page);
+  const raw = await source(page);
+  const srcdoc = await renderSource(page);
+  const marks = async () => (await frame(page)).evaluate(() => Array.from(document.querySelectorAll('hpe-mark'), (m) => ({ solid: m.style.outline.includes('solid'), shown: m.style.display === 'block' })));
+  await preview(page).locator('h1').hover();
+  await until(async () => assert.ok((await marks()).some((m) => !m.solid && m.shown), 'hover outline shown'));
+  await pick(page, 'h1', '業務改善');
+  await until(async () => assert.equal(await (await frame(page)).evaluate(() => {
+    const sel = Array.from(document.querySelectorAll('hpe-mark')).find((m) => m.style.outline.includes('solid'));
+    const h1 = document.querySelector('h1').getBoundingClientRect();
+    if (!sel || sel.style.display !== 'block') return false;
+    const r = sel.getBoundingClientRect();
+    return Math.abs(r.left - h1.left) < 1 && Math.abs(r.top - h1.top) < 1 && Math.abs(r.width - h1.width) < 1;
+  }), true));
+  await preview(page).locator('section:first-child p').first().hover();
+  await screenshot(page, '16-selection-outline');
+  // The overlay is outside <body>, leaves the element untouched and never reaches srcdoc or the source.
+  const info = await (await frame(page)).evaluate(() => ({
+    inBody: !!document.body.querySelector('hpe-mark'),
+    h1Style: document.querySelector('h1').getAttribute('style'),
+  }));
+  assert.deepEqual(info, { inBody: false, h1Style: null });
+  assert.equal(await renderSource(page), srcdoc);
+  assert.equal(await source(page), raw);
+  assert.doesNotMatch(await source(page), /hpe-mark/);
+  // Selecting something not editable clears the selection outline.
+  await preview(page).locator('p', { hasText: '装飾付きの' }).click({ position: { x: 4, y: 6 } });
+  await status(page, 'status', /直接編集できません/);
+  await until(async () => assert.equal(await (await frame(page)).evaluate(() =>
+    Array.from(document.querySelectorAll('hpe-mark')).every((m) => !m.style.outline.includes('solid') || m.style.display === 'none')), true));
+});
+
+async function main() {
+  const os = require('node:os');
+  const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
+  assert.ok(chosen.length, 'No case matches QA_CASE');
+  const browser = await chromium.launch({ channel, headless: true, chromiumSandbox: true });
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'hpe-qa-'));
+  console.log(process.platform + ' / ' + os.release() + ' / ' + channel + ' ' + browser.version() + ' / file:// / offline');
+  let passed = 0;
+  try {
+    for (const { name, run } of chosen) {
+      const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 1200 } });
+      context.setDefaultTimeout(4500);
+      const page = await context.newPage();
+      const errors = [];
+      const network = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      context.on('request', (request) => {
+        if (/^https?:/i.test(request.url())) network.push(request.url());
+      });
+      try {
+        await page.goto(pathToFileURL(app).href);
+        await ready(page);
+        await run(page, tmp);
+        assert.deepEqual(errors, [], 'Uncaught page errors');
+        assert.deepEqual(network, [], 'HTTP(S) requests');
+        console.log('PASS ' + name);
+        passed++;
+      } catch (error) {
+        console.error('FAIL ' + name + '\n' + error.stack);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    // Only files created by this run are present in this private directory.
+    for (const entry of await fs.readdir(tmp)) await fs.unlink(path.join(tmp, entry));
+    await fs.rmdir(tmp);
+  }
+  console.log(passed + '/' + chosen.length + ' passed; passing cases had no uncaught page errors or HTTP(S) requests.');
+  if (passed !== chosen.length) process.exitCode = 1;
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });
