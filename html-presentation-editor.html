@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a9-dev.2</title>
+<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a9-dev.3</title>
 <style>
 :root{--bg:#eef1f5;--surface:#fff;--surface-2:#f6f8fb;--text:#1f2a37;--muted:#5b6878;--line:#d5dbe3;--line-strong:#9aa6b5;--accent:#1d5fc4;--accent-strong:#164c9e;--accent-weak:#e7effb;--danger:#b42318;--danger-weak:#fdecea;--warn:#8a5000;--warn-strong:#b45309;--warn-weak:#fff4e0;--ok:#1d7a46;--ok-weak:#e6f4ec;--focus:#1d5fc4;--radius:8px;--ctl:34px;--panel:340px;color-scheme:light}
 *{box-sizing:border-box}
@@ -80,7 +80,7 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;pad
 body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]) #stylePanel{display:none}
 body[data-box-selected] #textDesign,body:not([data-box-selected]) #boxLayout{display:none}
 body[data-box-selected] #appearanceTitle{margin-top:0}
-#imagePanel[hidden]{display:none}
+#imagePanel[hidden],#linePanel[hidden],#tableBorderPanel[hidden],#tableBorderOuter[hidden],#tableBorderPanel [hidden],#borderLayout[hidden],#linePanel [hidden]{display:none!important}
 #imageFields{border:0;padding:0;margin:0;min-width:0}
 #tableFields{border:0;padding:0;margin:0;min-width:0}
 #tableRowActions,#tableColumnActions{flex-wrap:wrap;margin-block:6px}
@@ -247,7 +247,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
 <symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
 </defs></svg>
 <header>
- <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a9 第2・3段階・検証前">0.1a9-dev.2</span></div>
+ <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a9 全段階・検証前">0.1a9-dev.3</span></div>
  <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><span class="lbl">ドロップ</span></span></div>
@@ -272,6 +272,12 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
    <div class="inspHead"><span class="selKind" id="selKind"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span id="selKindText">未選択</span></span><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p></div>
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
    <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span>プレビューで編集する箇所をクリック</span></div>
+  <section id="linePanel" class="card" hidden aria-labelledby="lineHead">
+   <div class="cardHead" id="lineHead">区切り線</div>
+   <p class="msg">選択したブロックと同じ階層に挿入します。</p>
+   <div class="row"><button id="lineBefore" type="button">前に追加</button><button id="lineAfter" type="button">後ろに追加</button><button id="lineDelete" type="button" hidden>区切り線を削除</button></div>
+   <p id="lineStatus" class="msg" role="status" aria-live="polite"></p>
+  </section>
   <section id="tablePanel" class="card" aria-labelledby="tableHead" hidden>
    <div class="cardHead" id="tableHead">表</div>
    <p id="tablePosition" class="msg"></p>
@@ -471,7 +477,7 @@ function discardDraftOK(){return !draftDirty()||confirm('まだ反映してい�
 function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
- $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||selected?.kind!=='text'||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();syncChrome();}
+ $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||selected?.kind!=='text'||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();syncChrome();}
 function moveHistory(direction){if(pending||!discardDraftOK())return;const transition={};const next=editHistory[direction](source,transition);if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
@@ -493,6 +499,7 @@ const all=d=>Array.from(d.querySelectorAll('*'));
  function selectionKind(el){
   if(eligible(el))return 'text';
   if(trusted||!el||el.namespaceURI!=='http://www.w3.org/1999/xhtml'||!el.closest('body')||el.closest(excluded+',svg,math'))return null;
+  if(el.localName==='hr')return 'line';
   if(containers.has(el.tagName))return 'box';
   if(tableSelectionTags.has(el.localName)&&el.closest('table'))return 'table';
   return el.tagName==='IMG'&&!el.closest('picture')&&!el.hasAttribute('srcset')?'image':null;
@@ -524,7 +531,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    close.lastIndex=offset;
    const end=close.exec(s);
    if(end){
-    if(attributes.size!==base.attributes.length||end[1]==='/>'&&!['img','col'].includes(base.localName))return null;
+    if(attributes.size!==base.attributes.length||end[1]==='/>'&&!['img','col','hr'].includes(base.localName))return null;
     return {end:close.lastIndex,insert:close.lastIndex-end[1].length,attributes};
    }
    token.lastIndex=offset;
@@ -818,6 +825,61 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   }catch(err){$('tableStatus').textContent=err.message;refreshEditState()}
  }
 
+
+ // HR editing only within ordinary flow containers, never within tables or
+ // inline formatting. Verify the whole parsed document before committing.
+ const lineParents=new Set(['body','div','section','article','main','header','footer','aside','figure']);
+ const lineAnchors=new Set(['div','section','article','main','header','footer','aside','figure','p','h1','h2','h3','h4','h5','h6','blockquote','hr']);
+ function lineAllowed(el){return !!el&&lineAnchors.has(el.localName)&&lineParents.has(el.parentElement?.localName)&&!el.closest('table,svg,math,'+excluded)}
+ function lineScope(){return !trusted&&selected?.lineAllowed===true}
+ function lineBlocked(){return !lineScope()||!ready||!!pending||rendered!==source||draftDirty()||textComposing||codeComposing}
+ function refreshLineControls(){
+  $('linePanel').hidden=!lineScope();
+  for(const id of ['lineBefore','lineAfter','lineDelete'])$(id).disabled=lineBlocked();
+  $('lineDelete').hidden=selected?.kind!=='line';
+ }
+ function patchLine(s,target,action){
+  const doc=parse(s),elements=all(doc),el=elements[target.index];
+  if(!lineAllowed(el)||el.localName!==target.tag||selectionKind(el)!==target.kind)throw Error('区切り線を安全に操作できない位置です。');
+  const span=locateStartTag(s,doc,target.index,el),path=tableElementPath(el.parentElement);
+  let next=null;
+  if(action==='delete'){
+   if(el.localName!=='hr')throw Error('区切り線を選択してください。');
+   el.remove();next=s.slice(0,span.start)+s.slice(span.end);
+  }else if(action==='before'||action==='after'){
+   const node=doc.createElement('hr');
+   if(action==='before'){el.before(node);next=s.slice(0,span.start)+'<hr>'+s.slice(span.start)}
+   else{
+    el.after(node);
+    // For a void element, its verified start-tag end is the insertion point.
+    if(el.localName==='hr')next=s.slice(0,span.end)+'<hr>'+s.slice(span.end);
+    else{
+     const pattern=new RegExp('</'+el.localName+'[\\t\\n\\f\\r ]*>','gi');
+     pattern.lastIndex=span.end;
+     const limit=Math.min(80,Math.floor(8*MAX/s.length));let attempts=0,m;
+     while((m=pattern.exec(s))){
+      if(++attempts>limit)throw Error('区切り線の挿入位置を安全に特定できません。');
+      const candidate=s.slice(0,pattern.lastIndex)+'<hr>'+s.slice(pattern.lastIndex);
+      let trial;try{trial=parse(candidate)}catch{continue}
+      if(!doc.isEqualNode(trial))continue;
+      if(next!==null)throw Error('挿入位置の候補が複数あります。');
+      next=candidate;
+     }
+    }
+   }
+  }else throw Error('区切り線の操作を確認してください。');
+  if(next===null)throw Error('区切り線の位置を特定できません。終了タグを確認してください。');
+  validateInput(next);
+  if(!doc.isEqualNode(parse(next)))throw Error('区切り線以外のHTML構造が変化するため中止しました。');
+  return {next,path,index:'body'};
+ }
+ function applyLine(action){
+  if(lineBlocked())return;
+  if(action==='delete'&&!confirm('選択した区切り線を削除しますか？'))return;
+  try{beginTableChange(patchLine(source,selected,action),selected,false)}
+  catch(err){$('lineStatus').textContent=err.message;refreshEditState()}
+ }
+
  const tableActions=Array.from($('tableFields').querySelectorAll('[data-table-action]'));
  function tableActionBlocked(action){
   const t=selected?.table;
@@ -871,11 +933,11 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  }
  function beginTableChange({next,path,index},target,borders){
    const model=previewModel(source,attr);
-   const expected=model.elements[index].outerHTML;
+   const expected=index==='body'?model.doc.body.outerHTML:model.elements[index].outerHTML;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
-   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,
+   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,line:index==='body',
     timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため表の変更を中止しました。'),2500)};
-   $('tableStatus').textContent='表を照合しています。';
+   $(index==='body'?'lineStatus':'tableStatus').textContent=index==='body'?'区切り線の位置を照合しています。':'表を照合しています。';
    refresh();
    frame.contentWindow.postMessage({key:session,kind:'check-table',id:String(index),seq},'*');
  }
@@ -884,7 +946,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   if(change?.kind!=='table')return;
   clearTimeout(change.timer);
   pending=null;
-  $('tableStatus').textContent=message;
+  $(change.line?'lineStatus':'tableStatus').textContent=change.line?message.replace(/表/g,'区切り線'):message;
   if(change.phase==='render'){
    startPreview(source,message,change.position);
   }
@@ -901,7 +963,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    change.position=validScrollSnapshot(d.position)?d.position:previewScroll;
    change.timer=setTimeout(()=>rejectTableChange('変更後のプレビューを確認できないため中止しました。'),2500);
    try{
-    change.expected=startPreview(change.next,change.borders?'罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。':'表を反映しました。プレビューを再読み込みしました。',
+    change.expected=startPreview(change.next,change.line?'区切り線を反映しました。プレビューを再読み込みしました。':change.borders?'罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。':'表を反映しました。プレビューを再読み込みしました。',
      tableScrollPosition(change.position,change.path),change.index);
    }catch(err){rejectTableChange(err.message)}
   }else if(change.phase==='render'&&d.kind==='ready'){
@@ -1160,8 +1222,8 @@ function validScrollSnapshot(v){
   const kinds=new Map(candidates), originals=new Map(), marked='['+attribute+']';
   const unique=id=>{const a=Array.from(document.querySelectorAll(marked)).filter(el=>el.getAttribute(attribute)===id);return a.length===1?a[0]:null};
   function tableMarkup(id){
-   const table=originals.get(id);
-   if(table?.localName!=='table'||!table.isConnected||unique(id)!==table)return null;
+   const table=id==='body'?document.body:originals.get(id);
+   if(!table||!table.isConnected||id!=='body'&&(table.localName!=='table'||unique(id)!==table))return null;
    for(const el of document.querySelectorAll(marked)){
     const original=originals.get(el.getAttribute(attribute));
    if(original!==el&&(table.contains(el)||original&&table.contains(original)))return null;
@@ -1356,9 +1418,9 @@ function validScrollSnapshot(v){
   const nextAttribute='data-hpe-'+nextSession;
   const {doc,elements,candidates,notice}=previewModel(s,nextAttribute);
   position=validScrollSnapshot(position)?position:null;
-  const tableMarkup=tableIndex===null?null:elements[tableIndex].outerHTML;
+  const tableMarkup=tableIndex===null?null:tableIndex==='body'?doc.body.outerHTML:elements[tableIndex].outerHTML;
   session=nextSession;attr=nextAttribute;baseNotice=notice;ready=false;previewScroll=position;
-  readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表をクリックしてください。');
+  readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
   const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   const script=doc.createElement('script');script.setAttribute('nonce',session);script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+');';doc.head.prepend(script);doc.head.prepend(meta);
   frame.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML;
@@ -1391,7 +1453,8 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
    }
    const pathHadFocus=$('selectionPath').contains(document.activeElement);
    cancelText();textGroup=null;textComposing=false;
-   selected={index,id:d.id,kind,tag:el.localName,old:d.value,parents,range,source,table:selectedTable(el,elements)};
+   selected={index,id:d.id,kind,tag:el.localName,old:d.value,parents,range,source,table:selectedTable(el,elements),lineAllowed:lineAllowed(el)};
+   $('lineStatus').textContent='';
    updateSelectionStyle(d.current);
    clearDesign();
    clearTableDraft();
@@ -1518,13 +1581,14 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
  $('tableBorderOuter').onclick=()=>setTableBorders(['set','set','set','set','none','none']);
  $('tableBorderNone').onclick=()=>setTableBorders(tableBorderScope()==='table'?Array(6).fill('none'):Array(4).fill('none'));
  $('tableBorderClear').onclick=()=>{clearTableBorder();refreshEditState()};$('tableBorderApply').onclick=applyTableBorders;
+ $('lineBefore').onclick=()=>applyLine('before');$('lineAfter').onclick=()=>applyLine('after');$('lineDelete').onclick=()=>applyLine('delete');
  $('tableValue').addEventListener('input',()=>{cancelCode();$('tableStatus').textContent='';refreshEditState()});
  $('tableValue').addEventListener('compositionstart',()=>{tableComposing=true;cancelCode();refreshEditState()});
  $('tableValue').addEventListener('compositionend',()=>{tableComposing=false;refreshEditState()});
  $('showCode').onclick=$('showElementCode').onclick=showSelectedCode;$('copyCode').onclick=copyCode;
 $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('redo');$('diff').onclick=showDiff;$('diffClose').onclick=()=>$('diffDialog').close();
 // UI presentation layer: reflects editor state into attributes and styles only. It never changes source, history or the preview.
-const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:'見出し',h6:'見出し',p:'段落',li:'箇条書き',dt:'用語',dd:'説明',table:'表',tr:'行',td:'表のセル',th:'表の見出しセル',span:'文字',strong:'強調',b:'太字',em:'強調',i:'斜体',u:'下線',small:'小さい文字',label:'ラベル',blockquote:'引用',figcaption:'図の説明',caption:'表の題',div:'ブロック',section:'セクション',article:'記事',header:'ヘッダー',footer:'フッター',main:'本文',aside:'補足',figure:'図',img:'画像'};
+const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:'見出し',h6:'見出し',p:'段落',li:'箇条書き',dt:'用語',dd:'説明',table:'表',tr:'行',td:'表のセル',th:'表の見出しセル',span:'文字',strong:'強調',b:'太字',em:'強調',i:'斜体',u:'下線',small:'小さい文字',label:'ラベル',blockquote:'引用',figcaption:'図の説明',caption:'表の題',div:'ブロック',section:'セクション',article:'記事',header:'ヘッダー',footer:'フッター',main:'本文',aside:'補足',figure:'図',img:'画像',hr:'区切り線'};
  function renderSelectionPath(){
   const path=$('selectionPath');
   path.replaceChildren();
