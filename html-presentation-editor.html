@@ -348,7 +348,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
        <label class="fld"><span class="lab">左</span><span class="ctl"><input id="marginLeft" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（左）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginLeft" data-dir="-1" aria-label="外側の余白（左）を減らす">−</button><button type="button" class="step" data-step-for="marginLeft" data-dir="1" aria-label="外側の余白（左）を増やす">＋</button></span></label>
       </div>
     </details>
-    <details id="borderLayout"><summary>枠線・見出し下の線</summary>
+    <details id="borderLayout" hidden><summary>枠線・見出し下の線</summary>
       <p class="msg">変更する辺を指定します。「非表示」は線を消す指定を追加します。</p>
       <div class="row" role="group" aria-label="枠線の一括指定"><button id="borderAll" type="button">四辺</button><button id="borderBottomOnly" type="button">下辺だけ</button><button id="borderNone" type="button">全辺非表示</button></div>
       <div class="styleGrid" role="group" aria-label="各辺の操作">
@@ -872,12 +872,14 @@ function designValue(spec,raw){
   });
   return pairs;
  }
+ function borderEligible(){return designableSelection()&&!['td','th'].includes(selected.tag)}
  function borderDirty(){return borderIds.some(id=>$(id).value!=='')}
  function borderDraft(){return [...borderIds,'borderKind','borderWidth','borderColor'].map(id=>$(id).value)}
  function clearBorder(){for(const id of borderIds)$(id).value='';$('borderKind').value='solid';$('borderWidth').value='1';$('borderColor').value='#334155'}
- function borderInput(){return makeBorderPairs(borderIds.map(id=>$(id).value),$('borderKind').value,$('borderWidth').value,$('borderColor').value)}
+ function borderInput(){if(!borderEligible()){if(borderDirty())throw Error('表のセルの罫線編集は後続工程で対応します。');return []}return makeBorderPairs(borderIds.map(id=>$(id).value),$('borderKind').value,$('borderWidth').value,$('borderColor').value)}
  function syncBorder(){
-  const active=borderIds.some(id=>$(id).value==='set');
+  $('borderLayout').hidden=!borderEligible();
+  const active=borderEligible()&&borderIds.some(id=>$(id).value==='set');
   for(const id of ['borderKind','borderWidth','borderColor'])$(id).disabled=!active;
   const c=selStyle?.session===session&&selStyle.id===selected?.id?selStyle.style:null;
   const labels=['上','右','下','左'];
