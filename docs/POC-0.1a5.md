@@ -36,3 +36,7 @@ codePanel/code/codeLive/codeApply/codeDiscard: syncCode/scheduleCode/applyCode/c
 codeSearch/findPrev/findNext: findCode(direction)、showCode: showSelectedCode、copyCode: copyCode。
 draftDirty()は文章・コード双方の未反映状態。refreshEditStateが各操作の無効化を管理。コード全体の変更は再描画、通常の文章編集は部分更新。
 次は残る回帰確認と0.1a6（文字・デザイン調整）。ClaudeによるUI改修は0.1a6完了後。
+
+## 0.1a5.1：Undo/Redo時の表示位置維持
+利用者の指摘により、Undo/Redoで最上部に戻る問題を修正。iframe内のウィンドウのスクロール座標と最大32個のスクロール領域を記録し、履歴移動時の再描画に引き継ぐ。領域はbodyからの要素パス、タグ、IDが一致する場合に復元する。DOMContentLoadedとload時に復元し、操作介入後はload時の再復元をしない。新規資料の読み込みは従来通り初期位置。スクロール情報は保存用HTMLに書き込まない。既存のsandbox・送信元/世代検証を維持し、受信座標等を検証、埋め込みJSONの<をエスケープする。
+検証済み：JavaScript構文、座標・パス・件数の検証、模擬DOMでウィンドウと内部領域の復元、スクロール追跡、操作後の再復元防止。実ブラウザのスクロール復元は未検証。縦長資料の下部でUndo/Redo、内部スクロール領域、連続Undo/Redo、新規資料読込、レイアウト変更で高さが縮む場合を次回回帰テストに追加する。資料独自のJSスライド番号、動的DOM、アニメーション再生状態の維持は保証外。構造や高さが変われば復元位置がずれることがある。
