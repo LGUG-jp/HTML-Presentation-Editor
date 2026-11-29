@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a9-dev.3</title>
+<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a9</title>
 <style>
 :root{--bg:#eef1f5;--surface:#fff;--surface-2:#f6f8fb;--text:#1f2a37;--muted:#5b6878;--line:#d5dbe3;--line-strong:#9aa6b5;--accent:#1d5fc4;--accent-strong:#164c9e;--accent-weak:#e7effb;--danger:#b42318;--danger-weak:#fdecea;--warn:#8a5000;--warn-strong:#b45309;--warn-weak:#fff4e0;--ok:#1d7a46;--ok-weak:#e6f4ec;--focus:#1d5fc4;--radius:8px;--ctl:34px;--panel:340px;color-scheme:light}
 *{box-sizing:border-box}
@@ -247,7 +247,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
 <symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
 </defs></svg>
 <header>
- <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a9 全段階・検証前">0.1a9-dev.3</span></div>
+ <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a9 技術検証版">0.1a9</span></div>
  <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><span class="lbl">ドロップ</span></span></div>
@@ -272,12 +272,6 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
    <div class="inspHead"><span class="selKind" id="selKind"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span id="selKindText">未選択</span></span><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p></div>
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
    <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span>プレビューで編集する箇所をクリック</span></div>
-  <section id="linePanel" class="card" hidden aria-labelledby="lineHead">
-   <div class="cardHead" id="lineHead">区切り線</div>
-   <p class="msg">選択したブロックと同じ階層に挿入します。</p>
-   <div class="row"><button id="lineBefore" type="button">前に追加</button><button id="lineAfter" type="button">後ろに追加</button><button id="lineDelete" type="button" hidden>区切り線を削除</button></div>
-   <p id="lineStatus" class="msg" role="status" aria-live="polite"></p>
-  </section>
   <section id="tablePanel" class="card" aria-labelledby="tableHead" hidden>
    <div class="cardHead" id="tableHead">表</div>
    <p id="tablePosition" class="msg"></p>
@@ -401,6 +395,12 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
     <div class="row"><span class="grow"></span><button id="imageClear" type="button" class="ghost">クリア</button><button id="imageApply" type="button" class="primary">反映</button></div>
    </fieldset>
    <p id="imageStatus" class="msg" role="status"></p>
+  </section>
+  <section id="linePanel" class="card" hidden aria-labelledby="lineHead">
+   <div class="cardHead" id="lineHead">区切り線</div>
+   <p class="msg">選択したブロックと同じ階層に挿入します。</p>
+   <div class="row"><button id="lineBefore" type="button">前に追加</button><button id="lineAfter" type="button">後ろに追加</button><button id="lineDelete" type="button" hidden>区切り線を削除</button></div>
+   <p id="lineStatus" class="msg" role="status" aria-live="polite"></p>
   </section>
  </aside>
 </main>
@@ -845,7 +845,11 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   let next=null;
   if(action==='delete'){
    if(el.localName!=='hr')throw Error('区切り線を選択してください。');
-   el.remove();next=s.slice(0,span.start)+s.slice(span.end);
+   const parent=el.parentNode;
+   el.remove();
+   // Parsing joins the text on either side of a removed separator.
+   parent.normalize();
+   next=s.slice(0,span.start)+s.slice(span.end);
   }else if(action==='before'||action==='after'){
    const node=doc.createElement('hr');
    if(action==='before'){el.before(node);next=s.slice(0,span.start)+'<hr>'+s.slice(span.start)}
@@ -936,7 +940,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    const expected=index==='body'?model.doc.body.outerHTML:model.elements[index].outerHTML;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
    pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,line:index==='body',
-    timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため表の変更を中止しました。'),2500)};
+    timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため変更を中止しました。'),2500)};
    $(index==='body'?'lineStatus':'tableStatus').textContent=index==='body'?'区切り線の位置を照合しています。':'表を照合しています。';
    refresh();
    frame.contentWindow.postMessage({key:session,kind:'check-table',id:String(index),seq},'*');
@@ -946,7 +950,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   if(change?.kind!=='table')return;
   clearTimeout(change.timer);
   pending=null;
-  $(change.line?'lineStatus':'tableStatus').textContent=change.line?message.replace(/表/g,'区切り線'):message;
+  $(change.line?'lineStatus':'tableStatus').textContent=message;
   if(change.phase==='render'){
    startPreview(source,message,change.position);
   }
@@ -956,7 +960,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   const change=pending;
   if(change.phase==='check'&&d.kind==='table-checked'&&d.seq===change.seq){
    if(typeof d.markup!=='string'||d.markup!==change.expected||source!==change.before||selected!==change.target){
-    rejectTableChange('表示中の表と元ソースが一致しないため中止しました。');return;
+    rejectTableChange(change.line?'表示中の資料と元ソースが一致しないため中止しました。':'表示中の表と元ソースが一致しないため中止しました。');return;
    }
    clearTimeout(change.timer);
    change.phase='render';
@@ -968,7 +972,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    }catch(err){rejectTableChange(err.message)}
   }else if(change.phase==='render'&&d.kind==='ready'){
    if(typeof d.table!=='string'||d.table!==change.expected||source!==change.before||selected!==change.target){
-    rejectTableChange('変更後の表を確認できないため中止しました。');return;
+    rejectTableChange(change.line?'変更後の区切り線を確認できないため中止しました。':'変更後の表を確認できないため中止しました。');return;
    }
    clearTimeout(change.timer);
    commitChange(change.next,null,change.path);
@@ -1027,14 +1031,21 @@ function designValue(spec,raw){
  function borderDirty(){return borderIds.some(id=>$(id).value!=='')}
  function borderDraft(){return [...borderIds,'borderKind','borderWidth','borderColor'].map(id=>$(id).value)}
  function clearBorder(){for(const id of borderIds)$(id).value='';$('borderKind').value='solid';$('borderWidth').value='1';$('borderColor').value='#334155'}
- function borderInput(){if(!borderEligible()){if(borderDirty())throw Error('表のセルの罫線編集は後続工程で対応します。');return []}return makeBorderPairs(borderIds.map(id=>$(id).value),$('borderKind').value,$('borderWidth').value,$('borderColor').value)}
+ function borderInput(){if(!borderEligible()){if(borderDirty())throw Error('表のセルの罫線は「表」から編集してください。');return []}return makeBorderPairs(borderIds.map(id=>$(id).value),$('borderKind').value,$('borderWidth').value,$('borderColor').value)}
  function syncBorder(){
   $('borderLayout').hidden=!borderEligible();
   const active=borderEligible()&&borderIds.some(id=>$(id).value==='set');
   for(const id of ['borderKind','borderWidth','borderColor'])$(id).disabled=!active;
   const c=selStyle?.session===session&&selStyle.id===selected?.id?selStyle.style:null;
   const labels=['上','右','下','左'];
-  $('borderCurrent').textContent=c?'現在：'+borderSides.map((side,i)=>{const p='border-'+side+'-',style=c[p+'style'],width=c[p+'width'];return labels[i]+' '+(!style?'不明':style==='none'||style==='hidden'||width==='0px'?'なし':width+' '+({'solid':'実線','dashed':'破線','dotted':'点線','double':'二重線'}[style]||style))}).join(' / '):'';
+  const kinds={solid:'実線',dashed:'破線',dotted:'点線',double:'二重線'};
+  $('borderCurrent').textContent=c?'現在：'+borderSides.map((side,i)=>{
+   const prefix='border-'+side+'-',style=c[prefix+'style'],width=c[prefix+'width'],color=c[prefix+'color'];
+   if(!style)return labels[i]+' 不明';
+   if(style==='none'||style==='hidden'||width==='0px')return labels[i]+' なし';
+   const colorLabel=color.startsWith('rgb(')?cssHex(color)||color:color;
+   return [labels[i],width,kinds[style]||style,colorLabel].join(' ');
+  }).join(' / '):'';
  }
  function designInput(){const pairs=[];for(const spec of selected.kind==='box'?boxStyleSpec:textStyleSpec){const el=$(spec[0]);if(el.validity?.badInput)throw Error('数値を確認してください。');const v=designValue(spec,el.value);if(v)pairs.push([spec[1],v])}return [...pairs,...borderInput()]}
 function designDirty(){return borderDirty()||imageDirty()||styleSpec.some(spec=>$(spec[0]).value!==''||$(spec[0]).validity?.badInput)}
@@ -1686,6 +1697,6 @@ window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.content
 setZoom(1);
 // Message tone is derived from the existing message text, for display only.
 function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|許可されませんでした|変わりました|異なる場合|表示が指定と異なります|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
-for(const id of ['status','styleStatus','codeStatus','imageStatus','tableStatus','tablePosition']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
+for(const id of ['status','styleStatus','codeStatus','imageStatus','tableStatus','tablePosition','lineStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
 render();
 </script></body></html>
