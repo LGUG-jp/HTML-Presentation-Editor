@@ -52,6 +52,6 @@ AI生成HTML資料の微修正に特化した、インストール不要のブ�
 - [3ページの合成回帰テスト資料](tests/fixtures/ui-regression.html)
 - [0.1a6 UI改修の記録・前後の画面・回帰結果](docs/UI-MODERNIZE-0.1a6.md)
 - [UI改修後の引継ぎ：要素の追加、文字以外の要素のデザイン、画面構成の方針](docs/HANDOFF-UI-FOLLOWUP.md)
-- [0.1公開前のUI/UX最終レビューと改修計画（F1の実現可能性を含む）](docs/UI-REVIEW-0.1.md)
+- [0.1公開前のUI/UX最終レビューと改修計画（外部レビュー反映済み・F1を含む）](docs/UI-REVIEW-0.1.md)
 
 0.1a6のUI改修後、Chrome・Edgeで回帰テスト24ケースが合格し、PR #1で `main` に統合しました。0.1a7の開発基準は統合コミット `785b25b` です。
