@@ -70,7 +70,8 @@ CSPの `meta` と、iframeの `sandbox` 属性の文字列も同一である。
 
 | 場面 | 改修前 | 改修後 | 変化 |
 |---|---|---|---|
-| 起動直後（サンプル） | [改修前](qa/ui-final-0.1/before-1366-none.png) | [改修後](qa/ui-final-0.1/after-1366-00-initial.png) | サンプルであることと［開く］［貼り付け］を表示（R9・M6） |
+| 起動直後（サンプル） | 改修前は[UI-MODERNIZE-0.1a6.md](UI-MODERNIZE-0.1a6.md)の初期画面 | [改修後](qa/ui-final-0.1/after-1366-00-initial.png) | サンプルであることと［開く］［貼り付け］を表示（R9・M6） |
+| 資料を開いた後・未選択 | [改修前](qa/ui-final-0.1/before-1366-none.png) | [改修後](qa/ui-final-0.1/after-1366-none.png) | 無効なカードを隠して案内だけを表示（M6） |
 | 1280px幅の資料を開いた直後 | — | [改修後](qa/ui-final-0.1/after-1366-autofit.png) | 自動で78%に縮小（M8） |
 | 見出しを選択 | [改修前](qa/ui-final-0.1/before-1366-heading.png) | [改修後](qa/ui-final-0.1/after-1366-heading.png) | よく使う4項目と「その他」（R1）、現在値はラベル横（M5）、コード表示ボタンは1つ（R4） |
 | 見出しの文字サイズを入力（1366×768） | —（改修前は入力しても固定されない） | [改修後](qa/ui-final-0.1/after-1366-10-heading-dirty.png) | ［反映］がスクロールなしで見える。固定行にカード名（M1） |
