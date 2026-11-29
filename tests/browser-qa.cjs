@@ -1040,6 +1040,131 @@ test('30 箱の反映前照合・引用符なしと値なしのstyle属性', asy
   await history(page, 2, 0);
 });
 
+async function imageData(page, mime, width, height) {
+  return page.evaluate(({ mime, width, height }) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').fillRect(0, 0, width, height);
+    return canvas.toDataURL(mime);
+  }, { mime, width, height });
+}
+
+async function chooseImage(page, data, name) {
+  await field(page, 'imageFile').setInputFiles({
+    name, mimeType: 'application/octet-stream', buffer: Buffer.from(data.split(',')[1], 'base64'),
+  });
+}
+
+test('31 画像の差し替え・比率を維持した幅と高さ・保存と履歴', async (page) => {
+  const originalImage = await imageData(page, 'image/png', 20, 20);
+  const replacement = await imageData(page, 'image/png', 30, 20);
+  const tag = "<IMG id=mainImage alt='見本' src = '" + originalImage + "' width=100 height=100 style='opacity:.8' />";
+  const raw = '\uFEFF' + html('<style>body{margin:0}.tall{height:1800px}</style><div style="height:350px"></div><figure>' +
+    tag + '</figure><div class=tall><img alt="隣" src="' + originalImage + '"></div>').replace(/\n/g, '\r\n');
+  await loadPayload(page, 'images.html', Buffer.from(raw));
+  const target = preview(page).locator('#mainImage');
+  await target.click();
+  await status(page, 'selKindText', /画像/);
+  await chooseImage(page, replacement, 'replacement.png');
+  await field(page, 'imageSize').fill('150');
+  await click(page, 'save');
+  await status(page, 'status', /未反映の入力/);
+  const position = () => frame(page).then(f => f.evaluate(() => window.scrollY));
+  await (await frame(page)).evaluate(() => window.scrollTo(0, 230));
+  const originalSrcdoc = await renderSource(page);
+  await click(page, 'imageApply');
+  await status(page, 'imageStatus', /画像を反映しました/);
+  assert.equal(await renderSource(page), originalSrcdoc);
+  assert.equal(await position(), 230);
+  const tag1 = tag.replace(originalImage, replacement).replace("opacity:.8'", "opacity:.8; width: 150px; height: auto; aspect-ratio: auto;'");
+  const first = raw.replace(tag, tag1);
+  assert.equal(await source(page), first);
+  assert.deepEqual(await target.evaluate(el => [el.naturalWidth, el.naturalHeight, el.width, el.height]), [30, 20, 150, 100]);
+  await field(page, 'imageAxis').selectOption('height');
+  await field(page, 'imageSize').fill('60');
+  await click(page, 'imageApply');
+  await status(page, 'imageStatus', /画像を反映しました/);
+  const second = first.replace("aspect-ratio: auto;'", "aspect-ratio: auto; height: 60px; width: auto; aspect-ratio: auto;'");
+  assert.deepEqual(await target.evaluate(el => [el.width, el.height]), [90, 60]);
+  await history(page, 2, 0);
+  for (const [action, expected] of [['undo', first], ['undo', raw], ['redo', first], ['redo', second]]) {
+    await click(page, action);
+    await ready(page);
+    assert.equal(await source(page), expected);
+    await until(async () => assert.equal(await position(), 230));
+  }
+  assert.deepEqual(await download(page, 'images-edited.html'), Buffer.from(second));
+});
+
+test('32 画像形式・デコード・埋め込み後の容量上限', async (page) => {
+  const png = await imageData(page, 'image/png', 20, 10);
+  const raw = html('<img id="photo" src="' + png + '" style="width:80px">');
+  await paste(page, raw);
+  const target = preview(page).locator('#photo');
+  await target.click();
+  await status(page, 'selKindText', /画像/);
+  const badFiles = [
+    [Buffer.from('<svg/>'), /PNG・JPEG・WebP/],
+    [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), /デコードできません/],
+    [Buffer.alloc(1600000), /2MiB/],
+  ];
+  for (const [buffer, warning] of badFiles) {
+    await field(page, 'imageFile').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer });
+    await click(page, 'imageApply');
+    await status(page, 'imageStatus', warning);
+    assert.equal(await source(page), raw);
+    assert.equal(await target.getAttribute('src'), png);
+    assert.equal(await field(page, 'undo').isDisabled(), true);
+    assert.equal(await field(page, 'imageClear').isEnabled(), true);
+  }
+  let previous = png;
+  for (const [mime, ext] of [['image/jpeg', 'jpg'], ['image/webp', 'webp']]) {
+    const data = await imageData(page, mime, 40, 10);
+    assert.ok(data.startsWith('data:' + mime));
+    await chooseImage(page, data, 'photo.' + ext);
+    await click(page, 'imageApply');
+    await status(page, 'imageStatus', /画像を反映しました/);
+    assert.equal(await source(page), raw.replace(png, data));
+    assert.notEqual(data, previous);
+    previous = data;
+  }
+  await history(page, 2, 0);
+  const nearLimit = raw + '<!--' + 'a'.repeat(2 * 1024 * 1024 - Buffer.byteLength(raw) - 12) + '-->';
+  await Promise.all([answer(page, true, /破棄/), openFile(page, {name:'limit.html',mimeType:'text/html',buffer:Buffer.from(nearLimit)})]);
+  await target.click();
+  await status(page, 'selKindText', /画像/);
+  await chooseImage(page, await imageData(page, 'image/jpeg', 500, 500), 'large.jpg');
+  await click(page, 'imageApply');
+  await status(page, 'imageStatus', /2MiB/);
+  assert.equal(await source(page), nearLimit);
+  assert.equal(await field(page, 'undo').isDisabled(), true);
+});
+
+test('33 画像ファイルの読み込み中に選択を変えても反映しない', async (page) => {
+  const data = await imageData(page, 'image/png', 20, 10);
+  const other = await imageData(page, 'image/png', 10, 10);
+  const raw = html('<img id="photo" src="' + data + '" style="width:80px"><p id="text">別の文章</p>');
+  await paste(page, raw);
+  await preview(page).locator('#photo').click();
+  await status(page, 'selKindText', /画像/);
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      await new Promise(resolve => { window.qaFinishImage = resolve; });
+      return read.call(this);
+    };
+  });
+  await chooseImage(page, other, 'photo.png');
+  await click(page, 'imageApply');
+  await status(page, 'imageStatus', /確認中/);
+  await Promise.all([answer(page, true, /まだ反映していない/), preview(page).locator('#text').click()]);
+  await page.evaluate(() => window.qaFinishImage());
+  assert.equal(await field(page, 'value').inputValue(), '別の文章');
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));

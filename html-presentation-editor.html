@@ -80,6 +80,11 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;pad
 body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]) #stylePanel{display:none}
 body[data-box-selected] #textDesign,body:not([data-box-selected]) #boxLayout{display:none}
 body[data-box-selected] #appearanceTitle{margin-top:0}
+#imagePanel[hidden]{display:none}
+#imageFields{border:0;padding:0;margin:0;min-width:0}
+#imageFile{max-width:100%}
+body[data-image-dirty] #imagePanel{border-color:var(--warn-strong)}
+body[data-image-dirty] .badge[data-for=image]{display:inline-block}
 .selKind{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);font-weight:600}
 body[data-selected] .selKind{background:var(--accent-weak);border-color:var(--accent);color:var(--accent)}
 .empty{display:flex;gap:10px;align-items:center;padding:12px;border:1px dashed var(--line-strong);border-radius:var(--radius);color:var(--muted);font-size:13px}
@@ -237,7 +242,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
 <symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
 </defs></svg>
 <header>
- <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="第2段階の技術検証版">0.1a7</span></div>
+ <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a7 技術検証版">0.1a7</span></div>
  <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><span class="lbl">ドロップ</span></span></div>
@@ -314,6 +319,19 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
    </fieldset>
    <p id="styleStatus" class="msg" role="status" aria-live="polite">文章要素を選択してください。</p>
   </details>
+  <section id="imagePanel" class="card" aria-labelledby="imageHead" hidden>
+   <div class="cardHead" id="imageHead">画像<span class="badge" data-for="image">未反映</span></div>
+   <fieldset id="imageFields" disabled>
+    <label class="fld"><span class="lab">差し替え（PNG・JPEG・WebP）</span><input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
+    <h3 class="grpTitle">大きさ（縦横比を維持）</h3>
+    <div class="styleGrid">
+     <label class="fld"><span class="lab">基準</span><select id="imageAxis"><option value="width">幅</option><option value="height">高さ</option></select></label>
+     <label class="fld"><span class="lab">サイズ</span><span class="ctl"><input id="imageSize" type="number" min="1" max="10000" step="any" placeholder="変更なし" aria-label="画像のサイズ（px）"><span class="unit" aria-hidden="true">px</span></span></label>
+    </div>
+    <div class="row"><span class="grow"></span><button id="imageClear" type="button" class="ghost">クリア</button><button id="imageApply" type="button" class="primary">反映</button></div>
+   </fieldset>
+   <p id="imageStatus" class="msg" role="status"></p>
+  </section>
  </aside>
 </main>
 <footer><div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div><p id="status" role="status" aria-live="polite">準備中</p><p id="editState" aria-live="polite"></p><span class="jsChip" title="資料のJavaScriptの状態"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="off">JS停止中</span><span class="on">JS実行中</span></span></footer>
@@ -377,7 +395,9 @@ function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){
  function showSelectedCode(){if(!selected||pending||draftDirty())return;try{const isText=selected.kind==='text';const range=isText?locate(source,selected.index,selected.old):selected.source===source?selected.range:null;if(!range)throw Error('元ソースが変わったため、要素を選び直してください。');const box=$('code');$('codePanel').open=true;syncCode();box.focus();const a=normalizeText(source.slice(0,range.start)).length,b=normalizeText(source.slice(0,range.end)).length;box.setSelectionRange(a,b);const line=box.value.slice(0,a).split('\n').length;box.scrollTop=Math.max(0,(line-3)*16);$('codeStatus').textContent=(isText?'選択した文章の元ソース':'選択した要素の開始タグ')+'（'+line+'行目）。'}catch(err){$('status').textContent=err.message}}
 async function copyCode(){if(pending||draftDirty())return;const value=source;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);$('codeStatus').textContent='確定済みHTMLをコピーしました。';return}}catch{}const box=$('code');$('codePanel').open=true;box.focus();box.select();$('codeStatus').textContent='自動コピーが許可されませんでした。Ctrl+Cで選択中のHTMLをコピーしてください。改行はテキスト欄の形式になります。'}
 function discardDraftOK(){return !draftDirty()||confirm('まだ反映していない入力を破棄しますか？')}
-function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('styleFields').disabled=busy||!designableSelection()||!ready||td||cd;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||selected?.kind!=='text'||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd;$('value').readOnly=cd||sd;$('codeApply').disabled=busy||td||sd||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd;$('live').disabled=cd;$('codeLive').disabled=td;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';syncChrome();}
+function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
+ $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
+ $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||selected?.kind!=='text'||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd;$('value').readOnly=cd||sd;$('codeApply').disabled=busy||td||sd||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd;$('live').disabled=cd;$('codeLive').disabled=td;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';syncChrome();}
 function moveHistory(direction){if(pending||!discardDraftOK())return;const next=direction==='undo'?editHistory.undo(source):editHistory.redo(source);if(next===null)return;const position=previewScroll;source=next;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
@@ -492,8 +512,8 @@ function designValue(spec,raw){
  return String(Number(v))+spec[5];
 }
  function designInput(){const pairs=[];for(const spec of selected.kind==='box'?boxStyleSpec:textStyleSpec){const el=$(spec[0]);if(el.validity?.badInput)throw Error('数値を確認してください。');const v=designValue(spec,el.value);if(v)pairs.push([spec[1],v])}return pairs}
-function designDirty(){return styleSpec.some(spec=>$(spec[0]).value!==''||$(spec[0]).validity?.badInput)}
- function clearDesign(){for(const spec of styleSpec)$(spec[0]).value='';$('styleStatus').textContent=designableSelection()?'変更したい項目だけ入力してください。':'文章または箱を選択してください。'}
+function designDirty(){return imageDirty()||styleSpec.some(spec=>$(spec[0]).value!==''||$(spec[0]).validity?.badInput)}
+ function clearDesign(){clearImage();for(const spec of styleSpec)$(spec[0]).value='';$('styleStatus').textContent=designableSelection()?'変更したい項目だけ入力してください。':'文章または箱を選択してください。'}
 function styleAttrEscape(v){return v.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
 // Only simple CSS declaration lists are accepted. Reject comments, escapes, functions,
 // custom properties and !important rather than guessing where a declaration ends.
@@ -552,32 +572,105 @@ function patchDesign(s,index,oldText,pairs){
    if(!accepted||probe.style.getPropertyValue(property)!==accepted||probe.style.getPropertyPriority(property))throw Error('CSS指定が競合しています。コード編集をご利用ください。');
   }
  }
- function patchBoxDesign(s,target,pairs){
-  const doc=parse(s), base=all(doc)[target.index];
-  const error='箱の開始タグを安全に特定できません。要素を選び直してください。';
-  if(target.source!==s||selectionKind(base)!=='box'||base.localName!==target.tag)throw Error(error);
+ function patchLocatedAttributes(s,target,changesFor){
+  const doc=parse(s),base=all(doc)[target.index];
+  const error='開始タグを安全に特定できません。要素を選び直してください。';
+  if(target.source!==s||selectionKind(base)!==target.kind||base.localName!==target.tag)throw Error(error);
   const {start,end}=target.range;
   const tag=readStartTag(s,start+base.localName.length+1,base);
   if(tag?.end!==end)throw Error(error);
-  const old=base.getAttribute('style'),nextStyle=designStyle(old,pairs);
-  verifyInlineStyle(nextStyle,pairs);
-  const attr=tag.attributes.get('style');
-  let from=tag.insert,to=tag.insert,replacement=' style="'+styleAttrEscape(nextStyle)+'"';
-  if(attr?.value){
-   const [valueStart,valueEnd]=attr.value;
-   const suffix=styleAttrEscape(nextStyle.slice(old.length));
-   from=attr.quoted?valueEnd:valueStart;
-   to=valueEnd;
-   replacement=attr.quoted?suffix:'"'+s.slice(valueStart,valueEnd)+suffix+'"';
-  }else if(attr){
-   from=to=attr.end;
-   replacement='="'+styleAttrEscape(nextStyle)+'"';
-  }
-  const next=s.slice(0,from)+replacement+s.slice(to);
+  const changes=changesFor(base);
+  const edits=changes.map(([name,value,append])=>{
+   const attr=tag.attributes.get(name);
+   const escaped=styleAttrEscape(value);
+   if(!attr)return {from:tag.insert,to:tag.insert,replacement:' '+name+'="'+escaped+'"',newAttribute:true};
+   if(!attr.value)return {from:attr.end,to:attr.end,replacement:'="'+escaped+'"'};
+   const [from,to]=attr.value;
+   if(append!==undefined){
+    const suffix=styleAttrEscape(append);
+    if(attr.quoted)return {from:to,to,replacement:suffix};
+    return {from,to,replacement:'"'+s.slice(from,to)+suffix+'"'};
+   }
+   return {from,to,replacement:attr.quoted?escaped:'"'+escaped+'"'};
+  }).sort((a,b)=>a.from-b.from||Number(!!a.newAttribute)-Number(!!b.newAttribute));
+  let next='',offset=0;
+  for(const {from,to,replacement} of edits){next+=s.slice(offset,from)+replacement;offset=to}
+  next+=s.slice(offset);
+  if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えます。');
   const after=parse(next);
-  base.setAttribute('style',nextStyle);
+  const old=Object.fromEntries(changes.map(([name])=>[name,base.getAttribute(name)]));
+  for(const [name,value] of changes)base.setAttribute(name,value);
   if(!doc.isEqualNode(after))throw Error('修正でHTML構造が変化するため中止しました。');
-  return {next,old,nextStyle,range:{start,end:end+next.length-s.length}};
+  return {next,old,range:{start,end:end+next.length-s.length}};
+ }
+ function styleChange(base,pairs){
+  const old=base.getAttribute('style')||'';
+  const style=designStyle(old,pairs);
+  verifyInlineStyle(style,pairs);
+  return ['style',style,style.slice(old.length)];
+ }
+ function patchBoxDesign(s,target,pairs){
+  let nextStyle;
+  const patch=patchLocatedAttributes(s,target,base=>{
+   const change=styleChange(base,pairs);
+   nextStyle=change[1];
+   return [change];
+  });
+  return {...patch,old:patch.old.style,nextStyle};
+ }
+ let imageReading=null,imageDraftVersion=0;
+ function imageDirty(){const size=$('imageSize');return !!$('imageFile').files.length||size.value!==''||size.validity.badInput}
+ function clearImage(){
+  if(imageDirty())imageDraftVersion++;
+  imageReading=null;$('imageFile').value='';$('imageSize').value='';$('imageAxis').value='width';$('imageStatus').textContent='';
+ }
+ async function readImageFile(file){
+  if(4*Math.ceil(file.size/3)>=MAX)throw Error('埋め込み後のHTMLが2MiBを超えます。');
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const has=(offset,signature)=>signature.every((value,i)=>bytes[offset+i]===value);
+  let mime='';
+  if(has(0,[137,80,78,71,13,10,26,10]))mime='png';
+  else if(has(0,[255,216,255]))mime='jpeg';
+  else if(has(0,[82,73,70,70])&&has(8,[87,69,66,80]))mime='webp';
+  else throw Error('PNG・JPEG・WebPの画像を選択してください。');
+  const parts=[];
+  for(let offset=0;offset<bytes.length;offset+=16384)parts.push(String.fromCharCode(...bytes.subarray(offset,offset+16384)));
+  return 'data:image/'+mime+';base64,'+btoa(parts.join(''));
+ }
+ async function applyImage(){
+  if(selected?.kind!=='image'||!ready||pending||codeDirty()||imageReading||!imageDirty())return;
+  const request={target:selected,before:source,session,loadEpoch};
+  const file=$('imageFile').files[0], axis=$('imageAxis').value, size=$('imageSize');
+  imageReading=request;
+  refreshEditState();
+  try{
+   if(size.validity.badInput||!['width','height'].includes(axis))throw Error('画像のサイズを確認してください。');
+   const value=designValue(['imageSize',axis,'number',1,10000,'px'],size.value);
+   const other=axis==='width'?'height':'width';
+   $('imageStatus').textContent='画像を確認中…';
+   const src=file?await readImageFile(file):null;
+   if(imageReading!==request)return;
+   if(selected!==request.target||source!==request.before||session!==request.session||loadEpoch!==request.loadEpoch||pending||codeDirty()){
+    throw Error('読み込み中に資料が変化したため中止しました。');
+   }
+   let style=null,old;
+   const patch=patchLocatedAttributes(source,selected,base=>{
+    old={src:base.getAttribute('src'),style:base.getAttribute('style')};
+    const changes=[];
+    if(src!==null)changes.push(['src',src]);
+    if(value){
+     const change=styleChange(base,[[axis,value],[other,'auto'],['aspect-ratio','auto']]);
+     style=change[1];changes.push(change);
+    }
+    return changes;
+   });
+   if(patch.next===source){clearImage();refreshEditState();$('imageStatus').textContent='変更はありません。';return}
+   const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
+   pending={kind:'image',seq,next:patch.next,before:source,id:selected.id,range:patch.range,timer:setTimeout(()=>render('画像の応答がないため中止しました。',false,previewScroll),5000)};
+   refresh();
+   frame.contentWindow.postMessage({key:session,kind:'image',id:selected.id,old,src,style,axis,value,seq},'*');
+  }catch(err){if(imageReading===request)$('imageStatus').textContent=err.message}
+  finally{if(imageReading===request){imageReading=null;refreshEditState()}}
  }
 function applyDesign(){
   if(!designableSelection()||!ready||pending||textDirty()||codeDirty()||rendered!==source)return; textGroup=null;codeGroup=null;
@@ -671,7 +764,39 @@ function validScrollSnapshot(v){
  let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics()})});
   document.addEventListener('click',e=>{if(!e.isTrusted)return;const link=e.target.closest?.('a,area');if(link)e.preventDefault();if(!reportSelection(e.target))send('unselected')},true);
  document.addEventListener('submit',e=>e.preventDefault(),true);
-  window.addEventListener('message',e=>{
+   async function applyPreviewImage(d){
+    const el=originals.get(d.id);
+    const matchesOld=()=>kinds.get(d.id)==='image'&&selectable(el)&&unique(d.id)===el&&el.getAttribute('src')===d.old?.src&&el.getAttribute('style')===d.old?.style;
+    const reject=()=>send('reject',{seq:d.seq});
+    if(!matchesOld()||typeof d.seq!=='string'||!['width','height'].includes(d.axis)||typeof d.value!=='string'||(d.style!==null&&typeof d.style!=='string')||
+     (d.src!==null&&(typeof d.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,/.test(d.src)))){reject();return}
+    const decoded=d.src===null?el:new Image();
+    if(d.src!==null)decoded.src=d.src;
+    try{await decoded.decode()}catch{
+     if(!matchesOld()){reject();return}
+     send('image-invalid',{seq:d.seq,id:d.id});return;
+    }
+    if(!matchesOld()){reject();return}
+    const position=scrollState();
+    if(d.src!==null){
+     el.setAttribute('src',d.src);
+     try{await el.decode()}catch{reject();return}
+     if(!selectable(el)||unique(d.id)!==el||el.getAttribute('src')!==d.src||el.getAttribute('style')!==d.old.style){reject();return}
+    }
+    if(d.style!==null)el.setAttribute('style',d.style);
+    let matches=true;
+    if(d.value){
+     const c=getComputedStyle(el), w=parseFloat(c.width), h=parseFloat(c.height);
+     const borderBox=c.boxSizing==='border-box';
+     const horizontal=borderBox?parseFloat(c.paddingLeft)+parseFloat(c.paddingRight)+parseFloat(c.borderLeftWidth)+parseFloat(c.borderRightWidth):0;
+     const vertical=borderBox?parseFloat(c.paddingTop)+parseFloat(c.paddingBottom)+parseFloat(c.borderTopWidth)+parseFloat(c.borderBottomWidth):0;
+     const ratio=decoded.naturalWidth/decoded.naturalHeight;
+     matches=Math.abs((d.axis==='width'?w:h)-parseFloat(d.value))<=1/64&&Math.abs(w-horizontal-(h-vertical)*ratio)<=0.04*(1+ratio);
+    }
+    restoreScroll(position);snapshot();metrics();
+    send('image-patched',{seq:d.seq,id:d.id,matches});
+   }
+   window.addEventListener('message',e=>{
    const d=e.data;
    if(e.source!==parent||!d||d.key!==key||d.kind!=='select-parent'||typeof d.from!=='string'||typeof d.id!=='string')return;
    const child=originals.get(d.from), ancestor=originals.get(d.id);
@@ -704,7 +829,8 @@ function validScrollSnapshot(v){
     placeMarks();
     return;
    }
-   if(d.kind==='design'){
+    if(d.kind==='image'){void applyPreviewImage(d);return}
+    if(d.kind==='design'){
     const el=originals.get(d.id), kind=kinds.get(d.id);
     const sameContent=kind==='box'?d.old===null:kind==='text'&&el?.textContent===d.old;
     if(!sameContent||!selectable(el)||unique(d.id)!==el||el.getAttribute('style')!==d.oldStyle||typeof d.style!=='string'||typeof d.seq!=='string'||!Array.isArray(d.pairs)){
@@ -791,18 +917,26 @@ function render(msg,keepCodeGroup=false,position=null){previewScroll=validScroll
    }
   }
   if(!pending||d.seq!==pending.seq)return;
-  if(d.kind==='design-patched'&&pending.kind==='design'){
+  if(d.kind==='image-invalid'&&pending.kind==='image'&&d.id===pending.id){
+    clearTimeout(pending.timer);pending=null;refresh();$('imageStatus').textContent='画像をデコードできません。';return;
+   }
+   if((d.kind==='design-patched'&&pending.kind==='design')||(d.kind==='image-patched'&&pending.kind==='image')){
    clearTimeout(pending.timer);
    if(source!==pending.before||!selected||selected.id!==pending.id){render('変更状態が一致しないため中止しました。',false,previewScroll);return}
    if(d.id!==pending.id){render('変更対象が一致しないため中止しました。',false,previewScroll);return}
     commitChange(pending.next);rendered=source;
     if(pending.range){selected.range=pending.range;selected.source=source;$('status').textContent=''}
     updateSelectionStyle(d.current);
+    const isImage=pending.kind==='image';
     pending=null;clearDesign();refresh();
+    if(isImage){
+     $('imageStatus').textContent=d.matches===true?'画像を反映しました（再読み込みなし）。':'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。';
+     return;
+    }
    $('styleStatus').textContent=d.matches===true?'デザインを反映しました（再読み込みなし）。':selected.kind==='box'?'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。':'ソースに反映しました。既存CSS・継承・演出により表示が異なる場合があります。';
    return;
   }
-  if(d.kind==='patched'&&pending.kind!=='design'){
+  if(d.kind==='patched'&&pending.kind===undefined){
    clearTimeout(pending.timer);
    if(source!==pending.before||!selected||selected.id!==pending.id){render('変更状態が一致しないため更新を中止しました。');return}
    commitChange(pending.next,pending.group);selected.old=pending.value;rendered=source;pending=null;
@@ -814,7 +948,7 @@ function discardOK(){return (source===saved&&!draftDirty())||confirm('原本と�
 // Both file and clipboard-text input share the same compatibility checks.
 function validateInput(s){if(!s.trim())throw Error('HTMLソースを入力してください。');if(new TextEncoder().encode(s).length>MAX)throw Error('検証版の上限は2MiBです。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!/<!doctype\s+html\b|<html\b/i.test(s))throw Error('完全なHTML文書を対象とします。');}
 function acceptInput(s,inputName){editHistory.clear();source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;render()}
-async function loadFile(file){if(!file||pending)return;if(!/\.html?$/i.test(file.name)){ $('status').textContent='HTMLファイルを選択してください。';return}if(file.size>MAX){$('status').textContent='検証版の上限は2MiBです。';return}if(!discardOK())return;const epoch=++loadEpoch, previous=source, previousSession=session, previousSelection=selected, previousDraft=$('value').value, previousCode=$('code').value,previousDesign=JSON.stringify(styleSpec.map(x=>$(x[0]).value));try{const bytes=await file.arrayBuffer(),s=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);if(epoch!==loadEpoch)return;if(source!==previous||session!==previousSession||pending||selected!==previousSelection||$('value').value!==previousDraft||$('code').value!==previousCode||JSON.stringify(styleSpec.map(x=>$(x[0]).value))!==previousDesign){$('status').textContent='読み込み中に資料が変化したため中止しました。';return}validateInput(s);acceptInput(s,file.name)}catch(err){$('status').textContent='読み込みできません：'+err.message}}
+async function loadFile(file){if(!file||pending)return;if(!/\.html?$/i.test(file.name)){ $('status').textContent='HTMLファイルを選択してください。';return}if(file.size>MAX){$('status').textContent='検証版の上限は2MiBです。';return}if(!discardOK())return;const epoch=++loadEpoch, previous=source, previousSession=session, previousSelection=selected, previousImageDraft=imageDraftVersion, previousDraft=$('value').value, previousCode=$('code').value,previousDesign=JSON.stringify(styleSpec.map(x=>$(x[0]).value));try{const bytes=await file.arrayBuffer(),s=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);if(epoch!==loadEpoch)return;if(source!==previous||session!==previousSession||pending||selected!==previousSelection||imageDraftVersion!==previousImageDraft||$('value').value!==previousDraft||$('code').value!==previousCode||JSON.stringify(styleSpec.map(x=>$(x[0]).value))!==previousDesign){$('status').textContent='読み込み中に資料が変化したため中止しました。';return}validateInput(s);acceptInput(s,file.name)}catch(err){$('status').textContent='読み込みできません：'+err.message}}
 function unwrapHtmlFence(s){const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);return match?match[1]:s}
 const pasteDialog=$('pasteDialog'),pasteSource=$('pasteSource'),pasteError=$('pasteError');
 pasteDialog.addEventListener('close',()=>{scheduleText();scheduleCode()});
@@ -842,7 +976,12 @@ $('code').addEventListener('blur',()=>{codeGroup=null});
 $('codeLive').onchange=()=>{cancelCode();codeGroup=null;if($('codeLive').checked)scheduleCode();refreshEditState()};
 $('codeApply').onclick=()=>applyCode(null);$('codeDiscard').onclick=()=>{cancelCode();codeGroup=null;syncCode(true);$('codeStatus').textContent='未反映のコード入力を取り消しました。';refreshEditState()};
 $('findPrev').onclick=()=>findCode(-1);$('findNext').onclick=()=>findCode(1);$('codeSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findCode(e.shiftKey?-1:1)}};
-$('showCode').onclick=$('showElementCode').onclick=showSelectedCode;$('copyCode').onclick=copyCode;
+for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('input',()=>{
+  imageDraftVersion++;imageReading=null;$('imageStatus').textContent='';cancelCode();refreshEditState();
+ });
+ $('imageClear').onclick=()=>{clearImage();refreshEditState()};
+ $('imageApply').onclick=applyImage;
+ $('showCode').onclick=$('showElementCode').onclick=showSelectedCode;$('copyCode').onclick=copyCode;
 $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('redo');$('diff').onclick=showDiff;$('diffClose').onclick=()=>$('diffDialog').close();
 // UI presentation layer: reflects editor state into attributes and styles only. It never changes source, history or the preview.
 const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:'見出し',h6:'見出し',p:'段落',li:'箇条書き',dt:'用語',dd:'説明',td:'表のセル',th:'表の見出しセル',span:'文字',strong:'強調',b:'太字',em:'強調',i:'斜体',u:'下線',small:'小さい文字',label:'ラベル',blockquote:'引用',figcaption:'図の説明',caption:'表の題',div:'ブロック',section:'セクション',article:'記事',header:'ヘッダー',footer:'フッター',main:'本文',aside:'補足',figure:'図',img:'画像'};
@@ -873,7 +1012,7 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
 function syncSwatch(id){const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id],wrap=document.querySelector('.swatch[data-for="'+id+'"]');const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;wrap.classList.toggle('unset',!show);wrap.classList.toggle('current',!ok&&!!show);if(show)$(id+'Pick').value=show}
 function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';else delete b[k]};
  set('selected',!!selected);set('sourceSelection',!!selected&&selected.kind!=='text');set('boxSelected',selected?.kind==='box');set('busy',!!pending);set('trusted',trusted);set('diff',source!==saved);set('notice',!!$('notice').textContent);
- set('textDirty',textDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());
+ set('textDirty',textDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());set('imageDirty',imageDirty());$('imagePanel').hidden=selected?.kind!=='image';
  $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
   $('selKindText').textContent=selected?(tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
   $('showElementCode').hidden=!selected||selected.kind==='text';
@@ -942,6 +1081,6 @@ window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.content
 setZoom(1);
 // Message tone is derived from the existing message text, for display only.
 function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|許可されませんでした|変わりました|異なる場合|表示が指定と異なります|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
-for(const id of ['status','styleStatus','codeStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
+for(const id of ['status','styleStatus','codeStatus','imageStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
 render();
 </script></body></html>

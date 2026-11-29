@@ -28,4 +28,4 @@ node tests/browser-qa.cjs chrome
 Remove-Item Env:QA_SCREENSHOTS
 ```
 
-使用資料は [3ページの合成資料](fixtures/ui-regression.html)、[スクロール検証資料](fixtures/scroll-regression.html) と、スクリプト内で生成する合成HTMLです。ケース25〜27は選択と元ソースの照合、ケース28〜30は箱のデザインと寸法、保存・履歴・スクロール、入力エラーと表示差を扱います。 [0.1a7の検証記録](../docs/ELEMENT-SELECTION-0.1a7.md) · [0.1a6のQAレポート](../docs/QA-REPORT-0.1a6.md)
+使用資料は [3ページの合成資料](fixtures/ui-regression.html)、[スクロール検証資料](fixtures/scroll-regression.html) と、スクリプト内で生成する合成HTMLです。ケース25〜27は選択と元ソースの照合、28〜30は箱のデザインと寸法、31〜33は画像の差し替え、比率維持、形式・容量エラーと読み込み競合を扱います。 [0.1a7の検証記録](../docs/ELEMENT-SELECTION-0.1a7.md) · [0.1a6のQAレポート](../docs/QA-REPORT-0.1a6.md)
