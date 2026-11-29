@@ -808,6 +808,363 @@ test('24 プレビューのホバー枠・選択枠と保存内容への非混�
     Array.from(document.querySelectorAll('hpe-mark')).every((m) => !m.style.outline.includes('solid') || m.style.display === 'none')), true));
 });
 
+test('25 親要素の選択・同じ開始タグの識別・未反映入力の保護', async (page) => {
+  const tag = "<DIV class=card title='大 > 小 &amp; 中'>";
+  const raw = html('<!-- ' + tag + ' -->' +
+    '<section id="sample"><style>.card{padding:24px}.card p{margin:0}</style>' +
+    tag + '<p>同じ文章</p></DIV>' + tag + '<p>同じ文章</p></DIV></section>');
+  await paste(page, raw);
+  const box = preview(page).locator('.card').nth(1);
+  await pick(page, '.card:nth-of-type(2) p', '同じ文章');
+  const path = field(page, 'selectionPath');
+  const parent = path.getByRole('button', { name: 'ブロック' });
+  assert.deepEqual(await path.getByRole('button').allTextContents(), ['セクション', 'ブロック']);
+  assert.equal(await path.locator('[aria-current]').innerText(), '段落');
+  await screenshot(page, '17-parent-selection');
+  await field(page, 'live').uncheck();
+  await field(page, 'value').fill('未反映の文章');
+  await Promise.all([answer(page, false, /まだ反映していない/), parent.click()]);
+  assert.equal(await field(page, 'value').inputValue(), '未反映の文章');
+  await parent.focus();
+  await Promise.all([answer(page, true, /まだ反映していない/), parent.press('Enter')]);
+  await status(page, 'selKindText', /ブロック/);
+  assert.equal(await path.locator('[aria-current]').innerText(), 'ブロック');
+  assert.equal(await field(page, 'value').isDisabled(), true);
+  assert.equal(await field(page, 'stylePanel').isVisible(), true);
+  assert.equal(await field(page, 'textDesign').isVisible(), false);
+  assert.equal(await field(page, 'boxLayout').isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'セクション');
+  await click(page, 'showElementCode');
+  const code = field(page, 'code');
+  const selectedCode = () => code.evaluate(el => [el.selectionStart, el.value.slice(el.selectionStart, el.selectionEnd)]);
+  assert.deepEqual(await selectedCode(), [raw.lastIndexOf(tag), tag]);
+  await until(async () => assert.equal(await box.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const mark = Array.from(document.querySelectorAll('hpe-mark')).find(m => m.style.outline.includes('solid'));
+    return mark?.style.display === 'block' && Math.abs(mark.getBoundingClientRect().top - r.top) < 1;
+  }), true));
+  await preview(page).locator('.card').first().click({ position: { x: 5, y: 5 } });
+  await until(async () => assert.match(await field(page, 'status').innerText(), /開始タグを特定/));
+  await click(page, 'showElementCode');
+  assert.deepEqual(await selectedCode(), [raw.indexOf(tag, raw.indexOf('-->')), tag]);
+  await path.getByRole('button', { name: 'セクション' }).click();
+  await status(page, 'selKindText', /セクション/);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
+test('26 長い埋め込み画像の開始タグ・BOM/CRLF・保存の同一性', async (page) => {
+  const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  const data = 'data:image/gif;base64,' + Buffer.concat([gif, Buffer.alloc(72 * 1024)]).toString('base64');
+  const tag = '<IMG id=art\r\n alt="画像 &amp; 図" src="' + data + '" />';
+  const raw = '\uFEFF' + html('<style>#art{width:40px;height:40px}</style>\n<figure>' + tag + '</figure>').replace(/\r?\n/g, '\r\n');
+  await loadPayload(page, 'image.html', Buffer.from(raw));
+  const image = preview(page).locator('#art');
+  await until(async () => assert.equal(await image.evaluate(el => el.naturalWidth), 1));
+  await image.click();
+  await status(page, 'selKindText', /画像/);
+  assert.equal(await field(page, 'stylePanel').isVisible(), false);
+  await click(page, 'showElementCode');
+  assert.equal(await field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), tag.replace(/\r\n/g, '\n'));
+  assert.deepEqual(await download(page, 'image-edited.html'), Buffer.from(raw));
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
+test('27 開始タグを照合できない要素と資料JS実行時の選択制限', async (page) => {
+  const raw = html('<style>.box{padding:24px}</style>' +
+    '<div id="bad" class="box" CLASS="重複"><p>要素の中の文章</p></div>' +
+    '<div id="ok" class="box"><p>選べる文章</p></div><table><tr><td>セル</td></tr></table>');
+  await paste(page, raw);
+  await preview(page).locator('#bad').click({ position: { x: 5, y: 5 } });
+  await status(page, 'status', /開始タグを安全に特定できません/);
+  assert.equal(await field(page, 'showElementCode').isVisible(), false);
+  assert.equal(await preview(page).locator('tbody').evaluate(el => Array.from(el.attributes).some(a => a.name.startsWith('data-hpe-'))), false);
+  await trusted(page);
+  await preview(page).locator('#ok').click({ position: { x: 5, y: 5 } });
+  await status(page, 'status', /直接編集できません/);
+  await pick(page, '#ok p', '選べる文章');
+  assert.equal(await field(page, 'selectionPath').isVisible(), false);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
+test('28 箱のデザインと寸法・保存バイト・表示位置と履歴', async (page) => {
+  const tag = "<DIV id=target title='元 > 箱' style = 'color: &#35;336699; padding: 3px'>";
+  const raw = '\uFEFF' + html('<style>body{margin:0}#start{height:480px}#end{height:1800px}#scroller{height:290px;width:360px;overflow:auto}.area{height:900px;width:700px}#target{box-sizing:border-box;width:300px;height:100px;margin-top:6px;box-shadow:0 0 0 1px #ddd}#anim{display:block;width:8px;height:8px;animation:revolve 30s linear infinite}@keyframes revolve{to{transform:rotate(360deg)}}</style>' +
+    '<div id=start></div><section id=scroller><div class=area>' + tag + '<p id=title>元の文章</p><span id=anim></span></DIV>' +
+    '<div id=sibling style="color: #112233">隣の箱</div></div></section><div id=end></div>').replace(/\n/g, '\r\n');
+  await loadPayload(page, 'box.html', Buffer.from(raw));
+  await pick(page, '#title', '元の文章');
+  assert.equal(await field(page, 'boxLayout').isVisible(), false);
+  await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).last().click();
+  await status(page, 'selKindText', /ブロック/);
+  await until(async () => assert.equal(await field(page, 'boxWidth').getAttribute('placeholder'), '現在 300'));
+  assert.equal(await field(page, 'marginTop').getAttribute('placeholder'), '現在 6');
+  assert.equal(await field(page, 'boxWidth').inputValue(), '');
+  await page.locator('.step[data-step-for="marginTop"][data-dir="-1"]').click();
+  assert.equal(await field(page, 'marginTop').inputValue(), '4');
+  const values = {
+    bgColor: '#cceeff', opacity: '0.8', borderRadius: '8', boxWidth: '260', boxHeight: '132.3',
+    paddingTop: '12', paddingRight: '11', paddingBottom: '10', paddingLeft: '9',
+    marginTop: '-4', marginRight: '7', marginBottom: '6', marginLeft: '5',
+  };
+  await fillDesign(page, values);
+  await click(page, 'save');
+  await status(page, 'status', /未反映の入力/);
+  await Promise.all([answer(page, false, /まだ反映していない/), preview(page).locator('#target p').click()]);
+  assert.equal(await field(page, 'boxWidth').inputValue(), '260');
+  assert.equal(await source(page), raw);
+  const f = await frame(page);
+  await f.evaluate(() => {
+    window.qaBoxAnimation = document.querySelector('#anim').getAnimations()[0];
+    window.scrollTo(0, 300);
+    document.querySelector('#scroller').scrollTo(50, 32);
+  });
+  const position = async () => (await frame(page)).evaluate(() => {
+    const el = document.querySelector('#scroller');
+    return [window.scrollY, el.scrollLeft, el.scrollTop];
+  });
+  await until(async () => assert.deepEqual(await position(), [300, 50, 32]));
+  const srcdoc = await renderSource(page);
+  const first = 'background-color: #cceeff; opacity: 0.8; border-radius: 8px; width: 260px; height: 132.3px; padding-top: 12px; padding-right: 11px; padding-bottom: 10px; padding-left: 9px; margin-top: -4px; margin-right: 7px; margin-bottom: 6px; margin-left: 5px;';
+  const tag1 = tag.replace("padding: 3px'", "padding: 3px; " + first + "'");
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.doesNotMatch(await field(page, 'status').innerText(), /未反映の入力/);
+  assert.equal(await source(page), raw.replace(tag, tag1));
+  assert.equal(await renderSource(page), srcdoc);
+  assert.equal(await f.evaluate(() => document.querySelector('#anim').getAnimations()[0] === window.qaBoxAnimation), true);
+  assert.deepEqual(await position(), [300, 50, 32]);
+  await until(async () => assert.equal(await field(page, 'boxWidth').getAttribute('placeholder'), '現在 260'));
+  const presented = await preview(page).locator('#target').evaluate(el => {
+    const c = getComputedStyle(el);
+    return [c.backgroundColor, c.opacity, c.borderRadius, c.width, parseFloat(c.height),
+      c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft, c.marginTop, c.marginRight, c.marginBottom, c.marginLeft];
+  });
+  assert.ok(Math.abs(presented[4] - 132.3) < 0.02);
+  presented[4] = 132.3;
+  assert.deepEqual(presented, ['rgb(204, 238, 255)', '0.8', '8px', '260px', 132.3, '12px', '11px', '10px', '9px', '-4px', '7px', '6px', '5px']);
+  await history(page, 1, 0);
+  await screenshot(page, '18-box-design');
+  await fillDesign(page, { boxWidth: '270' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  const tag2 = tag1.replace("5px;'", "5px; width: 270px;'");
+  const edited = raw.replace(tag, tag2);
+  await history(page, 2, 0);
+  assert.equal(await source(page), edited);
+  for (const [action, expected, counts] of [
+    ['undo', raw.replace(tag, tag1), [1, 1]], ['undo', raw, [0, 2]],
+    ['redo', raw.replace(tag, tag1), [1, 1]], ['redo', edited, [2, 0]],
+  ]) {
+    await click(page, action);
+    await ready(page);
+    await history(page, ...counts);
+    assert.equal(await source(page), expected);
+    await until(async () => assert.deepEqual(await position(), [300, 50, 32]));
+  }
+  assert.deepEqual(await download(page, 'box-edited.html'), Buffer.from(edited));
+  await pick(page, '#title', '元の文章');
+  await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).last().click();
+  await status(page, 'selKindText', /ブロック/);
+  await fillDesign(page, { marginLeft: '10' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  await click(page, 'showElementCode');
+  assert.equal(await field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), tag2.replace("270px;'", "270px; margin-left: 10px;'"));
+});
+
+test('29 箱の無効値・複雑なCSS・Flexと優先指定による表示差', async (page) => {
+  const raw = html('<style>.flex{display:flex;width:160px}#target{background-color:green!important;min-width:0;width:100px;padding:6px}</style>' +
+    '<section class=flex><div id=target><p>箱の中</p></div></section><div id=complex style="padding: calc(2px + 2px)"><p>複雑</p></div>');
+  await paste(page, raw);
+  const target = preview(page).locator('#target');
+  await target.click({ position: { x: 3, y: 3 } });
+  await status(page, 'selKindText', /ブロック/);
+  for (const [id, value] of [['paddingTop', '-1'], ['boxWidth', '10001'], ['marginBottom', '-1001']]) {
+    await fillDesign(page, { [id]: value });
+    await click(page, 'styleApply');
+    await status(page, 'styleStatus', /範囲外/);
+    assert.equal(await source(page), raw);
+    await click(page, 'styleClear');
+  }
+  await preview(page).locator('#complex').click({ position: { x: 2, y: 2 } });
+  await fillDesign(page, { boxWidth: '200' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /複雑なインラインCSS/);
+  assert.equal(await source(page), raw);
+  await click(page, 'styleClear');
+  await history(page, 0, 0);
+  await target.click({ position: { x: 3, y: 3 } });
+  await fillDesign(page, { boxWidth: '300' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /レイアウトにより表示が指定と異なります/);
+  await until(async () => assert.equal(await field(page, 'styleStatus').getAttribute('data-tone'), 'warn'));
+  assert.equal(await target.evaluate(el => getComputedStyle(el).width), '148px');
+  assert.equal(await source(page), raw.replace('<div id=target>', '<div id=target style="width: 300px;">'));
+  await fillDesign(page, { bgColor: '#faaaff' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /既存CSSやレイアウトにより表示が指定と異なります/);
+  assert.equal(await target.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(0, 128, 0)');
+  assert.match(await source(page), /width: 300px; background-color: #faaaff;/);
+  await history(page, 2, 0);
+});
+
+test('30 箱の反映前照合・引用符なしと値なしのstyle属性', async (page) => {
+  const raw = html('<div id=target style=opacity:.6><p>編集対象</p></div><div id=empty style><p>空の指定</p></div>');
+  await paste(page, raw);
+  const boxFromText = async (id, label) => {
+    await pick(page, '#' + id + ' p', label);
+    await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).click();
+    await status(page, 'selKindText', /ブロック/);
+  };
+  await boxFromText('target', '編集対象');
+  await (await frame(page)).evaluate(() => { document.getElementById('target').style.opacity = '0.2'; });
+  await fillDesign(page, { boxWidth: '160' });
+  await click(page, 'styleApply');
+  await status(page, 'status', /表示要素が変化したため/);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  await boxFromText('target', '編集対象');
+  await fillDesign(page, { boxWidth: '160' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  const first = raw.replace('style=opacity:.6', 'style="opacity:.6; width: 160px;"');
+  assert.equal(await source(page), first);
+  await boxFromText('empty', '空の指定');
+  await fillDesign(page, { marginLeft: '4' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.equal(await source(page), first.replace('id=empty style>', 'id=empty style="margin-left: 4px;">'));
+  await history(page, 2, 0);
+});
+
+async function imageData(page, mime, width, height) {
+  return page.evaluate(({ mime, width, height }) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').fillRect(0, 0, width, height);
+    return canvas.toDataURL(mime);
+  }, { mime, width, height });
+}
+
+async function chooseImage(page, data, name) {
+  await field(page, 'imageFile').setInputFiles({
+    name, mimeType: 'application/octet-stream', buffer: Buffer.from(data.split(',')[1], 'base64'),
+  });
+}
+
+test('31 画像の差し替え・比率を維持した幅と高さ・保存と履歴', async (page) => {
+  const originalImage = await imageData(page, 'image/png', 20, 20);
+  const replacement = await imageData(page, 'image/png', 30, 20);
+  const tag = "<IMG id=mainImage alt='見本' src = '" + originalImage + "' width=100 height=100 style='opacity:.8' />";
+  const raw = '\uFEFF' + html('<style>body{margin:0}.tall{height:1800px}</style><div style="height:350px"></div><figure>' +
+    tag + '</figure><div class=tall><img alt="隣" src="' + originalImage + '"></div>').replace(/\n/g, '\r\n');
+  await loadPayload(page, 'images.html', Buffer.from(raw));
+  const target = preview(page).locator('#mainImage');
+  await target.click();
+  await status(page, 'selKindText', /画像/);
+  await chooseImage(page, replacement, 'replacement.png');
+  await field(page, 'imageSize').fill('150');
+  await click(page, 'save');
+  await status(page, 'status', /未反映の入力/);
+  const position = () => frame(page).then(f => f.evaluate(() => window.scrollY));
+  await (await frame(page)).evaluate(() => window.scrollTo(0, 230));
+  const originalSrcdoc = await renderSource(page);
+  await click(page, 'imageApply');
+  await status(page, 'imageStatus', /画像を反映しました/);
+  assert.equal(await renderSource(page), originalSrcdoc);
+  assert.equal(await position(), 230);
+  const tag1 = tag.replace(originalImage, replacement).replace("opacity:.8'", "opacity:.8; width: 150px; height: auto; aspect-ratio: auto;'");
+  const first = raw.replace(tag, tag1);
+  assert.equal(await source(page), first);
+  assert.deepEqual(await target.evaluate(el => [el.naturalWidth, el.naturalHeight, el.width, el.height]), [30, 20, 150, 100]);
+  await field(page, 'imageAxis').selectOption('height');
+  await field(page, 'imageSize').fill('60');
+  await click(page, 'imageApply');
+  await status(page, 'imageStatus', /画像を反映しました/);
+  const second = first.replace("aspect-ratio: auto;'", "aspect-ratio: auto; height: 60px; width: auto; aspect-ratio: auto;'");
+  assert.deepEqual(await target.evaluate(el => [el.width, el.height]), [90, 60]);
+  await history(page, 2, 0);
+  for (const [action, expected] of [['undo', first], ['undo', raw], ['redo', first], ['redo', second]]) {
+    await click(page, action);
+    await ready(page);
+    assert.equal(await source(page), expected);
+    await until(async () => assert.equal(await position(), 230));
+  }
+  assert.deepEqual(await download(page, 'images-edited.html'), Buffer.from(second));
+});
+
+test('32 画像形式・デコード・埋め込み後の容量上限', async (page) => {
+  const png = await imageData(page, 'image/png', 20, 10);
+  const raw = html('<img id="photo" src="' + png + '" style="width:80px">');
+  await paste(page, raw);
+  const target = preview(page).locator('#photo');
+  await target.click();
+  await status(page, 'selKindText', /画像/);
+  const badFiles = [
+    [Buffer.from('<svg/>'), /PNG・JPEG・WebP/],
+    [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), /デコードできません/],
+    [Buffer.alloc(1600000), /2MiB/],
+  ];
+  for (const [buffer, warning] of badFiles) {
+    await field(page, 'imageFile').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer });
+    await click(page, 'imageApply');
+    await status(page, 'imageStatus', warning);
+    assert.equal(await source(page), raw);
+    assert.equal(await target.getAttribute('src'), png);
+    assert.equal(await field(page, 'undo').isDisabled(), true);
+    assert.equal(await field(page, 'imageClear').isEnabled(), true);
+  }
+  let previous = png;
+  for (const [mime, ext] of [['image/jpeg', 'jpg'], ['image/webp', 'webp']]) {
+    const data = await imageData(page, mime, 40, 10);
+    assert.ok(data.startsWith('data:' + mime));
+    await chooseImage(page, data, 'photo.' + ext);
+    await click(page, 'imageApply');
+    await status(page, 'imageStatus', /画像を反映しました/);
+    assert.equal(await source(page), raw.replace(png, data));
+    assert.notEqual(data, previous);
+    previous = data;
+  }
+  await history(page, 2, 0);
+  const nearLimit = raw + '<!--' + 'a'.repeat(2 * 1024 * 1024 - Buffer.byteLength(raw) - 12) + '-->';
+  await Promise.all([answer(page, true, /破棄/), openFile(page, {name:'limit.html',mimeType:'text/html',buffer:Buffer.from(nearLimit)})]);
+  await target.click();
+  await status(page, 'selKindText', /画像/);
+  await chooseImage(page, await imageData(page, 'image/jpeg', 500, 500), 'large.jpg');
+  await click(page, 'imageApply');
+  await status(page, 'imageStatus', /2MiB/);
+  assert.equal(await source(page), nearLimit);
+  assert.equal(await field(page, 'undo').isDisabled(), true);
+});
+
+test('33 画像ファイルの読み込み中に選択を変えても反映しない', async (page) => {
+  const data = await imageData(page, 'image/png', 20, 10);
+  const other = await imageData(page, 'image/png', 10, 10);
+  const raw = html('<img id="photo" src="' + data + '" style="width:80px"><p id="text">別の文章</p>');
+  await paste(page, raw);
+  await preview(page).locator('#photo').click();
+  await status(page, 'selKindText', /画像/);
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      await new Promise(resolve => { window.qaFinishImage = resolve; });
+      return read.call(this);
+    };
+  });
+  await chooseImage(page, other, 'photo.png');
+  await click(page, 'imageApply');
+  await status(page, 'imageStatus', /確認中/);
+  await Promise.all([answer(page, true, /まだ反映していない/), preview(page).locator('#text').click()]);
+  await page.evaluate(() => window.qaFinishImage());
+  assert.equal(await field(page, 'value').inputValue(), '別の文章');
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
