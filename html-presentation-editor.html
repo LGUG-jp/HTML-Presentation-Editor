@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a7</title>
+<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a9-dev.1</title>
 <style>
 :root{--bg:#eef1f5;--surface:#fff;--surface-2:#f6f8fb;--text:#1f2a37;--muted:#5b6878;--line:#d5dbe3;--line-strong:#9aa6b5;--accent:#1d5fc4;--accent-strong:#164c9e;--accent-weak:#e7effb;--danger:#b42318;--danger-weak:#fdecea;--warn:#8a5000;--warn-strong:#b45309;--warn-weak:#fff4e0;--ok:#1d7a46;--ok-weak:#e6f4ec;--focus:#1d5fc4;--radius:8px;--ctl:34px;--panel:340px;color-scheme:light}
 *{box-sizing:border-box}
@@ -247,7 +247,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
 <symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
 </defs></svg>
 <header>
- <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a7 技術検証版">0.1a7</span></div>
+ <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a9 第1段階・検証前">0.1a9-dev.1</span></div>
  <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><span class="lbl">ドロップ</span></span></div>
@@ -347,6 +347,22 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
        <label class="fld"><span class="lab">下</span><span class="ctl"><input id="marginBottom" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（下）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginBottom" data-dir="-1" aria-label="外側の余白（下）を減らす">−</button><button type="button" class="step" data-step-for="marginBottom" data-dir="1" aria-label="外側の余白（下）を増やす">＋</button></span></label>
        <label class="fld"><span class="lab">左</span><span class="ctl"><input id="marginLeft" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（左）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginLeft" data-dir="-1" aria-label="外側の余白（左）を減らす">−</button><button type="button" class="step" data-step-for="marginLeft" data-dir="1" aria-label="外側の余白（左）を増やす">＋</button></span></label>
       </div>
+    </details>
+    <details id="borderLayout"><summary>枠線・見出し下の線</summary>
+      <p class="msg">変更する辺を指定します。「非表示」は線を消す指定を追加します。</p>
+      <div class="row" role="group" aria-label="枠線の一括指定"><button id="borderAll" type="button">四辺</button><button id="borderBottomOnly" type="button">下辺だけ</button><button id="borderNone" type="button">全辺非表示</button></div>
+      <div class="styleGrid" role="group" aria-label="各辺の操作">
+       <label class="fld"><span class="lab">上</span><select id="border-top" aria-label="枠線（上）"><option value="">維持</option><option value="set">追加・変更</option><option value="none">非表示</option></select></label>
+       <label class="fld"><span class="lab">右</span><select id="border-right" aria-label="枠線（右）"><option value="">維持</option><option value="set">追加・変更</option><option value="none">非表示</option></select></label>
+       <label class="fld"><span class="lab">下</span><select id="border-bottom" aria-label="枠線（下）"><option value="">維持</option><option value="set">追加・変更</option><option value="none">非表示</option></select></label>
+       <label class="fld"><span class="lab">左</span><select id="border-left" aria-label="枠線（左）"><option value="">維持</option><option value="set">追加・変更</option><option value="none">非表示</option></select></label>
+      </div>
+      <div class="styleGrid" role="group" aria-label="追加する線の設定">
+       <label class="fld"><span class="lab">種類</span><select id="borderKind"><option value="solid">実線</option><option value="dashed">破線</option><option value="dotted">点線</option><option value="double">二重線</option></select></label>
+       <label class="fld"><span class="lab">太さ（px）</span><input id="borderWidth" type="number" min="1" max="12" step="1" value="1"></label>
+       <label class="fld"><span class="lab">色</span><input id="borderColor" type="color" value="#334155"></label>
+      </div>
+      <p id="borderCurrent" class="msg" aria-live="polite"></p>
     </details>
     <div class="row"><span class="grow"></span><button id="styleClear" type="button" class="ghost" title="入力をクリア"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="styleApply" type="button" class="primary" title="デザインを反映"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
    </fieldset>
@@ -836,9 +852,40 @@ function designValue(spec,raw){
   if(!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(v)||spec[3]>=0&&v.startsWith('-')||!Number.isFinite(Number(v))||Number(v)<spec[3]||Number(v)>spec[4])throw Error('数値が範囲外です。');
  return String(Number(v))+spec[5];
 }
- function designInput(){const pairs=[];for(const spec of selected.kind==='box'?boxStyleSpec:textStyleSpec){const el=$(spec[0]);if(el.validity?.badInput)throw Error('数値を確認してください。');const v=designValue(spec,el.value);if(v)pairs.push([spec[1],v])}return pairs}
-function designDirty(){return imageDirty()||styleSpec.some(spec=>$(spec[0]).value!==''||$(spec[0]).validity?.badInput)}
- function clearDesign(){clearImage();for(const spec of styleSpec)$(spec[0]).value='';$('styleStatus').textContent=designableSelection()?'変更したい項目だけ入力してください。':'文章または箱を選択してください。'}
+
+ // Stage 1: border edits are ordinary validated longhand design changes.
+ const borderSides=['top','right','bottom','left'];
+ const borderIds=borderSides.map(side=>'border-'+side);
+ const borderKeys=borderSides.flatMap(side=>['width','style','color'].map(key=>'border-'+side+'-'+key));
+ function makeBorderPairs(actions,kind,width,color){
+  if(!Array.isArray(actions)||actions.length!==4||actions.some(a=>!['','set','none'].includes(a)))throw Error('枠線の指定を確認してください。');
+  if(actions.includes('set')){
+   if(!['solid','dashed','dotted','double'].includes(kind))throw Error('線の種類を確認してください。');
+   if(!/^(?:[1-9]|1[0-2])$/.test(width)||kind==='double'&&Number(width)<3)throw Error('太さは1〜12px、二重線は3px以上で指定してください。');
+   if(!/^#[0-9a-f]{6}$/i.test(color))throw Error('色は #RRGGBB で指定してください。');
+  }
+  const pairs=[];
+  borderSides.forEach((side,i)=>{
+   const prefix='border-'+side+'-';
+   if(actions[i]==='none')pairs.push([prefix+'style','none']);
+   if(actions[i]==='set')pairs.push([prefix+'width',width+'px'],[prefix+'style',kind],[prefix+'color',color.toLowerCase()]);
+  });
+  return pairs;
+ }
+ function borderDirty(){return borderIds.some(id=>$(id).value!=='')}
+ function borderDraft(){return [...borderIds,'borderKind','borderWidth','borderColor'].map(id=>$(id).value)}
+ function clearBorder(){for(const id of borderIds)$(id).value='';$('borderKind').value='solid';$('borderWidth').value='1';$('borderColor').value='#334155'}
+ function borderInput(){return makeBorderPairs(borderIds.map(id=>$(id).value),$('borderKind').value,$('borderWidth').value,$('borderColor').value)}
+ function syncBorder(){
+  const active=borderIds.some(id=>$(id).value==='set');
+  for(const id of ['borderKind','borderWidth','borderColor'])$(id).disabled=!active;
+  const c=selStyle?.session===session&&selStyle.id===selected?.id?selStyle.style:null;
+  const labels=['上','右','下','左'];
+  $('borderCurrent').textContent=c?'現在：'+borderSides.map((side,i)=>{const p='border-'+side+'-',style=c[p+'style'],width=c[p+'width'];return labels[i]+' '+(!style?'不明':style==='none'||style==='hidden'||width==='0px'?'なし':width+' '+({'solid':'実線','dashed':'破線','dotted':'点線','double':'二重線'}[style]||style))}).join(' / '):'';
+ }
+ function designInput(){const pairs=[];for(const spec of selected.kind==='box'?boxStyleSpec:textStyleSpec){const el=$(spec[0]);if(el.validity?.badInput)throw Error('数値を確認してください。');const v=designValue(spec,el.value);if(v)pairs.push([spec[1],v])}return [...pairs,...borderInput()]}
+function designDirty(){return borderDirty()||imageDirty()||styleSpec.some(spec=>$(spec[0]).value!==''||$(spec[0]).validity?.badInput)}
+ function clearDesign(){clearImage();clearBorder();for(const spec of styleSpec)$(spec[0]).value='';$('styleStatus').textContent=designableSelection()?'変更したい項目だけ入力してください。':'文章または箱を選択してください。'}
 function styleAttrEscape(v){return v.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
 // Only simple CSS declaration lists are accepted. Reject comments, escapes, functions,
 // custom properties and !important rather than guessing where a declaration ends.
@@ -1069,6 +1116,7 @@ function validScrollSnapshot(v){
   function currentStyle(el){
    const c=getComputedStyle(el);
    const values={fontSize:c.fontSize,color:c.color,backgroundColor:c.backgroundColor,fontWeight:c.fontWeight,fontStyle:c.fontStyle,textDecorationLine:c.textDecorationLine,textAlign:c.textAlign,lineHeight:c.lineHeight,opacity:c.opacity,borderRadius:c.borderRadius};
+   for(const side of ['top','right','bottom','left'])for(const part of ['width','style','color']){const p='border-'+side+'-'+part;values[p]=c.getPropertyValue(p)}
    if(kinds.get(el.getAttribute(attribute))==='box'){
     for(const property of layoutProperties)values[property]=c.getPropertyValue(property);
    }
@@ -1180,7 +1228,7 @@ function validScrollSnapshot(v){
     if(!sameContent||!selectable(el)||unique(d.id)!==el||el.getAttribute('style')!==d.oldStyle||typeof d.style!=='string'||typeof d.seq!=='string'||!Array.isArray(d.pairs)){
      send('reject',{seq:d.seq});return;
     }
-    const position=kind==='box'?scrollState():null;
+    const position=kind==='box'||d.pairs.some(([p])=>/^border-(top|right|bottom|left)-/.test(p))?scrollState():null;
     el.setAttribute('style',d.style);
     const computed=getComputedStyle(el), probe=document.createElement('span');
     probe.style.cssText=d.style;
@@ -1319,7 +1367,7 @@ async function loadFile(file){
  if(file.size>MAX){$('status').textContent='検証版の上限は2MiBです。';return}
  if(!discardOK())return;
  const epoch=++loadEpoch,previous=source,previousSession=session,previousSelection=selected,previousImageDraft=imageDraftVersion;
- const snapshot=()=>JSON.stringify([$('value').value,$('code').value,$('tableValue').value,tableComposing,...styleSpec.map(spec=>$(spec[0]).value)]);
+ const snapshot=()=>JSON.stringify([$('value').value,$('code').value,$('tableValue').value,tableComposing,...styleSpec.map(spec=>$(spec[0]).value),...borderDraft()]);
  const previousDraft=snapshot();
  try{
   const bytes=await file.arrayBuffer(),s=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
@@ -1341,6 +1389,10 @@ $('open').onclick=()=>$('file').click();$('file').onchange=e=>{loadFile(e.target
 $('safe').onclick=()=>{if(pending||!trusted||!discardDraftOK())return;trusted=false;render()};$('trusted').onclick=()=>{if(!pending&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){trusted=true;render()}};
 $('reset').onclick=()=>{if(pending)return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original);trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending)return;if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='別名保存を開始しました。ダウンロード完了は保存先で確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
+function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()}
+for(const id of [...borderIds,'borderKind','borderWidth','borderColor'])$(id).addEventListener('input',borderChanged);
+function setBorders(actions){for(let i=0;i<4;i++)$(borderIds[i]).value=actions[i];borderChanged()}
+$('borderAll').onclick=()=>setBorders(['set','set','set','set']);$('borderBottomOnly').onclick=()=>setBorders(['','','set','']);$('borderNone').onclick=()=>setBorders(['none','none','none','none']);
 for(const spec of styleSpec)$(spec[0]).addEventListener('input',()=>{cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()});
 $('styleApply').onclick=applyDesign;$('styleClear').onclick=()=>{clearDesign();refreshEditState()};
 // UI bindings for debounced input, IME and code tools.
@@ -1410,7 +1462,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
   $('selKindText').textContent=selected?(tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
   $('showElementCode').hidden=!selected||selected.kind==='text';
   $('stylePanelLabel').textContent=selected?.kind==='box'?'デザイン':'文字・デザイン';
- syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncHighlight()}
+ syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncBorder();syncHighlight()}
 let highlighted='';
 function syncHighlight(){if(!ready||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id:'');if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null},'*')}
 // The color picker only assists the HEX field: it writes a value only when the user picks a color. Empty still means "no change".
@@ -1419,7 +1471,7 @@ for(const id of ['fontColor','bgColor']){$(id+'Pick').addEventListener('input',e
 let selStyle=null,docMetrics=null;
 const styleKeys=['fontSize','color','backgroundColor','fontWeight','fontStyle','textDecorationLine','textAlign','lineHeight','opacity','borderRadius'];
  function updateSelectionStyle(v){
-  const keys=selected.kind==='box'?[...styleKeys,...boxLayoutProperties]:styleKeys;
+  const keys=selected.kind==='box'?[...styleKeys,...boxLayoutProperties,...borderKeys]:[...styleKeys,...borderKeys];
   selStyle=null;
   if(selected.kind==='image'||!v||typeof v!=='object')return;
   const style={};
