@@ -753,8 +753,14 @@ test('22 プレビューの拡大縮小・幅に合わせる・縮小中の選�
   const wide = html('<style>body{margin:0}.slide{width:1600px;height:900px;padding:40px;box-sizing:border-box;background:#eef}</style><div class="slide"><h1>横長スライド</h1><p id="t">縮小中に編集</p></div>');
   await loadPayload(page, 'wide.html', wide);
   const transform = () => field(page, 'preview').evaluate((el) => el.style.transform);
+  // A document wider than the preview is fitted once when it is loaded (0.1 final UI, M8).
+  await until(async () => assert.match(await transform(), /^scale\(0\.\d+\)$/));
+  await until(async () => assert.ok(await (await frame(page)).evaluate(() => document.scrollingElement.scrollWidth - innerWidth <= 1)));
+  await field(page, 'zoomLevel').selectOption('1');
   assert.equal(await transform(), '');
   await until(async () => assert.ok(await (await frame(page)).evaluate(() => document.scrollingElement.scrollWidth > innerWidth)));
+  await delay(300);
+  assert.equal(await transform(), '', 'auto-fit does not return after a manual zoom');
   await click(page, 'zoomFit');
   await until(async () => assert.match(await transform(), /^scale\(0\.\d+\)$/));
   const fitted = await (await frame(page)).evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
@@ -1934,7 +1940,7 @@ test('51 改行文字参照を含む文章の選択・元ソース移動・保�
 });
 
 // 0.1 final UI: shared fixture and helpers for cases 52-56.
-const uiDeck = html('<style>body{margin:0;font:18px system-ui,sans-serif}.slide{width:1200px;padding:40px;margin:0 auto}.box{padding:20px;background:#eef3fb}table{border-collapse:collapse;margin-top:16px}td{border:1px solid #94a3b8;padding:8px 14px;min-width:80px;height:24px}</style>' +
+const uiDeck = html('<style>body{margin:0;font:18px system-ui,sans-serif}.slide{max-width:640px;padding:24px;margin:0 auto}.box{padding:20px;background:#eef3fb}table{border-collapse:collapse;margin-top:16px}td{border:1px solid #94a3b8;padding:8px 14px;min-width:80px;height:24px}</style>' +
   '<section class="slide"><h1 id="title">業務改善報告</h1><p id="lead">窓口業務の<strong>待ち時間</strong>を半減しました。</p><div class="box" id="box"><p id="inner">予約制を導入</p></div>' +
   '<table id="tbl"><tbody><tr><td id="c1">平均待ち時間</td><td id="c2"></td></tr><tr><td id="c3">来庁者数</td><td id="c4">増加</td></tr></tbody></table></section>');
 // The control is inside the viewport and is the topmost element at its centre (not covered by a pinned bar).
@@ -2006,6 +2012,162 @@ test('53 未反映の操作行の固定表示・重なり・状態バー', async
   await field(page, 'fontSize').focus();
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.closest('#stylePanel') !== null), true);
+});
+
+test('52 キー操作・保存の抑止・入力欄の標準動作・反映ボタンの有効条件', async (page) => {
+  const raw = uiDeck;
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await paste(page, raw);
+  await pick(page, '#title', '業務改善報告');
+  // R2: with live update on and nothing typed, there is nothing to apply.
+  assert.equal(await field(page, 'apply').isDisabled(), true);
+  await field(page, 'live').uncheck();
+  await field(page, 'value').fill('業務改善報告（案）');
+  assert.equal(await field(page, 'apply').isDisabled(), false);
+  // Ctrl+S with unapplied input: the browser save is suppressed and the document is not saved.
+  await field(page, 'diff').focus();
+  await page.keyboard.press('Control+s');
+  await status(page, 'status', /未反映の入力/);
+  await delay(300);
+  assert.equal(downloads, 0);
+  await click(page, 'apply');
+  await status(page, 'status', /^反映しました。/);
+  // Ctrl+S saves the edited document under the usual name.
+  await field(page, 'diff').focus();
+  const event = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  assert.equal((await event).suggestedFilename(), 'pasted-edited.html');
+  await status(page, 'status', /「pasted-edited\.html」として保存を開始しました/);
+  // Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z outside text fields move through the history.
+  await field(page, 'diff').focus();
+  await page.keyboard.press('Control+z');
+  await ready(page);
+  await history(page, 0, 1);
+  assert.equal(await source(page), raw);
+  await page.keyboard.press('Control+y');
+  await ready(page);
+  await history(page, 1, 0);
+  await page.keyboard.press('Control+z');
+  await ready(page);
+  await history(page, 0, 1);
+  await page.keyboard.press('Control+Shift+z');
+  await ready(page);
+  await history(page, 1, 0);
+  const edited = await source(page);
+  // Inside a text field the browser keeps its own undo; the document history does not move.
+  await pick(page, '#lead strong', '待ち時間');
+  await field(page, 'value').focus();
+  await page.keyboard.press('End');
+  await page.keyboard.type('X');
+  await page.keyboard.press('Control+z');
+  await delay(200);
+  await history(page, 1, 0);
+  assert.equal(await source(page), edited);
+  await field(page, 'value').fill('待ち時間');
+  // While a dialog is open nothing is saved.
+  await click(page, 'paste');
+  assert.equal(await field(page, 'pasteDialog').isVisible(), true);
+  const before = downloads;
+  await page.keyboard.press('Control+s');
+  await delay(300);
+  assert.equal(downloads, before);
+  await page.keyboard.press('Escape');
+});
+
+test('54 未選択・編集不可・サンプル表示の案内', async (page) => {
+  // Start-up sample.
+  assert.equal(await field(page, 'sampleBadge').isVisible(), true);
+  assert.equal(await field(page, 'emptyTitle').innerText(), 'サンプル資料を表示しています');
+  assert.equal(await field(page, 'emptyOpen').isVisible(), true);
+  assert.equal(await field(page, 'emptyPaste').isVisible(), true);
+  assert.equal(await field(page, 'stylePanel').isVisible(), false);
+  assert.equal(await page.locator('[data-card=text]').isVisible(), false);
+  await click(page, 'emptyPaste');
+  assert.equal(await field(page, 'pasteDialog').isVisible(), true);
+  await page.keyboard.press('Escape');
+  const raw = uiDeck.replace('</section>', '<button id="b">詳細</button></section>');
+  await paste(page, raw);
+  assert.equal(await field(page, 'sampleBadge').isVisible(), false);
+  assert.equal(await field(page, 'emptyTitle').innerText(), 'プレビューで直したい文字・画像・表をクリック');
+  assert.equal(await field(page, 'emptyOpen').isVisible(), false);
+  // R4: one code button beside the selection chip.
+  await pick(page, '#title', '業務改善報告');
+  assert.equal(await field(page, 'showCode').isVisible(), true);
+  assert.equal(await field(page, 'showElementCode').isVisible(), false);
+  assert.equal(await page.locator('.inspHead #showCode').count(), 1);
+  await preview(page).locator('#box').click({ position: { x: 4, y: 4 } });
+  await status(page, 'status', /ブロックを選択しました/);
+  assert.equal(await field(page, 'showCode').isVisible(), false);
+  assert.equal(await field(page, 'showElementCode').isVisible(), true);
+  // A part that cannot be edited: reason and next steps appear in the panel.
+  await preview(page).locator('#b').click();
+  await status(page, 'status', /直接編集できません/);
+  assert.equal(await field(page, 'emptyTitle').innerText(), 'この部分は直接編集できません');
+  assert.match(await field(page, 'emptyReason').innerText(), /HTMLソースで編集/);
+  assert.equal(await field(page, 'emptyStopJs').isVisible(), false);
+  await click(page, 'emptyOpenCode');
+  assert.equal(await field(page, 'codePanel').getAttribute('open'), '');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'code');
+  // With the document's JS running, a table cannot be edited: offer to stop JS.
+  await trusted(page);
+  await preview(page).locator('#c2').click();
+  await status(page, 'status', /表編集は資料のJSを停止/);
+  assert.equal(await field(page, 'emptyStopJs').isVisible(), true);
+  await click(page, 'emptyStopJs');
+  await ready(page);
+  await status(page, 'mode', /通常編集/);
+  assert.equal(await field(page, 'emptyTitle').innerText(), 'プレビューで直したい文字・画像・表をクリック');
+  // R8: the image card uses its own button; the file input stays available.
+  assert.equal(await field(page, 'imageFile').count(), 1);
+  assert.equal(await field(page, 'imagePick').count(), 1);
+});
+
+test('55 読み込み時の自動幅合わせ・手動倍率・部分更新後の倍率維持', async (page) => {
+  const transform = () => field(page, 'preview').evaluate((el) => el.style.transform);
+  const scale = async () => { const m = (await transform()).match(/scale\(([\d.]+)\)/); return m ? Number(m[1]) : 1; };
+  const wide = html('<style>body{margin:0}.slide{width:1600px;height:600px;background:#eef}</style><div class="slide"><p>広い資料</p></div>');
+  const narrow = html('<style>body{margin:0;font:18px sans-serif}#box{width:400px;padding:16px;background:#eef}</style><div id="box"><p id="t">狭い資料</p></div>');
+  const growing = html('<style>body{margin:0}</style><p>画像で広がる資料</p><img alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221800%22 height=%2240%22/%3E">');
+  // Wide document: shrunk once to fit.
+  await loadPayload(page, 'wide.html', wide);
+  await until(async () => assert.ok((await scale()) < 1));
+  await until(async () => assert.ok(await (await frame(page)).evaluate(() => document.scrollingElement.scrollWidth - innerWidth <= 1)));
+  const fitted = await scale();
+  // Narrow document after a wide one: back to 100%.
+  await loadPayload(page, 'narrow.html', narrow);
+  await delay(300);
+  assert.equal(await transform(), '');
+  // Narrow -> wide.
+  await loadPayload(page, 'wide.html', wide);
+  await until(async () => assert.equal(await scale(), fitted));
+  // A manual 50% is not inherited: the next document is judged from 100%.
+  await field(page, 'zoomLevel').selectOption('0.5');
+  await loadPayload(page, 'narrow.html', narrow);
+  await delay(300);
+  assert.equal(await transform(), '');
+  await field(page, 'zoomLevel').selectOption('0.5');
+  await loadPayload(page, 'wide.html', wide);
+  await until(async () => assert.equal(await scale(), fitted));
+  // A document that becomes wider after loading follows while it is still untouched.
+  await loadPayload(page, 'growing.html', growing);
+  await until(async () => assert.ok((await scale()) < 1));
+  // A partial update that keeps the preview session does not resume auto-fit.
+  await loadPayload(page, 'narrow.html', narrow);
+  await delay(300);
+  assert.equal(await transform(), '');
+  await preview(page).locator('#box').click({ position: { x: 4, y: 4 } });
+  await status(page, 'status', /ブロックを選択しました/);
+  await field(page, 'boxWidth').fill('2400');
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /反映しました/);
+  await until(async () => assert.ok(await (await frame(page)).evaluate(() => document.scrollingElement.scrollWidth > innerWidth)));
+  await delay(400);
+  assert.equal(await transform(), '', 'zoom is kept after a partial update');
+  // Undo re-renders the preview; the zoom is kept as before.
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await transform(), '');
 });
 
 async function main() {

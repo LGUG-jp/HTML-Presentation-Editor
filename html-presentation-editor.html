@@ -35,6 +35,8 @@ h1{font-size:15px;font-weight:650;margin:0;white-space:nowrap}
 .dirty{display:none;align-items:center;gap:4px;flex:none;font-size:12px;color:var(--warn);background:var(--warn-weak);border-radius:999px;padding:1px 8px}
 .dirty::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--warn-strong)}
 body[data-diff] .dirty{display:inline-flex}
+.sampleBadge{flex:none;font-size:12px;color:var(--accent);background:var(--accent-weak);border-radius:999px;padding:1px 8px}
+.sampleBadge[hidden]{display:none}
 header nav{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .group{display:flex;align-items:center;gap:4px;padding-right:8px;border-right:1px solid var(--line)}
 #drop{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px dashed var(--line-strong);border-radius:999px;color:var(--muted);font-size:12px;cursor:default}
@@ -76,7 +78,7 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;pad
 .inspHead{display:flex;align-items:center;gap:8px}
 .selectionPath:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:4px;color:var(--muted);font-size:.85rem}
 .selectionPath button{padding:2px 6px;min-height:24px}
-#showElementCode[hidden]{display:none}
+#showElementCode[hidden],#showCode[hidden]{display:none}
 body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]) #stylePanel{display:none}
 body[data-fragment-selected] #stylePanel{display:none}
 #fragmentHint[hidden]{display:none}
@@ -90,15 +92,23 @@ body[data-box-selected] #appearanceTitle{margin-top:0}
 #tableValue{width:100%;min-height:4em}
 body[data-table-dirty] #tablePanel{border-color:var(--warn-strong)}
 #imageFile{max-width:100%}
+.pickRow{display:flex;align-items:center;gap:8px;min-width:0}
+#imageFileName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
 body[data-image-dirty] #imagePanel{border-color:var(--warn-strong)}
 body[data-image-dirty] .badge[data-for=image]{display:inline-block}
 .selKind{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);font-weight:600}
 body[data-selected] .selKind{background:var(--accent-weak);border-color:var(--accent);color:var(--accent)}
-.empty{display:flex;gap:10px;align-items:center;padding:12px;border:1px dashed var(--line-strong);border-radius:var(--radius);color:var(--muted);font-size:13px}
-.empty .ic{width:28px;height:28px;color:var(--accent)}
+.empty{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px dashed var(--line-strong);border-radius:var(--radius);color:var(--muted);font-size:13px}
+.empty>.ic{width:28px;height:28px;color:var(--accent)}
+.emptyBody{display:grid;gap:6px;min-width:0}
+#emptyTitle{font-weight:650;color:var(--text)}
+body[data-empty-note] .empty{border-color:var(--danger);border-style:solid;background:var(--danger-weak)}
+body[data-empty-note] .empty>.ic{color:var(--danger)}
+.emptyActions{flex-wrap:wrap;margin-top:2px}
+.emptyActions button[hidden]{display:none}
 body[data-selected] .empty{display:none}
 .card{border:1px solid var(--line);border-radius:var(--radius);padding:10px;background:var(--surface)}
-body:not([data-selected]) .card{opacity:.6}
+body:not([data-selected]) aside .card{display:none}
 .cardHead{display:flex;align-items:center;gap:6px;font-weight:650;margin-bottom:8px}
 details.card>summary{list-style:none;cursor:pointer;margin-bottom:0}
 details.card>summary::-webkit-details-marker{display:none}
@@ -268,7 +278,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 </defs></svg>
 <header>
  <div class="brand"><span class="logo" title="HTMLプレゼンテーションエディター 0.1a10（技術検証版）"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a10 技術検証版">0.1a10</span></div>
- <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
+ <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="sampleBadge" id="sampleBadge" title="起動時のサンプル資料です" hidden>サンプル</span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-dropin"/></svg><span class="lbl">ドロップ</span></span></div>
   <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
@@ -289,13 +299,13 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
   </div></details>
  </div>
  <aside aria-label="編集パネル">
-   <div class="inspHead"><span class="selKind" id="selKind"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span id="selKindText">未選択</span></span><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p></div>
+   <div class="inspHead"><span class="selKind" id="selKind"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span id="selKindText">未選択</span></span><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p></div>
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
-   <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span>プレビューで編集する箇所をクリック</span></div>
+   <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><div class="emptyBody"><p id="emptyTitle">プレビューで直したい文字・画像・表をクリック</p><p id="emptyReason" class="msg" hidden></p><div class="row emptyActions"><button id="emptyOpen" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg>開く</button><button id="emptyPaste" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>貼り付け</button><button id="emptyOpenCode" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソースを開く</button><button id="emptyStopJs" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>JSを停止</button></div></div></div>
   <section class="card" data-card="text" aria-labelledby="textHead"><div class="cardHead" id="textHead"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章<span class="badge" data-for="text">未反映</span></div>
    <p id="fragmentHint" class="msg" hidden>この部分の文字だけを変えます。段落全体の書式は変更できません。</p>
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
-   <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+   <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
   </section>
   <section id="tablePanel" class="card" aria-labelledby="tableHead" hidden>
    <div class="cardHead" id="tableHead"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>表</div>
@@ -407,10 +417,10 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
   <section id="imagePanel" class="card" aria-labelledby="imageHead" hidden>
    <div class="cardHead" id="imageHead"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像<span class="badge" data-for="image">未反映</span></div>
    <fieldset id="imageFields" disabled>
-    <label class="fld"><span class="lab">差し替え（PNG・JPEG・WebP）</span><input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
+    <div class="fld"><span class="lab">差し替え（PNG・JPEG・WebP）</span><div class="pickRow"><button id="imagePick" type="button"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像ファイルを選ぶ</button><span id="imageFileName">未選択</span></div><input id="imageFile" class="sr" type="file" tabindex="-1" aria-label="差し替える画像ファイル" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></div>
     <h3 class="grpTitle">大きさ（縦横比を維持）</h3>
     <div class="styleGrid">
-     <label class="fld"><span class="lab">基準</span><select id="imageAxis"><option value="width">幅</option><option value="height">高さ</option></select></label>
+     <label class="fld"><span class="lab">合わせる辺</span><select id="imageAxis"><option value="width">幅に合わせる</option><option value="height">高さに合わせる</option></select></label>
      <label class="fld"><span class="lab">サイズ</span><span class="ctl"><input id="imageSize" type="number" min="1" max="10000" step="any" placeholder="変更なし" aria-label="画像のサイズ（px）"><span class="unit" aria-hidden="true">px</span></span></label>
     </div>
     <div class="actions"><div class="row"><span class="actLabel grow">未反映：画像</span><button id="imageClear" type="button" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="imageApply" type="button" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
@@ -527,7 +537,7 @@ function discardDraftOK(){return !draftDirty()||confirm('まだ反映してい�
 function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
- $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();syncChrome();}
+ $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();syncChrome();}
 function moveHistory(direction){if(pending||!discardDraftOK())return;const transition={};const next=editHistory[direction](source,transition);if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
@@ -1586,7 +1596,7 @@ function validScrollSnapshot(v){
  }
 function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
 function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?'JS実行中（信頼済み資料のみ）':'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending;$('reset').disabled=!!pending;$('paste').disabled=!!pending;refreshEditState();}
-function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
+function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
  function acceptSelection(d){
   if(typeof d.id!=='string'||!/^\d{1,7}$/.test(d.id))return;
   if(d.from!==undefined){
@@ -1625,7 +1635,7 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPath').querySelector('button:last-of-type')||$('showElementCode')).focus();
-  }catch(err){clearSelection(err.message)}
+  }catch(err){emptyNote=err.message;clearSelection(err.message)}
  }
  window.addEventListener('message',e=>{
   const d=e.data;
@@ -1639,6 +1649,7 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
    if(d.kind==='unselected'){
     if(codeDirty()){$('status').textContent='コードを反映またはクリアしてから選択してください。';return}
     if(!discardDraftOK())return;
+    emptyNote=trusted&&d.table===true?'表編集は資料のJSを停止してから行ってください。':trusted?'資料のJSを実行中は、文章だけを選べます。箱・画像・表を編集するには、JSを停止してください。':'ボタンや資料の動きに関わる部分などは、ここでは編集できません。文字・画像・表などをクリックするか、HTMLソースで編集してください。';
     clearSelection(trusted&&d.table===true?'表編集は資料のJSを停止してから行ってください。':'この要素は直接編集できません。別の要素を選択してください。');
     return;
    }
@@ -1674,7 +1685,7 @@ function applyText(group=null){cancelText();if(tableDirty()||tableComposing||des
 function discardOK(){return (source===saved&&!draftDirty())||confirm('原本との差分や未反映の入力を破棄しますか？')}
 // Both file and clipboard-text input share the same compatibility checks.
 function validateInput(s){if(!s.trim())throw Error('HTMLソースを入力してください。');if(new TextEncoder().encode(s).length>MAX)throw Error('検証版の上限は2MiBです。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!/<!doctype\s+html\b|<html\b/i.test(s))throw Error('完全なHTML文書を対象とします。');}
-function acceptInput(s,inputName){editHistory.clear();source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;render()}
+function acceptInput(s,inputName){editHistory.clear();source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;render();armAutoFit()}
 async function loadFile(file){
  if(!file||pending)return;
  if(!/\.html?$/i.test(file.name)){$('status').textContent='HTMLファイルを選択してください。';return}
@@ -1780,13 +1791,35 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
  set('tableDirty',tableDirty());
  $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
   $('selKindText').textContent=selected?(selected.kind==='fragment'?'文章の一部分':tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
-  $('showElementCode').hidden=!selected||textSelection();
+  $('showElementCode').hidden=!selected||textSelection();$('showCode').hidden=!textSelection();
+  syncGuide();$('imageFileName').textContent=$('imageFile').files?.[0]?.name||'未選択';endAutoFitOnEdit();
   $('stylePanelLabel').textContent=selected?.kind==='box'?'デザイン':'文字・デザイン';$('styleActLabel').textContent='未反映：'+$('stylePanelLabel').textContent;
   set('tableInputDirty',!!selected?.table?.empty&&$('tableValue').value!=='');set('tableBorderDirty',!!selected?.table&&tableBorderDirty());
  syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncBorder();syncHighlight();syncPanelScroll()}
 // A new selection starts at the top of the panel, so the first card is always in view.
 let panelSelection='';
 function syncPanelScroll(){const k=selected?session+'|'+selected.id+'|'+selected.kind+'|'+(selected.node??''):'';if(k===panelSelection)return;panelSelection=k;document.querySelector('aside').scrollTop=0}
+// Guidance shown in place of the cards while nothing is selected. Text only; it never changes the document.
+let emptyNote='';
+function syncGuide(){const sample=original===fixture,set=(k,v)=>{if(v)document.body.dataset[k]='';else delete document.body.dataset[k]};
+ const note=!selected&&emptyNote;set('emptyNote',note);
+ $('sampleBadge').hidden=!sample;
+ $('emptyTitle').textContent=note?'この部分は直接編集できません':sample?'サンプル資料を表示しています':'プレビューで直したい文字・画像・表をクリック';
+ $('emptyReason').textContent=note?emptyNote:sample?'自分の資料を開くか、HTMLを貼り付けてください。サンプルで操作を試すこともできます。':'';$('emptyReason').hidden=!$('emptyReason').textContent;
+ $('emptyOpen').hidden=$('emptyPaste').hidden=!sample||!!note;$('emptyOpen').disabled=$('open').disabled;$('emptyPaste').disabled=$('paste').disabled;
+ $('emptyOpenCode').hidden=!note;$('emptyStopJs').hidden=!note||!trusted;$('emptyStopJs').disabled=$('safe').disabled}
+$('emptyOpen').onclick=()=>$('open').click();$('emptyPaste').onclick=()=>$('paste').click();$('emptyStopJs').onclick=()=>$('safe').click();
+$('emptyOpenCode').onclick=()=>{$('codePanel').open=true;$('code').focus()};
+$('imagePick').onclick=()=>$('imageFile').click();
+// Keyboard shortcuts of the editor window. Keys pressed inside the preview frame never reach this handler, and
+// the preview cannot trigger them: only real key events of this document are handled.
+document.addEventListener('keydown',e=>{
+ if(!e.isTrusted||e.isComposing||e.keyCode===229||!(e.ctrlKey||e.metaKey)||e.altKey)return;
+ const key=e.key.toLowerCase(),dialogOpen=!!document.querySelector('dialog[open]');
+ if(key==='s'&&!e.shiftKey){e.preventDefault();if(!pending&&!dialogOpen&&!$('save').disabled)$('save').click();return}
+ const undo=key==='z'&&!e.shiftKey,redo=key==='y'&&!e.shiftKey||key==='z'&&e.shiftKey;
+ if(!undo&&!redo||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+ e.preventDefault();if(pending||dialogOpen)return;const b=$(undo?'undo':'redo');if(!b.disabled)b.click()});
 let highlighted='';
 function syncHighlight(){if(!ready||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id+'|'+(selected.node??''):'');if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null,node:selected?.node??null},'*')}
 // The color picker only assists the HEX field: it writes a value only when the user picks a color. Empty still means "no change".
@@ -1841,13 +1874,22 @@ for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=
 const stage=$('stage'),zoomLevels=Array.from($('zoomLevel').options,o=>Number(o.value));let zoom=1;
 function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;if(zoom===1){frame.style.width=frame.style.height=frame.style.transform='';delete stage.dataset.zoomed;return}frame.style.width=Math.floor(w/zoom)+'px';frame.style.height=Math.floor(h/zoom)+'px';frame.style.transform='scale('+zoom+')';stage.dataset.zoomed=''}
 function setZoom(z){zoom=Math.min(2,Math.max(0.25,Math.round(z*100)/100));const sel=$('zoomLevel');let opt=Array.from(sel.options).find(o=>Number(o.value)===zoom);if(!opt){opt=sel.querySelector('option[data-custom]')||document.createElement('option');opt.dataset.custom='';opt.value=String(zoom);opt.textContent=Math.round(zoom*100)+'%';sel.prepend(opt)}sel.value=opt.value;$('zoomOut').disabled=zoom<=0.25;$('zoomIn').disabled=zoom>=2;layoutZoom()}
-$('zoomLevel').onchange=e=>setZoom(Number(e.target.value));
-$('zoomIn').onclick=()=>setZoom(zoomLevels.find(z=>z>zoom+0.001)??2);
-$('zoomOut').onclick=()=>setZoom([...zoomLevels].reverse().find(z=>z<zoom-0.001)??0.25);
-$('zoomFit').onclick=()=>{if(!docMetrics||docMetrics.session!==session){$('status').textContent='資料の幅を確認中です。もう一度お試しください。';return}const {sw,cw}=docMetrics;setZoom(sw>cw+1?zoom*cw/sw:1)};
+// Auto-fit: only for the preview of a newly loaded document, shrink only, and only until the user zooms or starts editing.
+// Partial updates keep the preview session, so any edit (pending change, changed source or unapplied input) ends it.
+let autoFit=null;
+function armAutoFit(){setZoom(1);autoFit={session,source}}
+function endAutoFitOnEdit(){if(autoFit&&(autoFit.session!==session||autoFit.source!==source||pending||draftDirty()))autoFit=null}
+function autoFitMetrics(){endAutoFitOnEdit();if(!autoFit||!docMetrics||docMetrics.session!==session)return;const {sw,cw}=docMetrics,fw=frame.clientWidth;
+ // A report measured before the last zoom change has a viewport width that no longer matches the frame: ignore it.
+ if(cw>fw||fw-cw>24)return;
+ if(sw>cw*1.02){const z=Math.max(0.25,Math.floor(zoom*cw/sw*100)/100);if(z<zoom)setZoom(z)}}
+$('zoomLevel').onchange=e=>{autoFit=null;setZoom(Number(e.target.value))};
+$('zoomIn').onclick=()=>{autoFit=null;setZoom(zoomLevels.find(z=>z>zoom+0.001)??2)};
+$('zoomOut').onclick=()=>{autoFit=null;setZoom([...zoomLevels].reverse().find(z=>z<zoom-0.001)??0.25)};
+$('zoomFit').onclick=()=>{autoFit=null;if(!docMetrics||docMetrics.session!==session){$('status').textContent='資料の幅を確認中です。もう一度お試しください。';return}const {sw,cw}=docMetrics;setZoom(sw>cw+1?zoom*cw/sw:1)};
 new ResizeObserver(layoutZoom).observe(stage);
 window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.contentWindow||!d||d.key!==session)return;
- if(d.kind==='metrics'){const ok=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<1e7;if(ok(d.sw)&&ok(d.cw))docMetrics={session,sw:d.sw,cw:d.cw};return}
+ if(d.kind==='metrics'){const ok=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<1e7;if(ok(d.sw)&&ok(d.cw)){docMetrics={session,sw:d.sw,cw:d.cw};autoFitMetrics()}return}
  });
 setZoom(1);
 // Message tone is derived from the existing message text, for display only.
