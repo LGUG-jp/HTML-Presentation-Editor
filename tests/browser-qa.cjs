@@ -830,7 +830,9 @@ test('25 親要素の選択・同じ開始タグの識別・未反映入力の�
   await status(page, 'selKindText', /ブロック/);
   assert.equal(await path.locator('[aria-current]').innerText(), 'ブロック');
   assert.equal(await field(page, 'value').isDisabled(), true);
-  assert.equal(await field(page, 'stylePanel').isVisible(), false);
+  assert.equal(await field(page, 'stylePanel').isVisible(), true);
+  assert.equal(await field(page, 'textDesign').isVisible(), false);
+  assert.equal(await field(page, 'boxLayout').isVisible(), true);
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'セクション');
   await click(page, 'showElementCode');
   const code = field(page, 'code');
@@ -861,6 +863,7 @@ test('26 長い埋め込み画像の開始タグ・BOM/CRLF・保存の同一性
   await until(async () => assert.equal(await image.evaluate(el => el.naturalWidth), 1));
   await image.click();
   await status(page, 'selKindText', /画像/);
+  assert.equal(await field(page, 'stylePanel').isVisible(), false);
   await click(page, 'showElementCode');
   assert.equal(await field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), tag.replace(/\r\n/g, '\n'));
   assert.deepEqual(await download(page, 'image-edited.html'), Buffer.from(raw));
@@ -884,6 +887,157 @@ test('27 開始タグを照合できない要素と資料JS実行時の選択制
   assert.equal(await field(page, 'selectionPath').isVisible(), false);
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
+});
+
+test('28 箱のデザインと寸法・保存バイト・表示位置と履歴', async (page) => {
+  const tag = "<DIV id=target title='元 > 箱' style = 'color: &#35;336699; padding: 3px'>";
+  const raw = '\uFEFF' + html('<style>body{margin:0}#start{height:480px}#end{height:1800px}#scroller{height:290px;width:360px;overflow:auto}.area{height:900px;width:700px}#target{box-sizing:border-box;width:300px;height:100px;margin-top:6px;box-shadow:0 0 0 1px #ddd}#anim{display:block;width:8px;height:8px;animation:revolve 30s linear infinite}@keyframes revolve{to{transform:rotate(360deg)}}</style>' +
+    '<div id=start></div><section id=scroller><div class=area>' + tag + '<p id=title>元の文章</p><span id=anim></span></DIV>' +
+    '<div id=sibling style="color: #112233">隣の箱</div></div></section><div id=end></div>').replace(/\n/g, '\r\n');
+  await loadPayload(page, 'box.html', Buffer.from(raw));
+  await pick(page, '#title', '元の文章');
+  assert.equal(await field(page, 'boxLayout').isVisible(), false);
+  await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).last().click();
+  await status(page, 'selKindText', /ブロック/);
+  await until(async () => assert.equal(await field(page, 'boxWidth').getAttribute('placeholder'), '現在 300'));
+  assert.equal(await field(page, 'marginTop').getAttribute('placeholder'), '現在 6');
+  assert.equal(await field(page, 'boxWidth').inputValue(), '');
+  await page.locator('.step[data-step-for="marginTop"][data-dir="-1"]').click();
+  assert.equal(await field(page, 'marginTop').inputValue(), '4');
+  const values = {
+    bgColor: '#cceeff', opacity: '0.8', borderRadius: '8', boxWidth: '260', boxHeight: '132.3',
+    paddingTop: '12', paddingRight: '11', paddingBottom: '10', paddingLeft: '9',
+    marginTop: '-4', marginRight: '7', marginBottom: '6', marginLeft: '5',
+  };
+  await fillDesign(page, values);
+  await click(page, 'save');
+  await status(page, 'status', /未反映の入力/);
+  await Promise.all([answer(page, false, /まだ反映していない/), preview(page).locator('#target p').click()]);
+  assert.equal(await field(page, 'boxWidth').inputValue(), '260');
+  assert.equal(await source(page), raw);
+  const f = await frame(page);
+  await f.evaluate(() => {
+    window.qaBoxAnimation = document.querySelector('#anim').getAnimations()[0];
+    window.scrollTo(0, 300);
+    document.querySelector('#scroller').scrollTo(50, 32);
+  });
+  const position = async () => (await frame(page)).evaluate(() => {
+    const el = document.querySelector('#scroller');
+    return [window.scrollY, el.scrollLeft, el.scrollTop];
+  });
+  await until(async () => assert.deepEqual(await position(), [300, 50, 32]));
+  const srcdoc = await renderSource(page);
+  const first = 'background-color: #cceeff; opacity: 0.8; border-radius: 8px; width: 260px; height: 132.3px; padding-top: 12px; padding-right: 11px; padding-bottom: 10px; padding-left: 9px; margin-top: -4px; margin-right: 7px; margin-bottom: 6px; margin-left: 5px;';
+  const tag1 = tag.replace("padding: 3px'", "padding: 3px; " + first + "'");
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.doesNotMatch(await field(page, 'status').innerText(), /未反映の入力/);
+  assert.equal(await source(page), raw.replace(tag, tag1));
+  assert.equal(await renderSource(page), srcdoc);
+  assert.equal(await f.evaluate(() => document.querySelector('#anim').getAnimations()[0] === window.qaBoxAnimation), true);
+  assert.deepEqual(await position(), [300, 50, 32]);
+  await until(async () => assert.equal(await field(page, 'boxWidth').getAttribute('placeholder'), '現在 260'));
+  const presented = await preview(page).locator('#target').evaluate(el => {
+    const c = getComputedStyle(el);
+    return [c.backgroundColor, c.opacity, c.borderRadius, c.width, parseFloat(c.height),
+      c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft, c.marginTop, c.marginRight, c.marginBottom, c.marginLeft];
+  });
+  assert.ok(Math.abs(presented[4] - 132.3) < 0.02);
+  presented[4] = 132.3;
+  assert.deepEqual(presented, ['rgb(204, 238, 255)', '0.8', '8px', '260px', 132.3, '12px', '11px', '10px', '9px', '-4px', '7px', '6px', '5px']);
+  await history(page, 1, 0);
+  await screenshot(page, '18-box-design');
+  await fillDesign(page, { boxWidth: '270' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  const tag2 = tag1.replace("5px;'", "5px; width: 270px;'");
+  const edited = raw.replace(tag, tag2);
+  await history(page, 2, 0);
+  assert.equal(await source(page), edited);
+  for (const [action, expected, counts] of [
+    ['undo', raw.replace(tag, tag1), [1, 1]], ['undo', raw, [0, 2]],
+    ['redo', raw.replace(tag, tag1), [1, 1]], ['redo', edited, [2, 0]],
+  ]) {
+    await click(page, action);
+    await ready(page);
+    await history(page, ...counts);
+    assert.equal(await source(page), expected);
+    await until(async () => assert.deepEqual(await position(), [300, 50, 32]));
+  }
+  assert.deepEqual(await download(page, 'box-edited.html'), Buffer.from(edited));
+  await pick(page, '#title', '元の文章');
+  await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).last().click();
+  await status(page, 'selKindText', /ブロック/);
+  await fillDesign(page, { marginLeft: '10' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  await click(page, 'showElementCode');
+  assert.equal(await field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), tag2.replace("270px;'", "270px; margin-left: 10px;'"));
+});
+
+test('29 箱の無効値・複雑なCSS・Flexと優先指定による表示差', async (page) => {
+  const raw = html('<style>.flex{display:flex;width:160px}#target{background-color:green!important;min-width:0;width:100px;padding:6px}</style>' +
+    '<section class=flex><div id=target><p>箱の中</p></div></section><div id=complex style="padding: calc(2px + 2px)"><p>複雑</p></div>');
+  await paste(page, raw);
+  const target = preview(page).locator('#target');
+  await target.click({ position: { x: 3, y: 3 } });
+  await status(page, 'selKindText', /ブロック/);
+  for (const [id, value] of [['paddingTop', '-1'], ['boxWidth', '10001'], ['marginBottom', '-1001']]) {
+    await fillDesign(page, { [id]: value });
+    await click(page, 'styleApply');
+    await status(page, 'styleStatus', /範囲外/);
+    assert.equal(await source(page), raw);
+    await click(page, 'styleClear');
+  }
+  await preview(page).locator('#complex').click({ position: { x: 2, y: 2 } });
+  await fillDesign(page, { boxWidth: '200' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /複雑なインラインCSS/);
+  assert.equal(await source(page), raw);
+  await click(page, 'styleClear');
+  await history(page, 0, 0);
+  await target.click({ position: { x: 3, y: 3 } });
+  await fillDesign(page, { boxWidth: '300' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /レイアウトにより表示が指定と異なります/);
+  await until(async () => assert.equal(await field(page, 'styleStatus').getAttribute('data-tone'), 'warn'));
+  assert.equal(await target.evaluate(el => getComputedStyle(el).width), '148px');
+  assert.equal(await source(page), raw.replace('<div id=target>', '<div id=target style="width: 300px;">'));
+  await fillDesign(page, { bgColor: '#faaaff' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /既存CSSやレイアウトにより表示が指定と異なります/);
+  assert.equal(await target.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(0, 128, 0)');
+  assert.match(await source(page), /width: 300px; background-color: #faaaff;/);
+  await history(page, 2, 0);
+});
+
+test('30 箱の反映前照合・引用符なしと値なしのstyle属性', async (page) => {
+  const raw = html('<div id=target style=opacity:.6><p>編集対象</p></div><div id=empty style><p>空の指定</p></div>');
+  await paste(page, raw);
+  const boxFromText = async (id, label) => {
+    await pick(page, '#' + id + ' p', label);
+    await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).click();
+    await status(page, 'selKindText', /ブロック/);
+  };
+  await boxFromText('target', '編集対象');
+  await (await frame(page)).evaluate(() => { document.getElementById('target').style.opacity = '0.2'; });
+  await fillDesign(page, { boxWidth: '160' });
+  await click(page, 'styleApply');
+  await status(page, 'status', /表示要素が変化したため/);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  await boxFromText('target', '編集対象');
+  await fillDesign(page, { boxWidth: '160' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  const first = raw.replace('style=opacity:.6', 'style="opacity:.6; width: 160px;"');
+  assert.equal(await source(page), first);
+  await boxFromText('empty', '空の指定');
+  await fillDesign(page, { marginLeft: '4' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.equal(await source(page), first.replace('id=empty style>', 'id=empty style="margin-left: 4px;">'));
+  await history(page, 2, 0);
 });
 
 async function main() {

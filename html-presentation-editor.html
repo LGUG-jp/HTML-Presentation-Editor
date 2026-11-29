@@ -77,7 +77,9 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;pad
 .selectionPath:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:4px;color:var(--muted);font-size:.85rem}
 .selectionPath button{padding:2px 6px;min-height:24px}
 #showElementCode[hidden]{display:none}
-body[data-source-selection] aside .card{display:none}
+body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]) #stylePanel{display:none}
+body[data-box-selected] #textDesign,body:not([data-box-selected]) #boxLayout{display:none}
+body[data-box-selected] #appearanceTitle{margin-top:0}
 .selKind{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);font-weight:600}
 body[data-selected] .selKind{background:var(--accent-weak);border-color:var(--accent);color:var(--accent)}
 .empty{display:flex;gap:10px;align-items:center;padding:12px;border:1px dashed var(--line-strong);border-radius:var(--radius);color:var(--muted);font-size:13px}
@@ -107,6 +109,9 @@ body[data-text-dirty] .card[data-card=text],body[data-design-dirty] #stylePanel{
 #styleFields{border:0;padding:0;margin:0;min-width:0}
 .grpTitle{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 4px}
 .grpTitle:first-child{margin-top:0}
+#boxLayout{margin-top:10px}
+#boxLayout summary{cursor:pointer;font-size:13px;font-weight:650}
+#boxLayout .grpTitle{margin-top:6px}
 .styleGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
 .fld{display:grid;gap:3px;min-width:0}
 .fld>.lab{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
@@ -232,7 +237,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
 <symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
 </defs></svg>
 <header>
- <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="第1段階の技術検証版">0.1a7</span></div>
+ <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="第2段階の技術検証版">0.1a7</span></div>
  <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><span class="lbl">ドロップ</span></span></div>
@@ -261,8 +266,9 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
    <div class="row"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
   </section>
-  <details id="stylePanel" class="card" open><summary class="cardHead" title="空欄・「変更しない」は現在の指定を維持します"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg>文字・デザイン<span class="badge" data-for="design">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
+  <details id="stylePanel" class="card" open><summary class="cardHead" title="空欄・「変更しない」は現在の指定を維持します"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg><span id="stylePanelLabel">文字・デザイン</span><span class="badge" data-for="design">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
    <fieldset id="styleFields" disabled>
+    <div id="textDesign">
     <h3 class="grpTitle">文字</h3>
     <div class="styleGrid">
      <label class="fld" title="文字サイズ（1〜300px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fsize"/></svg>サイズ</span><span class="ctl"><input id="fontSize" type="number" min="1" max="300" step="0.5" placeholder="変更なし" aria-label="文字サイズ（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="fontSize" data-dir="-1" aria-label="文字サイズを下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="fontSize" data-dir="1" aria-label="文字サイズを上げる" title="現在の値から上げる">＋</button></span></label>
@@ -276,12 +282,34 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
      <label class="fld" title="文字揃え"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-align"/></svg>揃え</span><select id="textAlign"><option value="">変更しない</option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></label>
      <label class="fld" title="行間（文字サイズの倍率 0.5〜5）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-lh"/></svg>行間</span><span class="ctl"><input id="lineHeight" type="number" min="0.5" max="5" step="0.1" placeholder="変更なし" aria-label="行間（倍率）"><span class="unit" aria-hidden="true">倍</span><button type="button" class="step" data-step-for="lineHeight" data-dir="-1" aria-label="行間を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="lineHeight" data-dir="1" aria-label="行間を上げる" title="現在の値から上げる">＋</button></span></label>
     </div>
-    <h3 class="grpTitle">見た目</h3>
+    </div>
+    <h3 class="grpTitle" id="appearanceTitle">見た目</h3>
     <div class="styleGrid">
      <div class="fld" title="背景色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-bg"/></svg>背景色</span><span class="ctl"><span class="swatch unset" data-for="bgColor"><input id="bgColorPick" type="color" aria-label="背景色を選ぶ" tabindex="-1"></span><input id="bgColor" placeholder="変更なし" maxlength="7" aria-label="背景色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
      <label class="fld" title="不透明度（0＝透明〜1＝不透明）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-opacity"/></svg>不透明度</span><span class="ctl"><input id="opacity" type="number" min="0" max="1" step="0.05" placeholder="変更なし" aria-label="不透明度（0〜1）"><button type="button" class="step" data-step-for="opacity" data-dir="-1" aria-label="不透明度を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="opacity" data-dir="1" aria-label="不透明度を上げる" title="現在の値から上げる">＋</button></span></label>
      <label class="fld" title="角丸（0〜500px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-radius"/></svg>角丸</span><span class="ctl"><input id="borderRadius" type="number" min="0" max="500" step="1" placeholder="変更なし" aria-label="角丸（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="borderRadius" data-dir="-1" aria-label="角丸を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="borderRadius" data-dir="1" aria-label="角丸を上げる" title="現在の値から上げる">＋</button></span></label>
     </div>
+    <details id="boxLayout" open><summary>余白・大きさ</summary>
+      <h4 class="grpTitle">寸法</h4>
+      <div class="styleGrid" role="group" aria-label="寸法">
+       <label class="fld"><span class="lab">幅</span><span class="ctl"><input id="boxWidth" type="number" min="0" max="10000" step="any" placeholder="変更なし" aria-label="幅（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="boxWidth" data-dir="-1" aria-label="幅を減らす">−</button><button type="button" class="step" data-step-for="boxWidth" data-dir="1" aria-label="幅を増やす">＋</button></span></label>
+       <label class="fld"><span class="lab">高さ</span><span class="ctl"><input id="boxHeight" type="number" min="0" max="10000" step="any" placeholder="変更なし" aria-label="高さ（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="boxHeight" data-dir="-1" aria-label="高さを減らす">−</button><button type="button" class="step" data-step-for="boxHeight" data-dir="1" aria-label="高さを増やす">＋</button></span></label>
+      </div>
+      <h4 class="grpTitle">内側の余白</h4>
+      <div class="styleGrid" role="group" aria-label="内側の余白">
+       <label class="fld"><span class="lab">上</span><span class="ctl"><input id="paddingTop" type="number" min="0" max="1000" step="any" placeholder="変更なし" aria-label="内側の余白（上）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="paddingTop" data-dir="-1" aria-label="内側の余白（上）を減らす">−</button><button type="button" class="step" data-step-for="paddingTop" data-dir="1" aria-label="内側の余白（上）を増やす">＋</button></span></label>
+       <label class="fld"><span class="lab">右</span><span class="ctl"><input id="paddingRight" type="number" min="0" max="1000" step="any" placeholder="変更なし" aria-label="内側の余白（右）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="paddingRight" data-dir="-1" aria-label="内側の余白（右）を減らす">−</button><button type="button" class="step" data-step-for="paddingRight" data-dir="1" aria-label="内側の余白（右）を増やす">＋</button></span></label>
+       <label class="fld"><span class="lab">下</span><span class="ctl"><input id="paddingBottom" type="number" min="0" max="1000" step="any" placeholder="変更なし" aria-label="内側の余白（下）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="paddingBottom" data-dir="-1" aria-label="内側の余白（下）を減らす">−</button><button type="button" class="step" data-step-for="paddingBottom" data-dir="1" aria-label="内側の余白（下）を増やす">＋</button></span></label>
+       <label class="fld"><span class="lab">左</span><span class="ctl"><input id="paddingLeft" type="number" min="0" max="1000" step="any" placeholder="変更なし" aria-label="内側の余白（左）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="paddingLeft" data-dir="-1" aria-label="内側の余白（左）を減らす">−</button><button type="button" class="step" data-step-for="paddingLeft" data-dir="1" aria-label="内側の余白（左）を増やす">＋</button></span></label>
+      </div>
+      <h4 class="grpTitle">外側の余白</h4>
+      <div class="styleGrid" role="group" aria-label="外側の余白">
+       <label class="fld"><span class="lab">上</span><span class="ctl"><input id="marginTop" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（上）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginTop" data-dir="-1" aria-label="外側の余白（上）を減らす">−</button><button type="button" class="step" data-step-for="marginTop" data-dir="1" aria-label="外側の余白（上）を増やす">＋</button></span></label>
+       <label class="fld"><span class="lab">右</span><span class="ctl"><input id="marginRight" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（右）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginRight" data-dir="-1" aria-label="外側の余白（右）を減らす">−</button><button type="button" class="step" data-step-for="marginRight" data-dir="1" aria-label="外側の余白（右）を増やす">＋</button></span></label>
+       <label class="fld"><span class="lab">下</span><span class="ctl"><input id="marginBottom" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（下）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginBottom" data-dir="-1" aria-label="外側の余白（下）を減らす">−</button><button type="button" class="step" data-step-for="marginBottom" data-dir="1" aria-label="外側の余白（下）を増やす">＋</button></span></label>
+       <label class="fld"><span class="lab">左</span><span class="ctl"><input id="marginLeft" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（左）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginLeft" data-dir="-1" aria-label="外側の余白（左）を減らす">−</button><button type="button" class="step" data-step-for="marginLeft" data-dir="1" aria-label="外側の余白（左）を増やす">＋</button></span></label>
+      </div>
+    </details>
     <div class="row"><span class="grow"></span><button id="styleClear" type="button" class="ghost" title="入力をクリア"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="styleApply" type="button" class="primary" title="デザインを反映"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
    </fieldset>
    <p id="styleStatus" class="msg" role="status" aria-live="polite">文章要素を選択してください。</p>
@@ -349,7 +377,7 @@ function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){
  function showSelectedCode(){if(!selected||pending||draftDirty())return;try{const isText=selected.kind==='text';const range=isText?locate(source,selected.index,selected.old):selected.source===source?selected.range:null;if(!range)throw Error('元ソースが変わったため、要素を選び直してください。');const box=$('code');$('codePanel').open=true;syncCode();box.focus();const a=normalizeText(source.slice(0,range.start)).length,b=normalizeText(source.slice(0,range.end)).length;box.setSelectionRange(a,b);const line=box.value.slice(0,a).split('\n').length;box.scrollTop=Math.max(0,(line-3)*16);$('codeStatus').textContent=(isText?'選択した文章の元ソース':'選択した要素の開始タグ')+'（'+line+'行目）。'}catch(err){$('status').textContent=err.message}}
 async function copyCode(){if(pending||draftDirty())return;const value=source;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);$('codeStatus').textContent='確定済みHTMLをコピーしました。';return}}catch{}const box=$('code');$('codePanel').open=true;box.focus();box.select();$('codeStatus').textContent='自動コピーが許可されませんでした。Ctrl+Cで選択中のHTMLをコピーしてください。改行はテキスト欄の形式になります。'}
 function discardDraftOK(){return !draftDirty()||confirm('まだ反映していない入力を破棄しますか？')}
-function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('styleFields').disabled=busy||selected?.kind!=='text'||!ready||td||cd;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||selected?.kind!=='text'||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd;$('value').readOnly=cd||sd;$('codeApply').disabled=busy||td||sd||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd;$('live').disabled=cd;$('codeLive').disabled=td;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';syncChrome();}
+function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('styleFields').disabled=busy||!designableSelection()||!ready||td||cd;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||selected?.kind!=='text'||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd;$('value').readOnly=cd||sd;$('codeApply').disabled=busy||td||sd||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd;$('live').disabled=cd;$('codeLive').disabled=td;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';syncChrome();}
 function moveHistory(direction){if(pending||!discardDraftOK())return;const next=direction==='undo'?editHistory.undo(source):editHistory.redo(source);if(next===null)return;const position=previewScroll;source=next;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
@@ -374,6 +402,7 @@ const all=d=>Array.from(d.querySelectorAll('*'));
   if(containers.has(el.tagName))return 'box';
   return el.tagName==='IMG'&&!el.closest('picture')&&!el.hasAttribute('srcset')?'image':null;
  }
+ function designableSelection(){return selected?.kind==='text'||selected?.kind==='box'}
 function escapeText(v){return v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
 function decodeRaw(raw){const t=document.createElement('textarea');t.innerHTML='x'+raw;return t.value.slice(1)}
 function sameTree(a,b){return a.documentElement.outerHTML===b.documentElement.outerHTML}
@@ -394,21 +423,23 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
 
  // Read a conservative start-tag candidate. DOMParser proves the correspondence below.
  function readStartTag(s,offset,base){
-  const token=/[\t\n\f\r ]+([^\t\n\f\r "'<>\/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r "'`=<>]+)))?/y;
-  const close=/[\t\n\f\r ]*(\/?>)/y, seen=new Set();
+  const token=/[\t\n\f\r ]+([^\t\n\f\r "'<>\/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r "'`=<>]+)))?/dy;
+  const close=/[\t\n\f\r ]*(\/?>)/y, attributes=new Map();
   for(;;){
    close.lastIndex=offset;
    const end=close.exec(s);
    if(end){
-    if(seen.size!==base.attributes.length||end[1]==='/>'&&base.localName!=='img')return null;
-    return {end:close.lastIndex,insert:close.lastIndex-end[1].length};
+    if(attributes.size!==base.attributes.length||end[1]==='/>'&&base.localName!=='img')return null;
+    return {end:close.lastIndex,insert:close.lastIndex-end[1].length,attributes};
    }
    token.lastIndex=offset;
    const a=token.exec(s);
    if(!a)return null;
    const name=a[1].toLowerCase(), value=a[2]??a[3]??a[4]??'', expected=base.getAttribute(name);
-   if(seen.has(name)||expected===null||(!/[&\r]/.test(value)&&value!==expected))return null;
-   seen.add(name);offset=token.lastIndex;
+   if(attributes.has(name)||expected===null||(!/[&\r]/.test(value)&&value!==expected))return null;
+   const [, , doubleQuoted,singleQuoted,unquoted]=a.indices;
+   attributes.set(name,{end:token.lastIndex,value:doubleQuoted??singleQuoted??unquoted,quoted:!!(doubleQuoted||singleQuoted)});
+   offset=token.lastIndex;
   }
  }
  function locateStartTag(s,doc,index,base){
@@ -437,22 +468,32 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
 
 // Design edits: append only validated longhand declarations to the source start tag.
 // Native DOMParser verifies that only the selected element's style changes.
-const styleSpec=[
+ const textStyleSpec=[
  ['fontSize','font-size','number',1,300,'px'],['fontColor','color','color'],['bgColor','background-color','color'],
  ['fontWeight','font-weight','enum','bold','normal'],['fontStyle','font-style','enum','italic','normal'],
  ['underline','text-decoration-line','enum','underline','none'],['textAlign','text-align','enum','left','center','right','justify'],
  ['lineHeight','line-height','number',0.5,5,''],['opacity','opacity','number',0,1,''],['borderRadius','border-radius','number',0,500,'px']
 ];
+ const boxLayoutSpec=[
+  ['boxWidth','width','number',0,10000,'px'],['boxHeight','height','number',0,10000,'px'],
+  ['paddingTop','padding-top','number',0,1000,'px'],['paddingRight','padding-right','number',0,1000,'px'],
+  ['paddingBottom','padding-bottom','number',0,1000,'px'],['paddingLeft','padding-left','number',0,1000,'px'],
+  ['marginTop','margin-top','number',-1000,1000,'px'],['marginRight','margin-right','number',-1000,1000,'px'],
+  ['marginBottom','margin-bottom','number',-1000,1000,'px'],['marginLeft','margin-left','number',-1000,1000,'px']
+ ];
+ const boxLayoutProperties=boxLayoutSpec.map(([,property])=>property);
+ const boxStyleSpec=[...textStyleSpec.filter(([id])=>['bgColor','opacity','borderRadius'].includes(id)),...boxLayoutSpec];
+ const styleSpec=[...textStyleSpec,...boxLayoutSpec];
 function designValue(spec,raw){
  const v=raw.trim();if(!v)return '';
  if(spec[2]==='color'){if(!/^#[0-9a-f]{6}$/i.test(v))throw Error('色は #RRGGBB で入力してください。');return v.toLowerCase()}
  if(spec[2]==='enum'){if(!spec.slice(3).includes(v))throw Error('指定できない値です。');return v}
- if(!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(v)||!Number.isFinite(Number(v))||Number(v)<spec[3]||Number(v)>spec[4])throw Error('数値が範囲外です。');
+  if(!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(v)||spec[3]>=0&&v.startsWith('-')||!Number.isFinite(Number(v))||Number(v)<spec[3]||Number(v)>spec[4])throw Error('数値が範囲外です。');
  return String(Number(v))+spec[5];
 }
-function designInput(){const pairs=[];for(const spec of styleSpec){const el=$(spec[0]);if(el.validity?.badInput)throw Error('数値を確認してください。');const v=designValue(spec,el.value);if(v)pairs.push([spec[1],v])}return pairs}
+ function designInput(){const pairs=[];for(const spec of selected.kind==='box'?boxStyleSpec:textStyleSpec){const el=$(spec[0]);if(el.validity?.badInput)throw Error('数値を確認してください。');const v=designValue(spec,el.value);if(v)pairs.push([spec[1],v])}return pairs}
 function designDirty(){return styleSpec.some(spec=>$(spec[0]).value!==''||$(spec[0]).validity?.badInput)}
-function clearDesign(){for(const spec of styleSpec)$(spec[0]).value='';$('styleStatus').textContent=selected?'変更したい項目だけ入力してください。':'文章要素を選択してください。'}
+ function clearDesign(){for(const spec of styleSpec)$(spec[0]).value='';$('styleStatus').textContent=designableSelection()?'変更したい項目だけ入力してください。':'文章または箱を選択してください。'}
 function styleAttrEscape(v){return v.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
 // Only simple CSS declaration lists are accepted. Reject comments, escapes, functions,
 // custom properties and !important rather than guessing where a declaration ends.
@@ -499,19 +540,53 @@ function patchDesign(s,index,oldText,pairs){
   result={next,old,nextStyle};
  }
  if(result===null)throw Error('開始タグを安全に特定できません。コード編集をご利用ください。');
- // CSSOM must accept all requested values and expose them as the effective inline declaration.
- const probe=document.createElement('div');probe.setAttribute('style',result.nextStyle);
- for(const [k,v] of pairs){const expected=document.createElement('div');expected.style.setProperty(k,v);if(!expected.style.getPropertyValue(k)||probe.style.getPropertyValue(k)!==expected.style.getPropertyValue(k)||probe.style.getPropertyPriority(k))throw Error('CSS指定が競合しています。コード編集をご利用ください。')}
+  verifyInlineStyle(result.nextStyle,pairs);
  return result;
 }
+ function verifyInlineStyle(style,pairs){
+  const probe=document.createElement('div');probe.setAttribute('style',style);
+  const expected=document.createElement('div').style;
+  for(const [property,value] of pairs){
+   expected.setProperty(property,value);
+   const accepted=expected.getPropertyValue(property);
+   if(!accepted||probe.style.getPropertyValue(property)!==accepted||probe.style.getPropertyPriority(property))throw Error('CSS指定が競合しています。コード編集をご利用ください。');
+  }
+ }
+ function patchBoxDesign(s,target,pairs){
+  const doc=parse(s), base=all(doc)[target.index];
+  const error='箱の開始タグを安全に特定できません。要素を選び直してください。';
+  if(target.source!==s||selectionKind(base)!=='box'||base.localName!==target.tag)throw Error(error);
+  const {start,end}=target.range;
+  const tag=readStartTag(s,start+base.localName.length+1,base);
+  if(tag?.end!==end)throw Error(error);
+  const old=base.getAttribute('style'),nextStyle=designStyle(old,pairs);
+  verifyInlineStyle(nextStyle,pairs);
+  const attr=tag.attributes.get('style');
+  let from=tag.insert,to=tag.insert,replacement=' style="'+styleAttrEscape(nextStyle)+'"';
+  if(attr?.value){
+   const [valueStart,valueEnd]=attr.value;
+   const suffix=styleAttrEscape(nextStyle.slice(old.length));
+   from=attr.quoted?valueEnd:valueStart;
+   to=valueEnd;
+   replacement=attr.quoted?suffix:'"'+s.slice(valueStart,valueEnd)+suffix+'"';
+  }else if(attr){
+   from=to=attr.end;
+   replacement='="'+styleAttrEscape(nextStyle)+'"';
+  }
+  const next=s.slice(0,from)+replacement+s.slice(to);
+  const after=parse(next);
+  base.setAttribute('style',nextStyle);
+  if(!doc.isEqualNode(after))throw Error('修正でHTML構造が変化するため中止しました。');
+  return {next,old,nextStyle,range:{start,end:end+next.length-s.length}};
+ }
 function applyDesign(){
- if(selected?.kind!=='text'||!ready||pending||textDirty()||codeDirty()||rendered!==source)return; textGroup=null;codeGroup=null;
+  if(!designableSelection()||!ready||pending||textDirty()||codeDirty()||rendered!==source)return; textGroup=null;codeGroup=null;
  try{
   const pairs=designInput();if(!pairs.length){$('styleStatus').textContent='変更したい項目を入力してください。';return}
-  const patch=patchDesign(source,selected.index,selected.old,pairs);
+   const patch=selected.kind==='box'?patchBoxDesign(source,selected,pairs):patchDesign(source,selected.index,selected.old,pairs);
   if(new TextEncoder().encode(patch.next).length>MAX)throw Error('変更後のHTMLが2MiBを超えます。');
   const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
-  pending={kind:'design',seq,next:patch.next,before:source,id:selected.id,timer:setTimeout(()=>render('デザイン変更の応答がないため中止しました。',false,previewScroll),2500)};
+   pending={kind:'design',seq,next:patch.next,before:source,id:selected.id,range:patch.range,timer:setTimeout(()=>render('デザイン変更の応答がないため中止しました。',false,previewScroll),2500)};
   refresh();$('styleStatus').textContent='デザイン変更を確認中…';
   frame.contentWindow.postMessage({key:session,kind:'design',id:selected.id,old:selected.old,oldStyle:patch.old,style:patch.nextStyle,pairs,seq},'*');
  }catch(err){$('styleStatus').textContent=err.message;refreshEditState()}
@@ -524,7 +599,7 @@ function validScrollSnapshot(v){
  if(!v||!coord(v.x)||!coord(v.y)||!Array.isArray(v.items)||v.items.length>32)return false;
  return v.items.every(p=>p&&Array.isArray(p.path)&&p.path.length>0&&p.path.length<=64&&p.path.every(n=>Number.isInteger(n)&&n>=0&&n<1000000)&&typeof p.tag==='string'&&p.tag.length<=80&&typeof p.id==='string'&&p.id.length<=512&&coord(p.x)&&coord(p.y));
 }
- function bridge(key,attribute,candidates,restorePosition){
+ function bridge(key,attribute,candidates,restorePosition,layoutProperties){
   const send=(kind,extra={})=>parent.postMessage({key,kind,...extra},'*');
   const kinds=new Map(candidates), originals=new Map(), marked='['+attribute+']';
   const unique=id=>{const a=Array.from(document.querySelectorAll(marked)).filter(el=>el.getAttribute(attribute)===id);return a.length===1?a[0]:null};
@@ -533,12 +608,28 @@ function validScrollSnapshot(v){
  function pathOf(el){const path=[];while(el&&el!==document.body){const p=el.parentElement;if(!p||path.length>=64)return null;path.unshift(Array.prototype.indexOf.call(p.children,el));el=p}return el===document.body&&path.length?path:null}
  function resolvePath(p){let el=document.body;for(const i of p.path){el=el?.children[i];if(!el)return null}return el?.localName===p.tag&&(el.id||'')===p.id?el:null}
  function remember(el){if(!el||el===document.scrollingElement||el===document.documentElement||el===document.body||el.nodeType!==1)return;const path=pathOf(el);if(!path||el.localName.length>80||(el.id||'').length>512)return;scrolled.delete(el);scrolled.set(el,{path,tag:el.localName,id:el.id||''});if(scrolled.size>32)scrolled.delete(scrolled.keys().next().value)}
- function snapshot(){const items=[];for(const [el,p] of scrolled){if(el.isConnected){const path=pathOf(el);if(path)items.push({...p,path,x:el.scrollLeft,y:el.scrollTop})}}send('scroll-position',{position:{x:window.scrollX,y:window.scrollY,items}})}
+ function scrollState(){
+   const items=[];
+   for(const [el,p] of scrolled){
+    if(el.isConnected){const path=pathOf(el);if(path)items.push({...p,path,x:el.scrollLeft,y:el.scrollTop})}
+   }
+   return {x:window.scrollX,y:window.scrollY,items};
+  }
+  function snapshot(){send('scroll-position',{position:scrollState()})}
  let scheduled=false,interacted=false;
  function scheduleSnapshot(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;snapshot()})}
  document.addEventListener('scroll',e=>{remember(e.target);scheduleSnapshot()},true);
  for(const event of ['wheel','pointerdown','touchstart','keydown'])window.addEventListener(event,e=>{if(e.isTrusted)interacted=true},{capture:true,passive:true});
- function restore(){if(!restorePosition||interacted)return;for(const p of restorePosition.items){const el=resolvePath(p);if(el){remember(el);el.scrollTo({left:p.x,top:p.y,behavior:'instant'})}}window.scrollTo({left:restorePosition.x,top:restorePosition.y,behavior:'instant'});snapshot()}
+  function restoreScroll(position){
+   for(const p of position.items){
+    const el=resolvePath(p);
+    if(!el)continue;
+    remember(el);
+    if(el.scrollLeft!==p.x||el.scrollTop!==p.y)el.scrollTo({left:p.x,top:p.y,behavior:'instant'});
+   }
+   if(window.scrollX!==position.x||window.scrollY!==position.y)window.scrollTo({left:position.x,top:position.y,behavior:'instant'});
+  }
+  function restore(){if(!restorePosition||interacted)return;restoreScroll(restorePosition);snapshot()}
   document.addEventListener('DOMContentLoaded',()=>{
    for(const el of document.querySelectorAll(marked)){
     const id=el.getAttribute(attribute);
@@ -548,7 +639,14 @@ function validScrollSnapshot(v){
   },{once:true});
  window.addEventListener('load',()=>{restore();snapshot();metrics()},{once:true});
  // Read-only report of the rendered style of the selected element and of the document width. Display only in the editor.
- function currentStyle(el){const c=getComputedStyle(el);return {fontSize:c.fontSize,color:c.color,backgroundColor:c.backgroundColor,fontWeight:c.fontWeight,fontStyle:c.fontStyle,textDecorationLine:c.textDecorationLine,textAlign:c.textAlign,lineHeight:c.lineHeight,opacity:c.opacity,borderRadius:c.borderRadius}}
+  function currentStyle(el){
+   const c=getComputedStyle(el);
+   const values={fontSize:c.fontSize,color:c.color,backgroundColor:c.backgroundColor,fontWeight:c.fontWeight,fontStyle:c.fontStyle,textDecorationLine:c.textDecorationLine,textAlign:c.textAlign,lineHeight:c.lineHeight,opacity:c.opacity,borderRadius:c.borderRadius};
+   if(kinds.get(el.getAttribute(attribute))==='box'){
+    for(const property of layoutProperties)values[property]=c.getPropertyValue(property);
+   }
+   return values;
+  }
  function metrics(){const r=document.scrollingElement||document.documentElement;send('metrics',{sw:r.scrollWidth,cw:r.clientWidth})}
  const marks={},targets={hover:null,sel:null};
  function markBox(kind){if(marks[kind]?.isConnected)return marks[kind];const m=document.createElement('hpe-mark');m.setAttribute('aria-hidden','true');m.style.cssText='all:initial;position:fixed;display:none;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:3px;'+(kind==='sel'?'outline:2px solid #1d5fc4;outline-offset:2px;box-shadow:0 0 0 4px rgba(255,255,255,.75)':'outline:1px dashed #1d5fc4;outline-offset:2px;background:rgba(29,95,196,.07)');document.documentElement.appendChild(m);return marks[kind]=m}
@@ -565,7 +663,7 @@ function validScrollSnapshot(v){
    if(unique(id)!==el)return false;
    const selection=kinds.get(id);
    const value=selection==='text'?el.textContent:null;
-   send('selected',{id,selection,value,from,current:selection==='text'?currentStyle(el):null});
+   send('selected',{id,selection,value,from,current:selection==='image'?null:currentStyle(el)});
    return true;
   }
   document.addEventListener('mouseover',e=>{const el=e.target;targets.hover=el!==targets.sel&&selectable(el)?el:null;placeMarks()},true);
@@ -589,9 +687,47 @@ function validScrollSnapshot(v){
    const pixels=Number(requested)*parseFloat(computed.fontSize);
    return actual.endsWith('px')&&Math.abs(parseFloat(actual)-pixels)<=Math.max(0.001,pixels*0.000005);
   }
-  return actual===requested;
+  if(layoutProperties.includes(property)){
+    if(computed.display==='contents'||computed.display==='none'||computed.display==='inline'&&(property==='width'||property==='height'))return false;
+    // Chromium can round a requested CSS length to a layout unit.
+    return actual.endsWith('px')&&requested.endsWith('px')&&Math.abs(parseFloat(actual)-parseFloat(requested))<=1/64;
+   }
+   return actual===requested;
  }
- window.addEventListener('message',e=>{const d=e.data;if(e.source!==parent||!d||d.key!==key)return;if(d.kind==='highlight'){const el=typeof d.id==='string'?originals.get(d.id):null;targets.sel=el&&unique(d.id)===el?el:null;if(targets.hover===targets.sel)targets.hover=null;placeMarks();return}if(d.kind==='design'){const el=originals.get(d.id);if(kinds.get(d.id)!=='text'||!selectable(el)||unique(d.id)!==el||el.textContent!==d.old||el.getAttribute('style')!==d.oldStyle||typeof d.style!=='string'||typeof d.seq!=='string'||!Array.isArray(d.pairs)){send('reject',{seq:d.seq});return}el.setAttribute('style',d.style);const computed=getComputedStyle(el);const probe=document.createElement('span');probe.style.cssText=d.style;const matches=d.pairs.every(([property])=>designMatches(computed,probe.style,property));send('design-patched',{seq:d.seq,matches,current:currentStyle(el)});return}if(d.kind!=='patch'||typeof d.id!=='string'||typeof d.old!=='string'||typeof d.value!=='string'||typeof d.seq!=='string')return;const el=originals.get(d.id);if(kinds.get(d.id)!=='text'||!selectable(el)||unique(d.id)!==el||el.textContent!==d.old){send('reject',{seq:d.seq});return}const before=document.getAnimations().map(a=>a.currentTime);el.firstChild.data=d.value;send('patched',{seq:d.seq,before,after:document.getAnimations().map(a=>a.currentTime)})});
+  window.addEventListener('message',e=>{
+   const d=e.data;
+   if(e.source!==parent||!d||d.key!==key)return;
+   if(d.kind==='highlight'){
+    const el=typeof d.id==='string'?originals.get(d.id):null;
+    targets.sel=el&&unique(d.id)===el?el:null;
+    if(targets.hover===targets.sel)targets.hover=null;
+    placeMarks();
+    return;
+   }
+   if(d.kind==='design'){
+    const el=originals.get(d.id), kind=kinds.get(d.id);
+    const sameContent=kind==='box'?d.old===null:kind==='text'&&el?.textContent===d.old;
+    if(!sameContent||!selectable(el)||unique(d.id)!==el||el.getAttribute('style')!==d.oldStyle||typeof d.style!=='string'||typeof d.seq!=='string'||!Array.isArray(d.pairs)){
+     send('reject',{seq:d.seq});return;
+    }
+    const position=kind==='box'?scrollState():null;
+    el.setAttribute('style',d.style);
+    const computed=getComputedStyle(el), probe=document.createElement('span');
+    probe.style.cssText=d.style;
+    const matches=d.pairs.every(([property])=>designMatches(computed,probe.style,property));
+    if(position){restoreScroll(position);snapshot();metrics()}
+    send('design-patched',{seq:d.seq,id:d.id,matches,current:currentStyle(el)});
+    return;
+   }
+   if(d.kind!=='patch'||typeof d.id!=='string'||typeof d.old!=='string'||typeof d.value!=='string'||typeof d.seq!=='string')return;
+   const el=originals.get(d.id);
+   if(kinds.get(d.id)!=='text'||!selectable(el)||unique(d.id)!==el||el.textContent!==d.old){
+    send('reject',{seq:d.seq});return;
+   }
+   const before=document.getAnimations().map(a=>a.currentTime);
+   el.firstChild.data=d.value;
+   send('patched',{seq:d.seq,before,after:document.getAnimations().map(a=>a.currentTime)});
+  });
 }
  function prepare(s,position=null){const doc=parse(s), elements=all(doc);baseNotice=warnings(doc);
   const candidates=[];
@@ -604,15 +740,15 @@ function validScrollSnapshot(v){
  if(!trusted){for(const e of doc.querySelectorAll('script'))e.remove();for(const el of all(doc))for(const a of Array.from(el.attributes))if(/^on/i.test(a.name)||a.name==='srcdoc')el.removeAttribute(a.name)}
  for(const e of doc.querySelectorAll('a,area')){e.removeAttribute('href');e.removeAttributeNS('http://www.w3.org/1999/xlink','href');e.removeAttribute('ping')}
  const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-  const script=doc.createElement('script');script.setAttribute('nonce',session);script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+JSON.stringify(position).replace(/</g,'\\u003c')+');';doc.head.prepend(script);doc.head.prepend(meta);return '<!doctype html>\n'+doc.documentElement.outerHTML}
-function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;renderSelectionPath();clearDesign();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
+  const script=doc.createElement('script');script.setAttribute('nonce',session);script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+');';doc.head.prepend(script);doc.head.prepend(meta);return '<!doctype html>\n'+doc.documentElement.outerHTML}
+function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;renderSelectionPath();clearDesign();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
 function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?'JS実行中（信頼済み資料のみ）':'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending;$('reset').disabled=!!pending;$('paste').disabled=!!pending;refreshEditState();}
 function render(msg,keepCodeGroup=false,position=null){previewScroll=validScrollSnapshot(position)?position:null;cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;ready=false;session=Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');attr='data-hpe-'+session;readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像をクリックしてください。');clearSelection('プレビュー準備中');rendered=source;frame.srcdoc=prepare(source,validScrollSnapshot(position)?position:null);syncCode(true);refresh()}
  function acceptSelection(d){
   if(typeof d.id!=='string'||!/^\d{1,7}$/.test(d.id))return;
   if(d.from!==undefined&&(!selected||selected.id!==d.from||!selected.parents.some(p=>p.id===d.id)))return;
   if(codeDirty()){$('status').textContent='コードを反映または取り消してから選択してください。';return}
-  if(selected?.id===d.id&&selected.old===d.value)return;
+  if(selected?.id===d.id&&selected.old===d.value){updateSelectionStyle(d.current);syncChrome();return}
   if(!discardDraftOK())return;
   try{
    const doc=parse(source), elements=all(doc), index=Number(d.id), el=elements[index], kind=selectionKind(el);
@@ -628,11 +764,12 @@ function render(msg,keepCodeGroup=false,position=null){previewScroll=validScroll
    const pathHadFocus=$('selectionPath').contains(document.activeElement);
    cancelText();textGroup=null;textComposing=false;
    selected={index,id:d.id,kind,tag:el.localName,old:d.value,parents,range,source};
+   updateSelectionStyle(d.current);
    clearDesign();
    $('selected').textContent=el.localName+(isText?' の文章':' の開始タグ');
    $('value').value=isText?d.value:'';
    $('value').disabled=!isText;
-   $('status').textContent=isText?'選択中。変更を反映すると元ソースを照合します。':'開始タグを特定しました。コード欄で確認できます。';
+   $('status').textContent=isText?'選択中。変更を反映すると元ソースを照合します。':kind==='box'?'開始タグを特定しました。右のデザイン欄で調整できます。':'開始タグを特定しました。コード欄で確認できます。';
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPath').querySelector('button:last-of-type')||$('showElementCode')).focus();
@@ -657,8 +794,12 @@ function render(msg,keepCodeGroup=false,position=null){previewScroll=validScroll
   if(d.kind==='design-patched'&&pending.kind==='design'){
    clearTimeout(pending.timer);
    if(source!==pending.before||!selected||selected.id!==pending.id){render('変更状態が一致しないため中止しました。',false,previewScroll);return}
-   commitChange(pending.next);rendered=source;pending=null;clearDesign();refresh();
-   $('styleStatus').textContent=d.matches===true?'デザインを反映しました（再読み込みなし）。':'ソースに反映しました。既存CSS・継承・演出により表示が異なる場合があります。';
+   if(d.id!==pending.id){render('変更対象が一致しないため中止しました。',false,previewScroll);return}
+    commitChange(pending.next);rendered=source;
+    if(pending.range){selected.range=pending.range;selected.source=source;$('status').textContent=''}
+    updateSelectionStyle(d.current);
+    pending=null;clearDesign();refresh();
+   $('styleStatus').textContent=d.matches===true?'デザインを反映しました（再読み込みなし）。':selected.kind==='box'?'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。':'ソースに反映しました。既存CSS・継承・演出により表示が異なる場合があります。';
    return;
   }
   if(d.kind==='patched'&&pending.kind!=='design'){
@@ -731,11 +872,12 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
  }
 function syncSwatch(id){const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id],wrap=document.querySelector('.swatch[data-for="'+id+'"]');const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;wrap.classList.toggle('unset',!show);wrap.classList.toggle('current',!ok&&!!show);if(show)$(id+'Pick').value=show}
 function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';else delete b[k]};
- set('selected',!!selected);set('sourceSelection',!!selected&&selected.kind!=='text');set('busy',!!pending);set('trusted',trusted);set('diff',source!==saved);set('notice',!!$('notice').textContent);
+ set('selected',!!selected);set('sourceSelection',!!selected&&selected.kind!=='text');set('boxSelected',selected?.kind==='box');set('busy',!!pending);set('trusted',trusted);set('diff',source!==saved);set('notice',!!$('notice').textContent);
  set('textDirty',textDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());
  $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
   $('selKindText').textContent=selected?(tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
   $('showElementCode').hidden=!selected||selected.kind==='text';
+  $('stylePanelLabel').textContent=selected?.kind==='box'?'デザイン':'文字・デザイン';
  syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncHighlight()}
 let highlighted='';
 function syncHighlight(){if(!ready||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id:'');if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null},'*')}
@@ -744,7 +886,17 @@ for(const id of ['fontColor','bgColor']){$(id+'Pick').addEventListener('input',e
 // Values reported by the preview are display hints only: strings are bounded, rendered as text, and never written into the source.
 let selStyle=null,docMetrics=null;
 const styleKeys=['fontSize','color','backgroundColor','fontWeight','fontStyle','textDecorationLine','textAlign','lineHeight','opacity','borderRadius'];
-function cleanStyle(v){if(!v||typeof v!=='object')return null;const out={};for(const k of styleKeys){if(typeof v[k]!=='string'||v[k].length>80)return null;out[k]=v[k]}return out}
+ function updateSelectionStyle(v){
+  const keys=selected.kind==='box'?[...styleKeys,...boxLayoutProperties]:styleKeys;
+  selStyle=null;
+  if(selected.kind==='image'||!v||typeof v!=='object')return;
+  const style={};
+  for(const key of keys){
+   if(typeof v[key]!=='string'||v[key].length>80)return;
+   style[key]=v[key];
+  }
+  selStyle={session,id:selected.id,style};
+ }
 function cssHex(v){const m=/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(v);if(!m)return null;const a=m[4]===undefined?1:m[4].endsWith('%')?parseFloat(m[4])/100:parseFloat(m[4]);if(a===0)return 'transparent';return '#'+[m[1],m[2],m[3]].map(n=>Math.max(0,Math.min(255,Math.round(+n))).toString(16).padStart(2,'0')).join('')}
 const trimNum=n=>String(Math.round(n*100)/100);
 // Current values in the units of the editor fields. Missing entries mean "unknown".
@@ -757,13 +909,21 @@ function currentValues(){if(!selStyle||selStyle.session!==session||!selected||se
  if(c.lineHeight==='normal')o.lineHeight='標準';else{const lh=parseFloat(c.lineHeight);if(Number.isFinite(lh)&&fs>0)o.lineHeight=trimNum(lh/fs)}
  const op=parseFloat(c.opacity);if(Number.isFinite(op))o.opacity=trimNum(op);
  if(/^[\d.]+px$/.test(c.borderRadius))o.borderRadius=trimNum(parseFloat(c.borderRadius));else if(c.borderRadius)o.borderRadius='複合';
- return o}
-const optionLabels={fontWeight:{bold:'太字',normal:'標準'},fontStyle:{italic:'斜体',normal:'標準'},underline:{underline:'あり',none:'なし'},textAlign:{left:'左',center:'中央',right:'右',justify:'両端'}};
+  if(selected.kind==='box'){
+   for(const [id,property] of boxLayoutSpec){
+    const value=c[property];
+    if(/^-?(?:\d+(?:\.\d+)?|\.\d+)px$/.test(value))o[id]=trimNum(parseFloat(value));
+    else if(value==='auto')o[id]='自動';
+   }
+  }
+  return o}
+ const optionLabels={fontWeight:{bold:'太字',normal:'標準'},fontStyle:{italic:'斜体',normal:'標準'},underline:{underline:'あり',none:'なし'},textAlign:{left:'左',center:'中央',right:'右',justify:'両端'}};
 function syncCurrent(){const now=currentValues();
- for(const id of ['fontSize','lineHeight','opacity','borderRadius','fontColor','bgColor']){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}
+ for(const id of ['fontSize','lineHeight','opacity','borderRadius','fontColor','bgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}
  for(const id of Object.keys(optionLabels)){const v=now?.[id],first=$(id).options[0];first.textContent=v&&optionLabels[id][v]?'現在：'+optionLabels[id][v]+'（変更しない）':'変更しない'}}
 // Step from the field value, or from the current rendered value when the field is empty. Writes only on an explicit click.
-const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],opacity:[0.1,0,1],borderRadius:[2,0,500]};
+ const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],opacity:[0.1,0,1],borderRadius:[2,0,500]};
+ for(const [id,property,,min,max] of boxLayoutSpec)stepSpec[id]=[property==='width'||property==='height'?10:2,min,max];
 for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=>{const id=b.dataset.stepFor,[step,min,max]=stepSpec[id],el=$(id),typed=el.value.trim()!==''?Number(el.value):NaN;const now=Number(currentValues()?.[id]);const base=Number.isFinite(typed)?typed:id==='lineHeight'&&currentValues()?.lineHeight==='標準'?1.2:now;
  if(!Number.isFinite(base)){$('styleStatus').textContent='現在の値が分からないため、数値を入力してください。';return}
  el.value=trimNum(Math.min(max,Math.max(min,base+step*Number(b.dataset.dir))));el.dispatchEvent(new Event('input',{bubbles:true}))});
@@ -778,10 +938,10 @@ $('zoomFit').onclick=()=>{if(!docMetrics||docMetrics.session!==session){$('statu
 new ResizeObserver(layoutZoom).observe(stage);
 window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.contentWindow||!d||d.key!==session)return;
  if(d.kind==='metrics'){const ok=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<1e7;if(ok(d.sw)&&ok(d.cw))docMetrics={session,sw:d.sw,cw:d.cw};return}
- if((d.kind==='selected'||d.kind==='design-patched')&&selected){const st=cleanStyle(d.current);if(!st)return;if(d.kind==='selected'&&d.id!==selected.id)return;selStyle={session,id:selected.id,style:st};syncChrome()}});
+ });
 setZoom(1);
 // Message tone is derived from the existing message text, for display only.
-function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|許可されませんでした|変わりました|異なる場合|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
+function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|許可されませんでした|変わりました|異なる場合|表示が指定と異なります|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
 for(const id of ['status','styleStatus','codeStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
 render();
 </script></body></html>
