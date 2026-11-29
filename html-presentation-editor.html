@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a9</title>
+<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a10</title>
 <style>
 :root{--bg:#eef1f5;--surface:#fff;--surface-2:#f6f8fb;--text:#1f2a37;--muted:#5b6878;--line:#d5dbe3;--line-strong:#9aa6b5;--accent:#1d5fc4;--accent-strong:#164c9e;--accent-weak:#e7effb;--danger:#b42318;--danger-weak:#fdecea;--warn:#8a5000;--warn-strong:#b45309;--warn-weak:#fff4e0;--ok:#1d7a46;--ok-weak:#e6f4ec;--focus:#1d5fc4;--radius:8px;--ctl:34px;--panel:340px;color-scheme:light}
 *{box-sizing:border-box}
@@ -78,6 +78,8 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;pad
 .selectionPath button{padding:2px 6px;min-height:24px}
 #showElementCode[hidden]{display:none}
 body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]) #stylePanel{display:none}
+body[data-fragment-selected] #stylePanel{display:none}
+#fragmentHint[hidden]{display:none}
 body[data-box-selected] #textDesign,body:not([data-box-selected]) #boxLayout{display:none}
 body[data-box-selected] #appearanceTitle{margin-top:0}
 #imagePanel[hidden],#linePanel[hidden],#tableBorderPanel[hidden],#tableBorderOuter[hidden],#tableBorderPanel [hidden],#borderLayout[hidden],#linePanel [hidden]{display:none!important}
@@ -247,7 +249,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
 <symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
 </defs></svg>
 <header>
- <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a9 技術検証版">0.1a9</span></div>
+ <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a10 技術検証版">0.1a10</span></div>
  <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><span class="lbl">ドロップ</span></span></div>
@@ -316,6 +318,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
    <p id="tableStatus" class="msg" role="status" aria-live="polite"></p>
   </section>
   <section class="card" data-card="text" aria-labelledby="textHead"><div class="cardHead" id="textHead"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章<span class="badge" data-for="text">未反映</span></div>
+   <p id="fragmentHint" class="msg" hidden>文章の一部分を選択中です。既存の装飾を保持して文字だけを変更します。</p>
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
    <div class="row"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
   </section>
@@ -456,7 +459,8 @@ function commitChange(next,group=null,tablePath=null){if(next===source)return fa
 // UI drafts are separate from the committed source. Textarea normalizes CRLF/CR to LF.
 const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let textTimer=null,codeTimer=null,textComposing=false,codeComposing=false,tableComposing=false,textGroup=null,codeGroup=null,groupCounter=0,lastTextInput=0,lastCodeInput=0,codeBase=null;
- function textDirty(){return selected?.kind==='text'&&$('value').value!==normalizeText(selected.old)}
+ function textSelection(){return selected?.kind==='text'||selected?.kind==='fragment'}
+ function textDirty(){return textSelection()&&$('value').value!==normalizeText(selected.old)}
 function codeDirty(){return codeBase!==null&&$('code').value!==normalizeText(codeBase)}
 function tableDirty(){return tableBorderDirty()||!!selected?.table?.empty&&$('tableValue').value!==''}
 function draftDirty(){return textDirty()||codeDirty()||designDirty()||tableDirty()||tableComposing}
@@ -471,13 +475,43 @@ function rawOffset(raw,offset){let i=0,n=0;while(i<raw.length&&n<offset){if(raw[
 function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';return raw.slice(0,a)+edited.slice(d.start,d.endB).replace(/\n/g,lineBreak)+raw.slice(b)}
 function applyCode(group=null){cancelCode();if(designDirty()||pending||codeComposing||textDirty()||tableDirty()||tableComposing)return;if(!codeDirty())return;if(codeBase!==source){$('codeStatus').textContent='元のソースが変わりました。コード入力を取り消してから再編集してください。';return}try{const next=codeCandidate(source,$('code').value);validateInput(next);commitChange(next,group);trusted=false;render('コードを反映しました。プレビューを再読み込みし、資料のJSを停止しました。',true);$('codeStatus').textContent='コードを反映しました（資料のJSは停止）。'}catch(err){$('codeStatus').textContent='反映できません：'+err.message;refreshEditState()}}
 function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){$('codeStatus').textContent='検索する文字列を入力してください。';return}const v=box.value;let at=direction>0?v.indexOf(q,box.selectionEnd):box.selectionStart>0?v.lastIndexOf(q,box.selectionStart-1):-1;if(at<0)at=direction>0?v.indexOf(q):v.lastIndexOf(q);if(at<0){$('codeStatus').textContent='一致する文字列がありません。';return}box.focus();box.setSelectionRange(at,at+q.length);const line=v.slice(0,at).split('\n').length;box.scrollTop=Math.max(0,(line-3)*parseFloat(getComputedStyle(box).lineHeight||'16')||0);$('codeStatus').textContent=line+'行目に一致（文字列の完全一致）。'}
- function showSelectedCode(){if(!selected||pending||draftDirty())return;try{const isText=selected.kind==='text';const range=isText?locate(source,selected.index,selected.old):selected.source===source?selected.range:null;if(!range)throw Error('元ソースが変わったため、要素を選び直してください。');const box=$('code');$('codePanel').open=true;syncCode();box.focus();const a=normalizeText(source.slice(0,range.start)).length,b=normalizeText(source.slice(0,range.end)).length;box.setSelectionRange(a,b);const line=box.value.slice(0,a).split('\n').length;box.scrollTop=Math.max(0,(line-3)*16);$('codeStatus').textContent=(isText?'選択した文章の元ソース':'選択した要素の開始タグ')+'（'+line+'行目）。'}catch(err){$('status').textContent=err.message}}
+ function showSelectedCode(){
+  if(!selected||pending||draftDirty())return;
+  try{
+   const isText=textSelection();
+   const range=isText?(selected.kind==='fragment'?locateFragment(source,selected.index,selected.node,selected.old):locate(source,selected.index,selected.old)):selected.source===source?selected.range:null;
+   if(!range)throw Error('元ソースが変わったため、要素を選び直してください。');
+   const box=$('code');
+   $('codePanel').open=true;syncCode();box.focus();
+   const start=normalizeText(source.slice(0,range.start)).length,end=normalizeText(source.slice(0,range.end)).length;
+   box.setSelectionRange(start,end);
+   const lines=box.value.slice(0,start).split('\n'),line=lines.length;
+   const style=getComputedStyle(box);
+   box.scrollTop=Math.max(0,(line-3)*parseFloat(style.lineHeight));
+   box.scrollLeft=0;
+   if(box.scrollWidth>box.clientWidth){
+    const meter=document.createElement('canvas').getContext('2d');
+    if(meter){
+     meter.font=style.fontSize+' '+style.fontFamily;
+     const tabWidth=meter.measureText(' ').width*Number(style.tabSize);
+     const parts=lines.at(-1).split('\t');
+     let offset=0;
+     for(const [i,part] of parts.entries()){
+      offset+=meter.measureText(part).width;
+      if(tabWidth>0&&i<parts.length-1)offset=(Math.floor(offset/tabWidth)+1)*tabWidth;
+     }
+     if(offset>box.clientWidth-64)box.scrollLeft=offset-32;
+    }
+   }
+   $('codeStatus').textContent=(isText?'選択した文章の元ソース':'選択した要素の開始タグ')+'（'+line+'行目）。';
+  }catch(err){$('status').textContent=err.message}
+ }
 async function copyCode(){if(pending||draftDirty())return;const value=source;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);$('codeStatus').textContent='確定済みHTMLをコピーしました。';return}}catch{}const box=$('code');$('codePanel').open=true;box.focus();box.select();$('codeStatus').textContent='自動コピーが許可されませんでした。Ctrl+Cで選択中のHTMLをコピーしてください。改行はテキスト欄の形式になります。'}
 function discardDraftOK(){return !draftDirty()||confirm('まだ反映していない入力を破棄しますか？')}
 function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
- $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||selected?.kind!=='text'||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();syncChrome();}
+ $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();syncChrome();}
 function moveHistory(direction){if(pending||!discardDraftOK())return;const transition={};const next=editHistory[direction](source,transition);if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
@@ -504,9 +538,54 @@ const all=d=>Array.from(d.querySelectorAll('*'));
   if(tableSelectionTags.has(el.localName)&&el.closest('table'))return 'table';
   return el.tagName==='IMG'&&!el.closest('picture')&&!el.hasAttribute('srcset')?'image':null;
  }
+
+ // Mixed text is a direct, nonblank text child of an existing HTML element.
+ // Keep ordinary element selection and every original inline tag unchanged.
+ function fragmentIndexes(el){
+  if(trusted||!el||el.namespaceURI!=='http://www.w3.org/1999/xhtml'||!allowed.has(el.tagName)||!el.closest('body')||el.closest(excluded+',svg,math')||el.childNodes.length<2||el.childNodes.length>256)return [];
+  if(Array.from(el.children).some(c=>c.namespaceURI!=='http://www.w3.org/1999/xhtml'||c.matches(excluded+',svg,math,base,iframe,frame,frameset,object,embed,portal,link,meta[http-equiv]')))return [];
+  return Array.from(el.childNodes).flatMap((n,i)=>n.nodeType===3&&n.data.trim()?[i]:[]);
+ }
+ function locateFragment(s,index,nodeIndex,old){
+  const doc=parse(s),base=all(doc)[index],node=base?.childNodes[nodeIndex];
+  if(!fragmentIndexes(base).includes(nodeIndex)||node?.nodeType!==3||node.data!==old)throw Error('元ソースに対応する文章の一部分ではありません。');
+  const marker='HPE_FRAGMENT_'+crypto.getRandomValues(new Uint32Array(4)).join('_');
+  if(s.includes(marker))throw Error('識別子が衝突しました。');
+  let found=null,attempts=0,end=-1,scanBudget=16*MAX;
+  const limit=Math.min(80,Math.floor(8*MAX/s.length));
+  for(let at=s.indexOf('>');at!==-1;at=s.indexOf('>',at+1)){
+   if(end<=at)end=s.indexOf('<',at+1);
+   if(end<0)break;
+   const length=end-at-1;
+   if(length<old.length||length>Math.max(4096,old.length*12))continue;
+   scanBudget-=length;
+   if(scanBudget<0)throw Error('文章の探索上限を超えました。コード編集をご利用ください。');
+   const raw=s.slice(at+1,end);
+   if(decodeRaw(raw)!==old)continue;
+   if(++attempts>limit)throw Error('同じ文章が多すぎるため安全に特定できません。');
+   let trial;try{trial=parse(s.slice(0,at+1)+marker+s.slice(end))}catch{continue}
+   const target=all(trial)[index]?.childNodes[nodeIndex];
+   if(target?.nodeType!==3||target.data!==marker)continue;
+   target.data=old;
+   if(!doc.isEqualNode(trial))continue;
+   if(found)throw Error('文章の編集範囲が複数あります。コード編集をご利用ください。');
+   found={start:at+1,end};
+  }
+  if(!found)throw Error('文章の元ソースを安全に特定できません。コード編集をご利用ください。');
+  return {doc,node,...found};
+ }
+ function patchFragment(s,index,nodeIndex,old,value){
+  if(value.includes('\0')||!value.trim())throw Error('空の文章・NUL文字への変更は検証版では未対応です。');
+  const {doc,node,start,end}=locateFragment(s,index,nodeIndex,old);
+  const next=s.slice(0,start)+escapeText(value)+s.slice(end);
+  node.data=value;
+  const after=parse(next);
+  if(!doc.isEqualNode(after)||all(after)[index]?.childNodes[nodeIndex]?.data!==value)throw Error('修正でHTML構造が変化するため中止しました。');
+  return next;
+ }
  function designableSelection(){return selected?.kind==='text'||selected?.kind==='box'}
 function escapeText(v){return v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
-function decodeRaw(raw){const t=document.createElement('textarea');t.innerHTML='x'+raw;return t.value.slice(1)}
+function decodeRaw(raw){const t=document.createElement('textarea');t.innerHTML='x'+raw;return t.textContent.slice(1)}
 function sameTree(a,b){return a.documentElement.outerHTML===b.documentElement.outerHTML}
 // Native parser is authoritative. Raw spans are only candidates; a differential parse must prove the exact selected node and no other DOM change.
 function locate(s,index,old){const doc=parse(s), base=all(doc)[index];if(!eligible(base)||base.textContent!==old)throw Error('元ソースに対応する単純な文章ではありません。');
@@ -1230,7 +1309,7 @@ function validScrollSnapshot(v){
 }
  function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady){
   const send=(kind,extra={})=>parent.postMessage({key,kind,...extra},'*');
-  const kinds=new Map(candidates), originals=new Map(), marked='['+attribute+']';
+  const kinds=new Map(candidates.map(([id,kind])=>[id,kind])),fragmentSlots=new Map(candidates.filter(c=>c[2]?.length).map(([id,,slots])=>[id,slots])),fragmentOriginals=new Map(), originals=new Map(), marked='['+attribute+']';
   const unique=id=>{const a=Array.from(document.querySelectorAll(marked)).filter(el=>el.getAttribute(attribute)===id);return a.length===1?a[0]:null};
   function tableMarkup(id){
    const table=id==='body'?document.body:originals.get(id);
@@ -1273,6 +1352,7 @@ function validScrollSnapshot(v){
     const id=el.getAttribute(attribute);
     if(kinds.has(id))originals.set(id,originals.has(id)?null:el);
    }
+   for(const [id,slots] of fragmentSlots){const el=originals.get(id);if(el&&slots.every(i=>el.childNodes[i]?.nodeType===3))fragmentOriginals.set(id,Array.from(el.childNodes))}
    restore();send('ready',checkOnReady===null?{}:{table:tableMarkup(checkOnReady)});snapshot();metrics();
   },{once:true});
  window.addEventListener('load',()=>{restore();snapshot();metrics()},{once:true});
@@ -1288,27 +1368,71 @@ function validScrollSnapshot(v){
   }
  function metrics(){const r=document.scrollingElement||document.documentElement;send('metrics',{sw:r.scrollWidth,cw:r.clientWidth})}
  const marks={},targets={hover:null,sel:null};
- function markBox(kind){if(marks[kind]?.isConnected)return marks[kind];const m=document.createElement('hpe-mark');m.setAttribute('aria-hidden','true');m.style.cssText='all:initial;position:fixed;display:none;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:3px;'+(kind==='sel'?'outline:2px solid #1d5fc4;outline-offset:2px;box-shadow:0 0 0 4px rgba(255,255,255,.75)':'outline:1px dashed #1d5fc4;outline-offset:2px;background:rgba(29,95,196,.07)');document.documentElement.appendChild(m);return marks[kind]=m}
- function place(kind){const el=targets[kind];if(!el&&!marks[kind])return;const m=markBox(kind);if(!el||!el.isConnected){m.style.display='none';return}const r=el.getBoundingClientRect();if(!r.width&&!r.height){m.style.display='none';return}m.style.display='block';m.style.left=r.left+'px';m.style.top=r.top+'px';m.style.width=r.width+'px';m.style.height=r.height+'px'}
+ function markBox(kind,index=0){const name=index?kind+':'+index:kind;if(marks[name]?.isConnected)return marks[name];const m=document.createElement('hpe-mark');m.setAttribute('aria-hidden','true');m.style.cssText='all:initial;position:fixed;display:none;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:3px;'+(kind==='sel'?'outline:2px solid #1d5fc4;outline-offset:2px;box-shadow:0 0 0 4px rgba(255,255,255,.75)':'outline:1px dashed #1d5fc4;outline-offset:2px;background:rgba(29,95,196,.07)');document.documentElement.appendChild(m);return marks[name]=m}
+ function textRects(node){if(!node?.isConnected)return [];const range=document.createRange();range.selectNodeContents(node);return Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0)}
+ function place(kind){
+  const el=targets[kind];
+  const rects=el?.isConnected?(el.nodeType===3?textRects(el).slice(0,64):[el.getBoundingClientRect()].filter(r=>r.width||r.height)):[];
+  for(const [i,r] of rects.entries()){const m=markBox(kind,i);m.style.display='block';m.style.left=r.left+'px';m.style.top=r.top+'px';m.style.width=r.width+'px';m.style.height=r.height+'px'}
+  for(const name of Object.keys(marks)){if(name===kind||name.startsWith(kind+':')){const i=name===kind?0:Number(name.split(':')[1]);if(i>=rects.length)marks[name].style.display='none'}}
+ }
  let markQueued=false;function placeMarks(){if(markQueued)return;markQueued=true;requestAnimationFrame(()=>{markQueued=false;place('hover');place('sel');if(targets.sel||targets.hover)placeMarks()})}
   function selectable(el){
    if(el?.nodeType!==1||!el.isConnected)return false;
    const id=el.getAttribute(attribute);
    return originals.get(id)===el&&(kinds.get(id)!=='text'||el.childNodes.length===1&&el.firstChild.nodeType===3);
   }
-  function reportSelection(el,from,tableChild=false){
+
+  function fragmentChildren(el,id){
+   const initial=fragmentOriginals.get(id);
+   if(!initial||!selectable(el)||initial.length!==el.childNodes.length||initial.some((node,i)=>el.childNodes[i]!==node)||unique(id)!==el)return null;
+   return initial;
+  }
+  function fragmentNode(el,index){
+   const id=el?.getAttribute(attribute);
+   if(!fragmentSlots.get(id)?.includes(index))return null;
+   const node=fragmentChildren(el,id)?.[index];
+   return node?.data.trim()?node:null;
+  }
+  function hitFragment(e){
+   const el=e.target,id=el?.getAttribute?.(attribute),slots=fragmentSlots.get(id);
+   const children=slots&&fragmentChildren(el,id);
+   if(!children)return null;
+   const inside=node=>textRects(node).some(r=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom);
+   const caret=document.caretRangeFromPoint?.(e.clientX,e.clientY),node=caret?.startContainer;
+   if(node?.nodeType===3&&node.parentElement===el){
+    const index=children.indexOf(node);
+    if(slots.includes(index)&&node.data.trim()&&inside(node))return {el,node,index};
+   }
+   // Chromium can return a boundary caret instead of the clicked text node.
+   // Only fall back to an unambiguous actual text rectangle, never the nearest node.
+   let found=null;
+   for(const index of slots){
+    const candidate=children[index];
+    if(!candidate.data.trim()||!inside(candidate))continue;
+    if(found)return null;
+    found={el,node:candidate,index};
+   }
+   return found;
+  }
+  function reportSelection(el,from,tableChild=false,nodeIndex=null){
    if(!selectable(el))return false;
    const id=el.getAttribute(attribute);
    if(unique(id)!==el)return false;
-   const selection=kinds.get(id);
-   const value=selection==='text'?el.textContent:null;
-   send('selected',{id,selection,value,from,tableChild,current:selection==='image'||selection==='table'?null:currentStyle(el)});
+   const fragment=nodeIndex===null?null:fragmentNode(el,nodeIndex);
+   if(nodeIndex!==null&&!fragment)return false;
+   const selection=fragment?'fragment':kinds.get(id);
+   if(selection==='fragmentHost')return false;
+   const value=fragment?fragment.data:selection==='text'?el.textContent:null;
+   send('selected',{id,selection,value,node:fragment?nodeIndex:null,from,tableChild,current:['image','table','fragment'].includes(selection)?null:currentStyle(el)});
    return true;
   }
-  document.addEventListener('mouseover',e=>{const el=e.target;targets.hover=el!==targets.sel&&selectable(el)?el:null;placeMarks()},true);
+  function hoverTarget(e){const fragment=hitFragment(e),el=fragment?.node??(selectable(e.target)&&kinds.get(e.target.getAttribute(attribute))!=='fragmentHost'?e.target:null);targets.hover=el!==targets.sel?el:null;placeMarks()}
+  document.addEventListener('mouseover',hoverTarget,true);
+  document.addEventListener('mousemove',hoverTarget,true);
  document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
  let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics()})});
-  document.addEventListener('click',e=>{if(!e.isTrusted)return;const link=e.target.closest?.('a,area');if(link)e.preventDefault();if(!reportSelection(e.target))send('unselected',{table:!!e.target.closest?.('table')})},true);
+  document.addEventListener('click',e=>{if(!e.isTrusted)return;const link=e.target.closest?.('a,area');if(link)e.preventDefault();const hit=hitFragment(e);if(!(hit?reportSelection(hit.el,undefined,false,hit.index):reportSelection(e.target)))send('unselected',{table:!!e.target.closest?.('table')})},true);
  document.addEventListener('submit',e=>e.preventDefault(),true);
    async function applyPreviewImage(d){
     const el=originals.get(d.id);
@@ -1353,7 +1477,8 @@ function validScrollSnapshot(v){
     return;
    }
    const child=originals.get(d.from), ancestor=originals.get(d.id);
-   if(!selectable(child)||unique(d.from)!==child||!ancestor||ancestor===child||!ancestor.contains(child)||!reportSelection(ancestor,d.from)){
+   const self=ancestor===child&&d.self===true&&fragmentOriginals.has(d.from)&&['box','table'].includes(kinds.get(d.from));
+   if(!selectable(child)||unique(d.from)!==child||!ancestor||(!self&&(ancestor===child||!ancestor.contains(child)))||!reportSelection(ancestor,d.from)){
     send('parent-unavailable',{from:d.from});
    }
   });
@@ -1380,7 +1505,7 @@ function validScrollSnapshot(v){
    }
    if(d.kind==='highlight'){
     const el=typeof d.id==='string'?originals.get(d.id):null;
-    targets.sel=el&&unique(d.id)===el?el:null;
+    targets.sel=el&&unique(d.id)===el?(Number.isInteger(d.node)?fragmentNode(el,d.node):el):null;
     if(targets.hover===targets.sel)targets.hover=null;
     placeMarks();
     return;
@@ -1403,20 +1528,24 @@ function validScrollSnapshot(v){
    }
    if(d.kind!=='patch'||typeof d.id!=='string'||typeof d.old!=='string'||typeof d.value!=='string'||typeof d.seq!=='string')return;
    const el=originals.get(d.id);
-   if(kinds.get(d.id)!=='text'||!selectable(el)||unique(d.id)!==el||el.textContent!==d.old){
+   const isFragment=Number.isInteger(d.node);
+   const node=isFragment?fragmentNode(el,d.node):el?.firstChild;
+   if(!node||!selectable(el)||unique(d.id)!==el||node.nodeType!==3||node.data!==d.old||(isFragment?typeof d.expected!=='string'||el.outerHTML!==d.expected:kinds.get(d.id)!=='text'||el.textContent!==d.old)){
     send('reject',{seq:d.seq});return;
    }
    const before=document.getAnimations().map(a=>a.currentTime);
-   el.firstChild.data=d.value;
-   send('patched',{seq:d.seq,before,after:document.getAnimations().map(a=>a.currentTime)});
+   const position=isFragment?scrollState():null;
+   node.data=d.value;
+   if(position){restoreScroll(position);snapshot();metrics()}
+   send('patched',{seq:d.seq,node:isFragment?d.node:null,before,after:document.getAnimations().map(a=>a.currentTime)});
   });
 }
  function previewModel(s,attribute){
   const doc=parse(s),elements=all(doc),notice=warnings(doc);
   const candidates=[];
   for(let i=0;i<elements.length;i++){
-   const kind=selectionKind(elements[i]);
-   if(kind){const id=String(i);elements[i].setAttribute(attribute,id);candidates.push([id,kind])}
+   const slots=fragmentIndexes(elements[i]),kind=selectionKind(elements[i])||(slots.length?'fragmentHost':null);
+   if(kind){const id=String(i);elements[i].setAttribute(attribute,id);candidates.push(slots.length?[id,kind,slots]:[id,kind])}
   }
  // Strip active elements/redirects in preview only. Original source is untouched. Trusted mode still restricts network and navigation.
  for(const e of doc.querySelectorAll('base,iframe,frame,frameset,object,embed,portal,link,meta[http-equiv],noscript'))e.remove();
@@ -1434,7 +1563,9 @@ function validScrollSnapshot(v){
   readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
   const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   const script=doc.createElement('script');script.setAttribute('nonce',session);script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+');';doc.head.prepend(script);doc.head.prepend(meta);
-  frame.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML;
+  // A character reference can leave a CR in the parsed DOM. Keep it escaped
+  // so reparsing srcdoc preserves the node and attribute values used at verification.
+  frame.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
   return tableMarkup;
  }
 function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
@@ -1448,13 +1579,14 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
    if(!allowed)return;
   }
   if(codeDirty()){$('status').textContent='コードを反映または取り消してから選択してください。';return}
-  if(selected?.id===d.id&&selected.old===d.value){updateSelectionStyle(d.current);syncChrome();return}
+  if(selected?.id===d.id&&selected.kind===d.selection&&selected.node===(d.node??null)&&selected.old===d.value){updateSelectionStyle(d.current);syncChrome();return}
   if(!discardDraftOK())return;
   try{
-   const doc=parse(source), elements=all(doc), index=Number(d.id), el=elements[index], kind=selectionKind(el);
-   const isText=kind==='text';
-   if(!kind||kind!==d.selection||(isText?(typeof d.value!=='string'||d.value.length>=MAX||el.textContent!==d.value):d.value!==null))throw Error('動的な要素または対応不明な要素です。');
-   const range=isText?null:locateStartTag(source,doc,index,el);
+   const doc=parse(source), elements=all(doc), index=Number(d.id), el=elements[index],baseKind=selectionKind(el);
+   const isFragment=d.selection==='fragment',kind=isFragment?'fragment':baseKind,isText=kind==='text'||isFragment;
+   const node=isFragment?d.node:null;
+   if(!kind||kind!==d.selection||(isText?(typeof d.value!=='string'||d.value.length>=MAX||(isFragment?!Number.isInteger(node)||!fragmentIndexes(el).includes(node)||el.childNodes[node]?.data!==d.value:el.textContent!==d.value)):d.value!==null))throw Error('動的な要素または対応不明な要素です。');
+   const range=isFragment?locateFragment(source,index,node,d.value):isText?null:locateStartTag(source,doc,index,el);
    const parents=[];
    if(!trusted){
     for(let parent=el.parentElement;parent&&parent!==doc.body;parent=parent.parentElement){
@@ -1462,14 +1594,15 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
      if(parentKind==='box'||parentKind&&tableSelectionTags.has(parent.localName))parents.unshift({id:String(elements.indexOf(parent)),tag:parent.localName});
     }
    }
+   if(isFragment&&['box','table'].includes(baseKind))parents.push({id:d.id,tag:el.localName});
    const pathHadFocus=$('selectionPath').contains(document.activeElement);
    cancelText();textGroup=null;textComposing=false;
-   selected={index,id:d.id,kind,tag:el.localName,old:d.value,parents,range,source,table:selectedTable(el,elements),lineAllowed:lineAllowed(el)};
+   selected={index,id:d.id,kind,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,table:isFragment?null:selectedTable(el,elements),lineAllowed:!isFragment&&lineAllowed(el)};
    $('lineStatus').textContent='';
    updateSelectionStyle(d.current);
    clearDesign();
    clearTableDraft();
-   $('selected').textContent=el.localName+(isText?' の文章':' の開始タグ');
+   $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
    $('value').value=isText?d.value:'';
    $('value').disabled=!isText;
    $('status').textContent=isText?'選択中。変更を反映すると元ソースを照合します。':kind==='box'?'開始タグを特定しました。右のデザイン欄で調整できます。':kind==='table'?'表を選択しました。':'開始タグを特定しました。コード欄で確認できます。';
@@ -1516,12 +1649,12 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
   }
   if(d.kind==='patched'&&pending.kind===undefined){
    clearTimeout(pending.timer);
-   if(source!==pending.before||!selected||selected.id!==pending.id){render('変更状態が一致しないため更新を中止しました。');return}
+   if(source!==pending.before||!selected||selected.id!==pending.id||selected.node!==pending.node||(pending.node!==null&&d.node!==pending.node)){render('変更状態が一致しないため更新を中止しました。',false,previewScroll);return}
    commitChange(pending.next,pending.group);selected.old=pending.value;rendered=source;pending=null;
    $('value').disabled=$('apply').disabled=false;$('status').textContent='部分更新完了（再読み込みなし）';refresh();if(textDirty())scheduleText();
   }else if(d.kind==='reject'){render('表示要素が変化したため更新を中止しました。',false,previewScroll)}
  });
-function applyText(group=null){cancelText();if(tableDirty()||tableComposing||designDirty()||selected?.kind!=='text'||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const next=patchSource(source,selected.index,selected.old,value);if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,timer:setTimeout(()=>render('応答がないため変更を取り消しました。'),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
+function applyText(group=null){cancelText();if(tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
 function discardOK(){return (source===saved&&!draftDirty())||confirm('原本との差分や未反映の入力を破棄しますか？')}
 // Both file and clipboard-text input share the same compatibility checks.
 function validateInput(s){if(!s.trim())throw Error('HTMLソースを入力してください。');if(new TextEncoder().encode(s).length>MAX)throw Error('検証版の上限は2MiBです。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!/<!doctype\s+html\b|<html\b/i.test(s))throw Error('完全なHTML文書を対象とします。');}
@@ -1611,7 +1744,7 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
    button.textContent=tagLabels[parent.tag]||'要素';
    button.onclick=()=>{
     if(ready&&!pending&&selected?.parents.includes(parent)){
-     frame.contentWindow.postMessage({key:session,kind:'select-parent',id:parent.id,from:selected.id},'*');
+     frame.contentWindow.postMessage({key:session,kind:'select-parent',id:parent.id,from:selected.id,self:parent.id===selected.id},'*');
     }
    };
    const separator=document.createElement('span');
@@ -1620,22 +1753,22 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
    path.append(button,separator);
   }
   const current=document.createElement('span');
-  current.textContent=tagLabels[selected.tag]||'要素';
+  current.textContent=selected.kind==='fragment'?'文章の一部分':tagLabels[selected.tag]||'要素';
   current.setAttribute('aria-current','true');
   path.append(current);
  }
 function syncSwatch(id){const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id],wrap=document.querySelector('.swatch[data-for="'+id+'"]');const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;wrap.classList.toggle('unset',!show);wrap.classList.toggle('current',!ok&&!!show);if(show)$(id+'Pick').value=show}
 function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';else delete b[k]};
- set('selected',!!selected);set('sourceSelection',!!selected&&selected.kind!=='text');set('boxSelected',selected?.kind==='box');set('busy',!!pending);set('trusted',trusted);set('diff',source!==saved);set('notice',!!$('notice').textContent);
+ set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',selected?.kind==='fragment');$('fragmentHint').hidden=selected?.kind!=='fragment';set('boxSelected',selected?.kind==='box');set('busy',!!pending);set('trusted',trusted);set('diff',source!==saved);set('notice',!!$('notice').textContent);
  set('textDirty',textDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());set('imageDirty',imageDirty());$('imagePanel').hidden=selected?.kind!=='image';
  set('tableDirty',tableDirty());
  $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
-  $('selKindText').textContent=selected?(tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
-  $('showElementCode').hidden=!selected||selected.kind==='text';
+  $('selKindText').textContent=selected?(selected.kind==='fragment'?'文章の一部分':tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
+  $('showElementCode').hidden=!selected||textSelection();
   $('stylePanelLabel').textContent=selected?.kind==='box'?'デザイン':'文字・デザイン';
  syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncBorder();syncHighlight()}
 let highlighted='';
-function syncHighlight(){if(!ready||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id:'');if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null},'*')}
+function syncHighlight(){if(!ready||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id+'|'+(selected.node??''):'');if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null,node:selected?.node??null},'*')}
 // The color picker only assists the HEX field: it writes a value only when the user picks a color. Empty still means "no change".
 for(const id of ['fontColor','bgColor']){$(id+'Pick').addEventListener('input',e=>{$(id).value=e.target.value;$(id).dispatchEvent(new Event('input',{bubbles:true}))});$(id).addEventListener('input',()=>syncSwatch(id))}
 // Values reported by the preview are display hints only: strings are bounded, rendered as text, and never written into the source.
