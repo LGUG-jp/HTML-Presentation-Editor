@@ -1444,6 +1444,76 @@ test('38 見出しの枠線とCSS優先指定による表示差', async (page) =
   assert.equal(await source(page),raw);
 });
 
+test('39 セル罫線・隣接セル維持・履歴と保存', async (page) => {
+  const raw = '\uFEFF' + html('<style>table{border-collapse:collapse}td{padding:10px;border:1px solid #999}</style><table id="t"><tr><td id="a">A</td><td id="b">B</td></tr></table>').replace(/\n/g,'\r\n');
+  await loadPayload(page,'cell-border.html',Buffer.from(raw));
+  await pick(page,'#a','A');
+  await field(page,'tableBorderPanel').locator('summary').click();
+  await field(page,'tableBorder-right').selectOption('set');
+  await field(page,'tableBorderWidth').fill('3');
+  await field(page,'tableBorderColor').fill('#112233');
+  await click(page,'save');await status(page,'status',/未反映/);
+  assert.equal(await tableAction(page,'row-after').isDisabled(),true);
+  await click(page,'tableBorderApply');await status(page,'status',/罫線を反映しました/);
+  const expected=raw.replace('<td id="a">','<td id="a" style="border-right-width: 3px; border-right-style: solid; border-right-color: #112233;">');
+  assert.equal(await source(page),expected);
+  assert.equal(await preview(page).locator('#b').getAttribute('style'),null);
+  await history(page,1,0);
+  await click(page,'undo');await ready(page);assert.equal(await source(page),raw);
+  await click(page,'redo');await ready(page);assert.equal(await source(page),expected);
+  assert.deepEqual(await download(page,'cell-border-edited.html'),Buffer.from(expected));
+});
+
+test('40 表全体・外枠と内側の境界・一括Undo', async (page) => {
+  const raw=html('<style>table{border-collapse:collapse}td{padding:12px}</style><table id="t"><tr><td id="a">A</td><td id="b">B</td></tr><tr><td id="c">C</td><td id="d">D</td></tr></table><table id="other"><tr><td>E</td></tr></table>');
+  await paste(page,raw);
+  await pick(page,'#a','A');await tableSelection(page,'表').click();
+  await field(page,'tableBorderPanel').locator('summary').click();
+  await click(page,'tableBorderOuter');
+  await click(page,'tableBorderApply');await status(page,'status',/罫線を反映しました/);
+  const expected=await source(page);
+  assert.notEqual(expected,raw);
+  const styles=()=>preview(page).locator('#t td').evaluateAll(cells=>cells.map(el=>{const c=getComputedStyle(el);return [c.borderTopStyle,c.borderRightStyle,c.borderBottomStyle,c.borderLeftStyle]}));
+  assert.deepEqual(await styles(),[['solid','none','none','solid'],['solid','solid','none','none'],['none','none','solid','solid'],['none','solid','solid','none']]);
+  assert.equal(await preview(page).locator('#other').getAttribute('style'),null);
+  await history(page,1,0);
+  await pick(page,'#a','A');await tableSelection(page,'表').click();
+  if(!(await field(page,'tableBorderAll').isVisible()))await field(page,'tableBorderPanel').locator('summary').click();
+  await click(page,'tableBorderAll');await click(page,'tableBorderApply');await status(page,'status',/罫線を反映しました/);
+  assert.deepEqual(await styles(),Array.from({length:4},()=>Array(4).fill('solid')));
+  await history(page,2,0);await click(page,'undo');await ready(page);assert.equal(await source(page),expected);
+  await click(page,'undo');await ready(page);assert.equal(await source(page),raw);
+});
+
+test('41 区切り線の追加・削除・元ソース保持', async (page) => {
+  const raw='\uFEFF'+html('<div id="box"><p id="a">A</p><p id="b">B</p></div><p>別の文章</p>').replace(/\n/g,'\r\n');
+  await loadPayload(page,'line.html',Buffer.from(raw));await pick(page,'#a','A');
+  await click(page,'lineBefore');await status(page,'status',/区切り線を反映しました/);
+  const first=raw.replace('<p id="a">','<hr><p id="a">');
+  assert.equal(await source(page),first);
+  await pick(page,'#a','A');await click(page,'lineAfter');await status(page,'status',/区切り線を反映しました/);
+  const second=first.replace('</p><p id="b">','</p><hr><p id="b">');
+  assert.equal(await source(page),second);
+  await preview(page).locator('#box hr').last().click();await status(page,'selKindText',/区切り線/);
+  await Promise.all([answer(page,true,/区切り線を削除/),click(page,'lineDelete')]);
+  await status(page,'status',/区切り線を反映しました/);
+  assert.equal(await source(page),first);await history(page,3,0);
+  await click(page,'undo');await ready(page);assert.equal(await source(page),second);
+  await click(page,'redo');await ready(page);assert.equal(await source(page),first);
+  assert.deepEqual(await download(page,'line-edited.html'),Buffer.from(first));
+});
+
+test('42 罫線・区切り線の拒否と正本保護', async (page) => {
+  const raw=html('<style>td{padding:10px}</style><table><tr><td id="a" colspan="2">結合</td></tr></table><p id="b">B</p><script>window.demo=1</script>');
+  await paste(page,raw);
+  await pick(page,'#a','結合');assert.equal(await field(page,'tableBorderPanel').isVisible(),false);
+  await pick(page,'#b','B');
+  await (await frame(page)).evaluate(()=>document.querySelector('#b').textContent='表示だけ変更');
+  await click(page,'lineBefore');await status(page,'lineStatus',/一致しないため中止/);
+  assert.equal(await source(page),raw);await history(page,0,0);
+  await trusted(page);await pick(page,'#b','B');assert.equal(await field(page,'linePanel').isVisible(),false);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
