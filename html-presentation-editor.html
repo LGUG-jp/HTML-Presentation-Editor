@@ -521,12 +521,15 @@ const all=d=>Array.from(d.querySelectorAll('*'));
   if(!fragmentIndexes(base).includes(nodeIndex)||node?.nodeType!==3||node.data!==old)throw Error('元ソースに対応する文章の一部分ではありません。');
   const marker='HPE_FRAGMENT_'+crypto.getRandomValues(new Uint32Array(4)).join('_');
   if(s.includes(marker))throw Error('識別子が衝突しました。');
-  let found=null,attempts=0,end=-1;
+  let found=null,attempts=0,end=-1,scanBudget=16*MAX;
   const limit=Math.min(80,Math.floor(8*MAX/s.length));
   for(let at=s.indexOf('>');at!==-1;at=s.indexOf('>',at+1)){
    if(end<=at)end=s.indexOf('<',at+1);
    if(end<0)break;
-   if(end-at-1>Math.max(4096,old.length*12))continue;
+   const length=end-at-1;
+   if(length<old.length||length>Math.max(4096,old.length*12))continue;
+   scanBudget-=length;
+   if(scanBudget<0)throw Error('文章の探索上限を超えました。コード編集をご利用ください。');
    const raw=s.slice(at+1,end);
    if(decodeRaw(raw)!==old)continue;
    if(++attempts>limit)throw Error('同じ文章が多すぎるため安全に特定できません。');
@@ -1360,12 +1363,22 @@ function validScrollSnapshot(v){
   function hitFragment(e){
    const el=e.target;
    if(!el?.getAttribute||!fragmentOriginals.has(el.getAttribute(attribute)))return null;
-   const caret=document.caretRangeFromPoint?.(e.clientX,e.clientY);
-   const node=caret?.startContainer;
-   if(node?.nodeType!==3||node.parentElement!==el)return null;
-   const index=Array.prototype.indexOf.call(el.childNodes,node);
-   if(fragmentNode(el,index)!==node||!textRects(node).some(r=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom))return null;
-   return {el,node,index};
+   const inside=node=>textRects(node).some(r=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom);
+   const caret=document.caretRangeFromPoint?.(e.clientX,e.clientY),node=caret?.startContainer;
+   if(node?.nodeType===3&&node.parentElement===el){
+    const index=Array.prototype.indexOf.call(el.childNodes,node);
+    if(fragmentNode(el,index)===node&&inside(node))return {el,node,index};
+   }
+   // Chromium can return a boundary caret instead of the clicked text node.
+   // Only fall back to an unambiguous actual text rectangle, never the nearest node.
+   let found=null;
+   for(const index of fragmentSlots.get(el.getAttribute(attribute))||[]){
+    const candidate=fragmentNode(el,index);
+    if(!candidate||!inside(candidate))continue;
+    if(found)return null;
+    found={el,node:candidate,index};
+   }
+   return found;
   }
   function reportSelection(el,from,tableChild=false,nodeIndex=null){
    if(!selectable(el))return false;
@@ -1486,7 +1499,9 @@ function validScrollSnapshot(v){
     send('reject',{seq:d.seq});return;
    }
    const before=document.getAnimations().map(a=>a.currentTime);
+   const position=isFragment?scrollState():null;
    node.data=d.value;
+   if(position){restoreScroll(position);snapshot();metrics()}
    send('patched',{seq:d.seq,node:isFragment?d.node:null,before,after:document.getAnimations().map(a=>a.currentTime)});
   });
 }
@@ -1602,7 +1617,7 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
    $('value').disabled=$('apply').disabled=false;$('status').textContent='部分更新完了（再読み込みなし）';refresh();if(textDirty())scheduleText();
   }else if(d.kind==='reject'){render('表示要素が変化したため更新を中止しました。',false,previewScroll)}
  });
-function applyText(group=null){cancelText();if(tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。'),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
+function applyText(group=null){cancelText();if(tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
 function discardOK(){return (source===saved&&!draftDirty())||confirm('原本との差分や未反映の入力を破棄しますか？')}
 // Both file and clipboard-text input share the same compatibility checks.
 function validateInput(s){if(!s.trim())throw Error('HTMLソースを入力してください。');if(new TextEncoder().encode(s).length>MAX)throw Error('検証版の上限は2MiBです。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!/<!doctype\s+html\b|<html\b/i.test(s))throw Error('完全なHTML文書を対象とします。');}
