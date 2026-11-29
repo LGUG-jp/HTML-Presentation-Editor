@@ -2239,6 +2239,313 @@ test('56 入力エラーの欄表示・その他の折りたたみ・表全体�
   assert.equal(await source(page), beforeBorder);
 });
 
+async function chooseBlock(page, label = '段落', tag = 'p') {
+  await tableSelection(page, label).last().click();
+  await status(page, 'selKindText', new RegExp('^' + label + '（' + tag + '）$'));
+  assert.equal(await field(page, 'value').isVisible(), false);
+  assert.equal(await field(page, 'stylePanel').isVisible(), true);
+  assert.equal(await field(page, 'boxLayout').isVisible(), false);
+}
+
+test('57 段落全体の選択・文字と枠線・保存バイト・履歴', async (page) => {
+  const first = '窓口業務の';
+  const long = first + '手続きにかかる時間を見直し、資料の説明を読みやすくします。'.repeat(3);
+  const tag = "<P id=lead\r\n class='lead' data-note='A &amp; B'>";
+  const raw = '\uFEFF' + html('<style>.lead{width:345px;color:#334155;font-size:20px;animation:pulse 30s linear infinite}' +
+    '@keyframes pulse{from{opacity:.85}to{opacity:1}}</style>\n' +
+    '<section><!--保全-->' + tag + long + '<strong data-note="keep">待ち時間を半減</strong>します。&#x21;</P></section>' +
+    '<script>window.docStarted=true</script>').replace(/\r?\n/g, '\r\n');
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await loadPayload(page, 'paragraph.html', raw);
+  await manualMode(page);
+  await pickFragment(page, '#lead', 0, long, 1);
+  assert.deepEqual(await field(page, 'selectionPath').locator('button').allTextContents(), ['セクション', '段落']);
+  await status(page, 'fragmentHint', /階層の［段落］/);
+  const marks = () => preview(page).locator('hpe-mark').evaluateAll(nodes =>
+    nodes.filter(node => node.style.display === 'block' && node.style.outlineStyle === 'solid').length);
+  await until(async () => assert.ok(await marks() >= 2));
+  await screenshot(page, '27-f1-fragment-path');
+
+  const selectParagraph = () => chooseBlock(page);
+  await selectParagraph();
+  await until(async () => assert.equal(await marks(), 1));
+  await status(page, 'blockHint', /装飾部分に個別の書式がある場合、その部分は変わりません/);
+  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 20');
+  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #334155');
+  assert.equal(await field(page, 'styleMore').getAttribute('open'), null);
+  assert.equal(await field(page, 'fontWeight').isVisible(), true);
+  await click(page, 'showElementCode');
+  const revealedTag = () => field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
+  assert.equal(await revealedTag(), tag.replace(/\r\n/g, '\n'));
+  await field(page, 'codePanel').locator('summary').click();
+
+  await fillDesign(page, { fontSize: '28', fontColor: '#254080', textAlign: 'center' });
+  await openDetails(page, 'borderLayout');
+  await click(page, 'borderBottomOnly');
+  assert.equal(await pinnedBars(page), 1);
+  assert.equal(await reachable(page, 'styleApply'), true);
+  await Promise.all([answer(page, false, /反映していない入力/), preview(page).locator('#lead strong').click()]);
+  await status(page, 'selKindText', /段落（p）/);
+  assert.equal(await field(page, 'fontSize').inputValue(), '28');
+  assert.equal(await source(page), raw);
+  await field(page, 'zoomLevel').selectOption('0.75');
+  const srcdoc = await renderSource(page);
+  const paragraph = preview(page).locator('#lead');
+  const clock = () => paragraph.evaluate(el => el.getAnimations()[0].currentTime);
+  await paragraph.evaluate(el => { el.getAnimations()[0].currentTime = 6000; });
+  const before = await clock();
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  const finalTag = tag.slice(0, -1) + ' style="font-size: 28px; color: #254080; text-align: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #334155;">';
+  const expected = raw.replace(tag, finalTag);
+  assert.equal(await source(page), expected);
+  assert.equal(await renderSource(page), srcdoc);
+  assert.ok(await clock() >= before);
+  assert.equal(await field(page, 'zoomLevel').inputValue(), '0.75');
+  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 28');
+  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #254080');
+  await status(page, 'textAlignNow', /中央/);
+  assert.deepEqual(await paragraph.evaluate(el => {
+    const c = getComputedStyle(el);
+    return [c.fontSize, c.color, c.textAlign, c.borderBottomStyle];
+  }), ['28px', 'rgb(37, 64, 128)', 'center', 'solid']);
+  await click(page, 'showElementCode');
+  assert.equal(await revealedTag(), finalTag.replace(/\r\n/g, '\n'));
+  await field(page, 'codePanel').locator('summary').click();
+  await screenshot(page, '28-f1-paragraph-style');
+
+  await history(page, 1, 0);
+  await click(page, 'undo'); await ready(page);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 1);
+  await click(page, 'redo'); await ready(page);
+  assert.equal(await source(page), expected);
+  const saved = await download(page, 'paragraph-edited.html');
+  assert.deepEqual(saved, Buffer.from(expected));
+  await Promise.all([answer(page, true, /原本との差分や未反映の入力/), loadPayload(page, 'paragraph-edited.html', saved)]);
+  await field(page, 'zoomLevel').selectOption('1');
+  await pick(page, '#lead strong', '待ち時間を半減');
+  await status(page, 'selKindText', /強調（strong）/);
+  await selectParagraph();
+  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 28');
+  assert.equal(await source(page), expected);
+  await history(page, 0, 0);
+});
+
+test('58 段落と部分文章の連続編集・既存styleの表記・子要素のCSS', async (page) => {
+  const css = '<style>.fixed{font-size:17px;color:#ad2060}</style>';
+  const emphasize = '<em class="fixed" data-note="A &amp; B" onclick="return false">強調</em>';
+  const fixtures = [
+    ['<p id=quoted style=\'letter-spacing:1px\' title="残す">', '<p id=quoted style=\'letter-spacing:1px; font-size: 32px; color: #123456;\' title="残す">'],
+    ['<p id=unquoted style=letter-spacing:1px title="残す">', '<p id=unquoted style="letter-spacing:1px; font-size: 32px; color: #123456;" title="残す">'],
+    ['<p id=bare style title="残す">', '<p id=bare style="font-size: 32px; color: #123456;" title="残す">'],
+  ];
+  const raw = html(css + fixtures.map(([tag]) => tag + '前&amp;' + emphasize + '後</p>').join(''));
+  await paste(page, raw);
+  await manualMode(page);
+  let expected = raw;
+  for (const [[tag, nextTag], id] of fixtures.map((pair, i) => [pair, ['quoted', 'unquoted', 'bare'][i]])) {
+    const selector = '#' + id;
+    const changeText = async () => {
+      await pickFragment(page, selector, 0, '前&');
+      await status(page, 'fragmentHint', /この部分の文字だけを変えます。.*階層の［段落］/);
+      await manualText(page, '先&');
+      expected = expected.replace((id === 'unquoted' ? tag : nextTag) + '前&amp;', (id === 'unquoted' ? tag : nextTag) + '先&amp;');
+      assert.equal(await source(page), expected);
+    };
+    if (id === 'unquoted') await changeText();
+    await pick(page, selector + ' em', '強調');
+    await chooseBlock(page);
+    await status(page, 'blockHint', /個別の書式/);
+    await fillDesign(page, { fontSize: '32', fontColor: '#123456' });
+    await click(page, 'styleApply');
+    await status(page, 'styleStatus', /デザインを反映しました/);
+    expected = expected.replace(tag, nextTag);
+    assert.equal(await source(page), expected);
+    assert.deepEqual(await preview(page).locator(selector + ' em').evaluate(el => {
+      const c = getComputedStyle(el);
+      return [c.fontSize, c.color, el.hasAttribute('onclick')];
+    }), ['17px', 'rgb(173, 32, 96)', false]);
+    if (id !== 'unquoted') await changeText();
+  }
+  await pick(page, '#bare em', '強調');
+  await chooseBlock(page);
+  await fillDesign(page, { fontWeight: 'bold', fontStyle: 'italic', underline: 'underline',
+    lineHeight: '1.5', bgColor: '#ffeedd', opacity: '0.8', borderRadius: '6' });
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  expected = expected.replace(fixtures[2][1], fixtures[2][1].replace('color: #123456;',
+    'color: #123456; background-color: #ffeedd; font-weight: bold; font-style: italic; ' +
+    'text-decoration-line: underline; line-height: 1.5; opacity: 0.8; border-radius: 6px;'));
+  assert.deepEqual(await preview(page).locator('#bare').evaluate(el => {
+    const c = getComputedStyle(el);
+    return [c.fontWeight, c.fontStyle, c.textDecorationLine, c.lineHeight, c.backgroundColor, c.opacity, c.borderRadius];
+  }), ['700', 'italic', 'underline', '48px', 'rgb(255, 238, 221)', '0.8', '6px']);
+  await history(page, 7, 0);
+  assert.deepEqual(await download(page, 'pasted-edited.html'), Buffer.from(expected));
+});
+
+test('59 段落の厳密照合・拒否後の原本と履歴・直接クリックと資料JS', async (page) => {
+  const raw = html('<script>document.documentElement.dataset.jsRan="yes"</script>' +
+    '<p id="mixed" style="color: teal">前 <strong><em>中</em></strong> 後</p>');
+  await paste(page, raw);
+  const documentRoot = preview(page).locator('html');
+  const paragraph = preview(page).locator('#mixed');
+  assert.equal(await field(page, 'preview').getAttribute('sandbox'), 'allow-scripts');
+  assert.match(await preview(page).locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'), /default-src 'none'.*script-src 'nonce-.*connect-src 'none'/);
+  assert.equal(await documentRoot.getAttribute('data-js-ran'), null);
+  await clickParagraphBlank(paragraph);
+  await status(page, 'selKindText', /^未選択$/);
+  assert.equal(await preview(page).locator('hpe-mark[style*="dashed"][style*="display: block"]').count(), 0);
+  await pickFragment(page, '#mixed', 0, '前 ');
+  // The outer window must reject a valid session from the wrong sender,
+  // and the actual preview must not select a block without a parent request.
+  await page.evaluate(() => {
+    const iframe = document.querySelector('#preview');
+    const key = /nonce-([a-f0-9]+)/.exec(iframe.srcdoc)[1];
+    window.postMessage({ key, kind: 'unselected' }, '*');
+  });
+  await paragraph.evaluate(el => {
+    const attr = el.getAttributeNames().find(name => name.startsWith('data-hpe-'));
+    parent.postMessage({ key: 'wrong-session', kind: 'unselected' }, '*');
+    parent.postMessage({ key: attr.slice('data-hpe-'.length), kind: 'selected',
+      id: el.getAttribute(attr), selection: 'block', value: null }, '*');
+  });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0))));
+  await status(page, 'selKindText', /文章の一部分/);
+  await chooseBlock(page);
+  // Create a redo entry so a failed update must preserve both history counters.
+  await field(page, 'fontSize').fill('26'); await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  await click(page, 'undo'); await ready(page);
+  await history(page, 0, 1);
+
+  const changes = [
+    el => el.replaceChild(el.firstChild.cloneNode(), el.firstChild), // Identical markup, different reference.
+    el => el.append(el.firstChild), // Same child references in a different order.
+    el => {
+      const em = el.querySelector('em'), italic = document.createElement('i');
+      italic.textContent = em.textContent;
+      em.replaceWith(italic); // Change deep structure while keeping the text.
+    },
+    el => { el.querySelector('em').firstChild.data = '表示側だけの文'; },
+    el => el.querySelector('em').setAttribute('title', '表示側だけの属性'),
+    el => el.setAttribute('style', 'color: red'),
+    el => el.after(el.cloneNode(true)), // Ambiguous generated ID.
+    el => el.replaceWith(el.cloneNode(true)), // Unique candidate, different registered element.
+  ];
+  for (const change of changes) {
+    await pick(page, '#mixed em', '中');
+    await chooseBlock(page);
+    await paragraph.evaluate(change);
+    await field(page, 'fontSize').fill('30');
+    await click(page, 'styleApply');
+    await status(page, 'status', /^表示要素が変化したため更新を中止しました。$/);
+    assert.equal(await source(page), raw);
+    await history(page, 0, 1);
+    assert.equal(await paragraph.count(), 1);
+  }
+  await trusted(page);
+  assert.equal(await documentRoot.getAttribute('data-js-ran'), 'yes');
+  await clickFragment(page, '#mixed', 0);
+  await status(page, 'selKindText', /^未選択$/);
+  await pick(page, '#mixed em', '中');
+  assert.equal(await field(page, 'selectionPath').isVisible(), false);
+  assert.equal(await field(page, 'blockHint').isVisible(), false);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 1);
+});
+
+test('60 段落の前後に区切り線・挿入バイト・曖昧な位置と対象外の構造', async (page) => {
+  const paragraph = '<p id="mixed">前 <strong>中</strong> 後</p>';
+  const raw = '\uFEFF' + html('<section>\n' + paragraph + '\n</section>' +
+    '<blockquote id="ambiguous">前 <em>強調</em> 後</blockquote></blockquote>' +
+    '<ul><li id="item">項目 <em>強調</em></li></ul>' +
+    '<p id="omitted">前 <em>強調</em> 後').replace(/\n/g, '\r\n');
+  await loadPayload(page, 'block-line.html', raw);
+  const selectParagraph = async () => {
+    await pickFragment(page, '#mixed', 0, '前 ');
+    await chooseBlock(page);
+  };
+  const before = raw.replace(paragraph, '<hr>' + paragraph);
+  const after = before.replace(paragraph, paragraph + '<hr>');
+  for (const [id, expected] of [['lineBefore', before], ['lineAfter', after]]) {
+    await selectParagraph();
+    await click(page, id);
+    await status(page, 'status', /区切り線を反映しました/);
+    assert.equal(await source(page), expected);
+  }
+  await history(page, 2, 0);
+  await click(page, 'undo'); await ready(page);
+  assert.equal(await source(page), before);
+  await click(page, 'redo'); await ready(page);
+  assert.equal(await source(page), after);
+  await pick(page, '#ambiguous em', '強調');
+  await chooseBlock(page, '引用', 'blockquote');
+  await click(page, 'lineAfter');
+  await status(page, 'lineStatus', /候補が複数/);
+  await pick(page, '#omitted em', '強調');
+  await chooseBlock(page);
+  await click(page, 'lineAfter');
+  await status(page, 'lineStatus', /終了タグを確認/);
+  await pick(page, '#item em', '強調');
+  await chooseBlock(page, '箇条書き', 'li');
+  assert.equal(await field(page, 'linePanel').isVisible(), false);
+  assert.deepEqual(await download(page, 'block-line-edited.html'), Buffer.from(after));
+  await history(page, 2, 0);
+});
+
+test('61 F1対象タグ・対象外の既存操作・開始タグの拒否', async (page) => {
+  const eligible = [
+    ...[1, 2, 3, 4, 5, 6].map(n => ['h' + n, '見出し', '', '']),
+    ['li', '箇条書き', '<ul>', '</ul>'], ['dt', '用語', '<dl>', '</dl>'],
+    ['dd', '説明', '<dl>', '</dl>'], ['blockquote', '引用', '', ''],
+    ['figcaption', '図の説明', '<figure>', '</figure>'],
+    ['caption', '表の題', '<table>', '<tr><td>セル</td></tr></table>'],
+  ];
+  const boldOnly = '<p id="decorated" data-keep="A &amp; B"><strong>重要なお知らせ</strong></p>';
+  const raw = html('<section>' + boldOnly + '<p id="leaf">文章だけ</p>' +
+    '<div id="box">箱の文字 <strong>強調</strong> 後</div>' +
+    '<p><span id="inline">前 <em class="keep">強調</em> 後</span></p>' +
+    '<table><tr><td id="cell">前 <em>強調</em> 後</td></tr></table>' +
+    '<p id="bad" class="first" CLASS="second">前 <em>強調</em> 後</p></section>' +
+    eligible.map(([tag, , before, after]) => before + '<' + tag + ' id="' + tag + '">前 <em>強調</em></' + tag + '>' + after).join(''));
+  await paste(page, raw);
+  for (const [tag, label] of eligible) {
+    await pick(page, '#' + tag + ' > em', '強調');
+    await chooseBlock(page, label, tag);
+    if (tag === 'caption') assert.equal(await field(page, 'tablePanel').isVisible(), false);
+  }
+  await pickFragment(page, '#bad', 0, '前 ');
+  await status(page, 'fragmentHint', /^この部分の文字だけを変えます。$/);
+  await tableSelection(page, '段落').click();
+  await status(page, 'status', /開始タグを安全に特定できません/);
+  await history(page, 0, 0);
+  await pick(page, '#leaf', '文章だけ');
+  assert.equal(await field(page, 'value').isVisible(), true);
+  await pickFragment(page, '#box', 0, '箱の文字 ');
+  await status(page, 'fragmentHint', /^この部分の文字だけを変えます。$/);
+  await tableSelection(page, 'ブロック').click();
+  await status(page, 'selKindText', /ブロック（div）/);
+  assert.equal(await field(page, 'boxLayout').isVisible(), true);
+  await pickFragment(page, '#inline', 0, '前 ');
+  assert.deepEqual(await field(page, 'selectionPath').locator('button').allTextContents(), ['セクション']);
+  await status(page, 'fragmentHint', /^この部分の文字だけを変えます。$/);
+  await pickFragment(page, '#cell', 0, '前 ');
+  await status(page, 'fragmentHint', /^この部分の文字だけを変えます。$/);
+  await tableSelection(page, '表のセル').click();
+  await status(page, 'selKindText', /表のセル（td）/);
+  assert.equal(await field(page, 'tablePanel').isVisible(), true);
+  await pick(page, '#decorated strong', '重要なお知らせ');
+  assert.deepEqual(await field(page, 'selectionPath').locator('button').allTextContents(), ['セクション']);
+  assert.equal(await field(page, 'stylePanel').isVisible(), true);
+  await field(page, 'fontSize').fill('31'); await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  const expected = raw.replace('<strong>重要なお知らせ', '<strong style="font-size: 31px;">重要なお知らせ');
+  assert.deepEqual(await download(page, 'pasted-edited.html'), Buffer.from(expected));
+  await history(page, 1, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
