@@ -1381,6 +1381,69 @@ test('36 曖昧な表・実行時生成・変化したプレビューを拒否',
   await history(page, 0, 1);
 });
 
+test('37 一般要素の枠線・下辺のみ・対象外ソースと履歴', async (page) => {
+  const tag = "<div id=target style='padding: 4px; border-left: 3px dotted #123456'>";
+  const raw = '\uFEFF' + html('<style>#target{min-height:80px}#end{height:1800px}.spin{animation:spin 30s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}</style>' +
+    tag + '<p id=title>見出し</p><span class=spin></span></div><p id=sibling>見出し</p><div id=end></div>').replace(/\n/g, '\r\n');
+  await loadPayload(page, 'borders.html', Buffer.from(raw));
+  await pick(page, '#title', '見出し');
+  await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).last().click();
+  await status(page, 'selKindText', /ブロック/);
+  await field(page, 'borderLayout').locator('summary').click();
+  await status(page, 'borderCurrent', /左 3px 点線/);
+  const srcdoc = await renderSource(page);
+  const f = await frame(page);
+  await f.evaluate(() => {window.qaBorderAnimation = document.querySelector('.spin').getAnimations()[0]});
+  await click(page, 'borderBottomOnly');
+  await field(page, 'borderKind').selectOption('double');
+  await field(page, 'borderWidth').fill('2');
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /二重線は3px以上/);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  await field(page, 'borderWidth').fill('4');
+  await field(page, 'borderColor').fill('#112233');
+  await click(page, 'save');
+  await status(page, 'status', /未反映の入力/);
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  const tag1 = tag.replace("#123456'", "#123456; border-bottom-width: 4px; border-bottom-style: double; border-bottom-color: #112233;'");
+  const edited = raw.replace(tag, tag1);
+  assert.equal(await source(page), edited);
+  assert.equal(await renderSource(page), srcdoc);
+  assert.equal(await f.evaluate(() => document.querySelector('.spin').getAnimations()[0] === window.qaBorderAnimation), true);
+  const styles = () => preview(page).locator('#target').evaluate(el => {const c=getComputedStyle(el);return [c.borderBottomWidth,c.borderBottomStyle,c.borderBottomColor,c.borderLeftWidth,c.borderLeftStyle,c.borderLeftColor]});
+  assert.deepEqual(await styles(), ['4px','double','rgb(17, 34, 51)','3px','dotted','rgb(18, 52, 86)']);
+  await history(page, 1, 0);
+  await click(page, 'borderNone');
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  const removed = edited.replace(tag1, tag1.replace(";'","; border-top-style: none; border-right-style: none; border-bottom-style: none; border-left-style: none;'"));
+  assert.equal(await source(page), removed);
+  assert.deepEqual((await styles()).filter((_,i)=>i===1||i===4), ['none','none']);
+  await history(page, 2, 0);
+  await click(page, 'undo'); await ready(page);
+  assert.equal(await source(page), edited);
+  await click(page, 'redo'); await ready(page);
+  assert.equal(await source(page), removed);
+  assert.deepEqual(await download(page, 'borders-edited.html'), Buffer.from(removed));
+});
+test('38 見出しの枠線とCSS優先指定による表示差', async (page) => {
+  const raw = html('<style>#title{border-bottom:2px dashed #123456 !important}</style><h2 id=title>見出し</h2><p>本文</p>');
+  await paste(page, raw);
+  await pick(page, '#title', '見出し');
+  if (!(await field(page, 'border-top').isVisible())) await field(page, 'borderLayout').locator('summary').click();
+  await click(page, 'borderBottomOnly');
+  await field(page, 'borderWidth').fill('3');
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /表示が異なる場合/);
+  assert.equal(await source(page), raw.replace('<h2 id=title>', '<h2 id=title style="border-bottom-width: 3px; border-bottom-style: solid; border-bottom-color: #334155;">'));
+  assert.equal(await preview(page).locator('#title').evaluate(el=>getComputedStyle(el).borderBottomStyle), 'dashed');
+  await history(page, 1, 0);
+  await click(page, 'undo');await ready(page);
+  assert.equal(await source(page),raw);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
