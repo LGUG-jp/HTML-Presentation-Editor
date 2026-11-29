@@ -29,7 +29,7 @@ header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:8px 1
 .brand .logo{width:26px;height:26px;border-radius:6px;background:var(--accent);color:#fff;display:grid;place-items:center}
 .brand .logo .ic{width:16px;height:16px}
 h1{font-size:15px;font-weight:650;margin:0;white-space:nowrap}
-.ver{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+.ver{display:none}
 .file{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 160px;color:var(--muted)}
 #fileName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-weight:500}
 .dirty{display:none;align-items:center;gap:4px;flex:none;font-size:12px;color:var(--warn);background:var(--warn-weak);border-radius:999px;padding:1px 8px}
@@ -37,7 +37,7 @@ h1{font-size:15px;font-weight:650;margin:0;white-space:nowrap}
 body[data-diff] .dirty{display:inline-flex}
 header nav{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .group{display:flex;align-items:center;gap:4px;padding-right:8px;border-right:1px solid var(--line)}
-#drop{display:inline-flex;align-items:center;gap:6px;height:var(--ctl);padding:0 10px;border:1px dashed var(--line-strong);border-radius:6px;color:var(--muted)}
+#drop{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px dashed var(--line-strong);border-radius:999px;color:var(--muted);font-size:12px;cursor:default}
 #drop.over{background:var(--accent-weak);border-color:var(--accent);color:var(--accent)}
 .seg{display:inline-flex;align-items:center;border:1px solid var(--line-strong);border-radius:7px;padding:2px;gap:2px;background:var(--surface-2)}
 .seg .segLabel{font-size:12px;font-weight:600;color:var(--muted);padding:0 6px}
@@ -158,18 +158,18 @@ footer{display:flex;align-items:center;gap:12px;min-height:30px;padding:4px 12px
 body[data-busy] #status::after{content:"";display:inline-block;width:10px;height:10px;margin-left:6px;border:2px solid var(--line-strong);border-top-color:var(--accent);border-radius:50%;animation:hpe-spin .8s linear infinite;vertical-align:-1px}
 @keyframes hpe-spin{to{transform:rotate(360deg)}}
 body[data-busy]{cursor:progress}
-.jsChip{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;padding:1px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line)}
+.jsChip{display:none;align-items:center;gap:4px;white-space:nowrap;padding:1px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line)}
 .jsChip .ic{width:13px;height:13px}
 .jsChip .on{display:none}
-body[data-trusted] .jsChip{background:var(--warn-strong);border-color:var(--warn-strong);color:#fff}
+body[data-trusted] .jsChip{display:inline-flex;background:var(--warn-strong);border-color:var(--warn-strong);color:#fff}
 body[data-trusted] .jsChip .on{display:inline}
 body[data-trusted] .jsChip .off{display:none}
 #source[hidden]{display:none}
 .zoom{display:inline-flex;align-items:center;gap:2px;flex:none;order:5}
-button.sm{--ctl:24px;height:24px;width:24px;border-color:transparent;background:transparent}
+button.sm{--ctl:28px;height:28px;width:28px;border-color:transparent;background:transparent}
 button.sm .ic{width:15px;height:15px}
-#zoomLevel{height:24px;padding:0 2px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font-size:12px}
-.step{flex:none;width:20px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);font-size:13px;line-height:1}
+#zoomLevel{height:28px;padding:0 2px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font-size:12px}
+.step{flex:none;width:24px;height:26px;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);font-size:13px;line-height:1}
 .step:disabled{border-style:solid}
 .ctl input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .ctl input::-webkit-inner-spin-button,.ctl input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -191,6 +191,19 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
 #diffDialog pre mark{color:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 #diffBefore mark{background:#fee2e2}
 #diffAfter mark{background:#dcfce7}
+/* 0.1 final UI: sub sections, pinned actions, compact cards */
+summary.sub{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-size:13px;font-weight:650;color:var(--text);padding:4px 0}
+summary.sub::-webkit-details-marker{display:none}
+summary.sub .chev{margin-left:auto;width:16px;height:16px;transition:transform .15s}
+details[open]>summary.sub .chev{transform:rotate(180deg)}
+.actLabel{min-width:0;font-size:12px;font-weight:600;color:var(--warn);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;visibility:hidden}
+aside{scroll-padding-bottom:84px}
+body[data-text-dirty] .card[data-card=text] .actions,body[data-design-dirty] #stylePanel .actions,body[data-image-dirty] #imagePanel .actions,body[data-table-input-dirty] #tableInput .actions,body[data-table-border-dirty] #tableBorderPanel .actions{position:sticky;bottom:-12px;z-index:3;background:var(--surface);border-top:2px solid var(--warn-strong);box-shadow:0 -8px 12px -8px #1f2a3740;padding:2px 2px 12px}
+body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel .actLabel,body[data-table-input-dirty] #tableInput .actLabel,body[data-table-border-dirty] #tableBorderPanel .actLabel{visibility:visible}
+.lab .now{margin-left:auto;padding-left:4px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lineRow{flex-wrap:wrap;margin-top:0}
+.lineRow .cardHead{margin:0}
+.row .danger.push{margin-left:auto}
 /* Narrow screens: keep every control reachable; stack preview, inspector, then code. */
 @media (max-width:1100px){.brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 @media (max-width:800px){
@@ -210,6 +223,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
  #codePanel{order:3;margin:0 8px 8px}
  footer{position:sticky;bottom:0;z-index:5;gap:8px;padding:4px 8px}
  #editState{display:none}
+ body[data-text-dirty] .card[data-card=text] .actions,body[data-design-dirty] #stylePanel .actions,body[data-image-dirty] #imagePanel .actions,body[data-table-input-dirty] #tableInput .actions,body[data-table-border-dirty] #tableBorderPanel .actions{bottom:38px}
  .jsChip span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
 </style></head><body>
@@ -247,16 +261,20 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
 <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
 <symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
+<symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
+<symbol id="i-line" viewBox="0 0 24 24"><path d="M3 12h18M7 7h10M7 17h10" stroke-dasharray="0"/></symbol>
+<symbol id="i-dropin" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></symbol>
 </defs></svg>
 <header>
- <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a10 技術検証版">0.1a10</span></div>
+ <div class="brand"><span class="logo" title="HTMLプレゼンテーションエディター 0.1a10（技術検証版）"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a10 技術検証版">0.1a10</span></div>
  <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
-  <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><span class="lbl">ドロップ</span></span></div>
-  <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す" aria-label="元に戻す" disabled><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す" aria-label="やり直す" disabled><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
+  <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-dropin"/></svg><span class="lbl">ドロップ</span></span></div>
+  <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
   <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><button id="reset" class="danger" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg><span class="lbl">原本に戻す</span></button></div>
   <div class="seg" role="group" aria-label="資料のJavaScript" title="資料のJavaScript。通常は停止。信頼できる資料だけ実行してください。"><span class="segLabel" aria-hidden="true">JS</span><button id="safe" aria-pressed="true" title="通常編集（資料のJSを停止）"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="lbl">停止</span></button><button id="trusted" aria-pressed="false" title="資料のJSを実行（信頼できる資料のみ）"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">実行</span></button></div>
-  <button id="save" class="primary" title="別名で保存（ダウンロード）"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg>別名保存</button>
+  <button id="save" class="primary" title="別名で保存（ダウンロード）（Ctrl+S。プレビューをクリックした直後は、右の編集欄などを一度クリックしてから）"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg>別名保存</button>
  </nav>
 </header>
 <main>
@@ -266,7 +284,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
   <details id="codePanel"><summary><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソース<span class="badge" data-for="code">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-up"/></svg></summary><div class="codeBody">
    <div class="codeTools"><label class="search" title="検索（Enterで次、Shift+Enterで前）"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">検索</span><input id="codeSearch" type="search" placeholder="検索"></label><button id="findPrev" class="icon" title="前を検索" aria-label="前へ"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button id="findNext" class="icon" title="次を検索" aria-label="次へ"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button><span class="grow"></span><button id="copyCode" title="確定済みHTMLをコピー"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>コピー</button></div>
    <textarea id="code" aria-label="HTMLソースコード" spellcheck="false" autocapitalize="off" wrap="off"></textarea>
-   <div class="codeTools"><label class="switch" title="入力のたびに反映（プレビューを再読み込みし、資料のJSを停止）"><input id="codeLive" type="checkbox"><span>リアルタイム更新</span></label><span class="grow"></span><button id="codeDiscard" class="ghost" title="未反映のコード入力を取り消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>取り消し</button><button id="codeApply" class="primary" title="コードの変更を反映（再読み込み・JS停止）"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+   <div class="codeTools"><label class="switch" title="入力のたびに反映（プレビューを再読み込みし、資料のJSを停止）"><input id="codeLive" type="checkbox"><span>リアルタイム更新</span></label><span class="grow"></span><button id="codeDiscard" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="codeApply" class="primary" title="コードの変更を反映（再読み込み・JS停止）"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
    <p id="codeStatus" class="msg" role="status" aria-live="polite">コード全体の変更はプレビューを再読み込みします。資料のJSは停止します。</p>
   </div></details>
  </div>
@@ -274,10 +292,19 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
    <div class="inspHead"><span class="selKind" id="selKind"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span id="selKindText">未選択</span></span><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p></div>
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
    <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><span>プレビューで編集する箇所をクリック</span></div>
+  <section class="card" data-card="text" aria-labelledby="textHead"><div class="cardHead" id="textHead"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章<span class="badge" data-for="text">未反映</span></div>
+   <p id="fragmentHint" class="msg" hidden>この部分の文字だけを変えます。段落全体の書式は変更できません。</p>
+   <textarea id="value" disabled aria-label="選択した文章"></textarea>
+   <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+  </section>
   <section id="tablePanel" class="card" aria-labelledby="tableHead" hidden>
-   <div class="cardHead" id="tableHead">表</div>
+   <div class="cardHead" id="tableHead"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>表</div>
    <p id="tablePosition" class="msg"></p>
    <fieldset id="tableFields" disabled>
+    <div id="tableInput" hidden>
+     <label class="fld"><span class="lab">セルの文章</span><textarea id="tableValue"></textarea></label>
+     <div class="row actions"><span class="actLabel grow">未反映：セルの文章</span><button id="tableClear" type="button" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="tableApply" type="button" class="primary" data-table-action="fill"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+    </div>
     <div id="tablePicker" hidden>
      <div class="styleGrid">
       <label class="fld"><span class="lab">行番号</span><input id="tableRowNumber" type="number" min="1" value="1" required></label>
@@ -288,18 +315,14 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
     <div class="row" id="tableRowActions" role="group" aria-label="行の操作" hidden>
      <button type="button" data-table-action="row-before">上に行を追加</button>
      <button type="button" data-table-action="row-after">下に行を追加</button>
-     <button type="button" data-table-action="row-delete">行を削除</button>
+     <button type="button" class="danger push" data-table-action="row-delete">行を削除</button>
     </div>
     <div class="row" id="tableColumnActions" role="group" aria-label="列の操作" hidden>
      <button type="button" data-table-action="column-before">左に列を追加</button>
      <button type="button" data-table-action="column-after">右に列を追加</button>
-     <button type="button" data-table-action="column-delete">列を削除</button>
+     <button type="button" class="danger push" data-table-action="column-delete">列を削除</button>
     </div>
-    <div id="tableInput" hidden>
-     <label class="fld"><span class="lab">空欄セルの内容</span><textarea id="tableValue"></textarea></label>
-     <div class="row"><span class="grow"></span><button id="tableClear" type="button" class="ghost">取り消し</button><button id="tableApply" type="button" class="primary" data-table-action="fill">反映</button></div>
-    </div>
-    <details id="tableBorderPanel" hidden><summary>罫線</summary>
+    <details id="tableBorderPanel" hidden><summary class="sub">罫線<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
      <p id="tableBorderScope" class="msg"></p>
      <div class="row"><button id="tableBorderAll" type="button">全罫線</button><button id="tableBorderOuter" type="button">外枠だけ</button><button id="tableBorderNone" type="button">罫線なし</button></div>
      <div class="styleGrid" role="group" aria-label="変更する罫線">
@@ -312,15 +335,10 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
      </div>
      <div class="styleGrid"><label class="fld"><span class="lab">種類</span><select id="tableBorderKind"><option value="solid">実線</option><option value="dashed">破線</option><option value="dotted">点線</option><option value="double">二重線</option></select></label><label class="fld"><span class="lab">太さ（px）</span><input id="tableBorderWidth" type="number" min="1" max="12" step="1" value="1"></label><label class="fld"><span class="lab">色</span><input id="tableBorderColor" type="color" value="#334155"></label></div>
      <p class="msg">隣接セル・行・表のCSSや border-collapse により、指定しても線が残る場合があります。</p>
-     <div class="row"><span class="grow"></span><button id="tableBorderClear" type="button" class="ghost">クリア</button><button id="tableBorderApply" type="button" class="primary">罫線を反映</button></div>
+     <div class="row actions"><span class="actLabel grow">未反映：罫線</span><button id="tableBorderClear" type="button" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="tableBorderApply" type="button" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>罫線を反映</button></div>
     </details>
    </fieldset>
    <p id="tableStatus" class="msg" role="status" aria-live="polite"></p>
-  </section>
-  <section class="card" data-card="text" aria-labelledby="textHead"><div class="cardHead" id="textHead"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章<span class="badge" data-for="text">未反映</span></div>
-   <p id="fragmentHint" class="msg" hidden>文章の一部分を選択中です。既存の装飾を保持して文字だけを変更します。</p>
-   <textarea id="value" disabled aria-label="選択した文章"></textarea>
-   <div class="row"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
   </section>
   <details id="stylePanel" class="card" open><summary class="cardHead" title="空欄・「変更しない」は現在の指定を維持します"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg><span id="stylePanelLabel">文字・デザイン</span><span class="badge" data-for="design">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
    <fieldset id="styleFields" disabled>
@@ -345,7 +363,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
      <label class="fld" title="不透明度（0＝透明〜1＝不透明）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-opacity"/></svg>不透明度</span><span class="ctl"><input id="opacity" type="number" min="0" max="1" step="0.05" placeholder="変更なし" aria-label="不透明度（0〜1）"><button type="button" class="step" data-step-for="opacity" data-dir="-1" aria-label="不透明度を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="opacity" data-dir="1" aria-label="不透明度を上げる" title="現在の値から上げる">＋</button></span></label>
      <label class="fld" title="角丸（0〜500px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-radius"/></svg>角丸</span><span class="ctl"><input id="borderRadius" type="number" min="0" max="500" step="1" placeholder="変更なし" aria-label="角丸（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="borderRadius" data-dir="-1" aria-label="角丸を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="borderRadius" data-dir="1" aria-label="角丸を上げる" title="現在の値から上げる">＋</button></span></label>
     </div>
-    <details id="boxLayout" open><summary>余白・大きさ</summary>
+    <details id="boxLayout" open><summary class="sub">余白・大きさ<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
       <h4 class="grpTitle">寸法</h4>
       <div class="styleGrid" role="group" aria-label="寸法">
        <label class="fld"><span class="lab">幅</span><span class="ctl"><input id="boxWidth" type="number" min="0" max="10000" step="any" placeholder="変更なし" aria-label="幅（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="boxWidth" data-dir="-1" aria-label="幅を減らす">−</button><button type="button" class="step" data-step-for="boxWidth" data-dir="1" aria-label="幅を増やす">＋</button></span></label>
@@ -366,7 +384,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
        <label class="fld"><span class="lab">左</span><span class="ctl"><input id="marginLeft" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（左）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginLeft" data-dir="-1" aria-label="外側の余白（左）を減らす">−</button><button type="button" class="step" data-step-for="marginLeft" data-dir="1" aria-label="外側の余白（左）を増やす">＋</button></span></label>
       </div>
     </details>
-    <details id="borderLayout" hidden><summary>枠線・見出し下の線</summary>
+    <details id="borderLayout" hidden><summary class="sub">枠線・見出し下の線<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
       <p class="msg">変更する辺を指定します。「非表示」は線を消す指定を追加します。</p>
       <div class="row" role="group" aria-label="枠線の一括指定"><button id="borderAll" type="button">四辺</button><button id="borderBottomOnly" type="button">下辺だけ</button><button id="borderNone" type="button">全辺非表示</button></div>
       <div class="styleGrid" role="group" aria-label="各辺の操作">
@@ -382,12 +400,12 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
       </div>
       <p id="borderCurrent" class="msg" aria-live="polite"></p>
     </details>
-    <div class="row"><span class="grow"></span><button id="styleClear" type="button" class="ghost" title="入力をクリア"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="styleApply" type="button" class="primary" title="デザインを反映"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+    <div class="actions"><div class="row"><span class="actLabel grow" id="styleActLabel">未反映：文字・デザイン</span><button id="styleClear" type="button" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="styleApply" type="button" class="primary" title="デザインを反映"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+    <p id="styleStatus" class="msg" role="status" aria-live="polite">文章要素を選択してください。</p></div>
    </fieldset>
-   <p id="styleStatus" class="msg" role="status" aria-live="polite">文章要素を選択してください。</p>
   </details>
   <section id="imagePanel" class="card" aria-labelledby="imageHead" hidden>
-   <div class="cardHead" id="imageHead">画像<span class="badge" data-for="image">未反映</span></div>
+   <div class="cardHead" id="imageHead"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像<span class="badge" data-for="image">未反映</span></div>
    <fieldset id="imageFields" disabled>
     <label class="fld"><span class="lab">差し替え（PNG・JPEG・WebP）</span><input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
     <h3 class="grpTitle">大きさ（縦横比を維持）</h3>
@@ -395,14 +413,12 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
      <label class="fld"><span class="lab">基準</span><select id="imageAxis"><option value="width">幅</option><option value="height">高さ</option></select></label>
      <label class="fld"><span class="lab">サイズ</span><span class="ctl"><input id="imageSize" type="number" min="1" max="10000" step="any" placeholder="変更なし" aria-label="画像のサイズ（px）"><span class="unit" aria-hidden="true">px</span></span></label>
     </div>
-    <div class="row"><span class="grow"></span><button id="imageClear" type="button" class="ghost">クリア</button><button id="imageApply" type="button" class="primary">反映</button></div>
+    <div class="actions"><div class="row"><span class="actLabel grow">未反映：画像</span><button id="imageClear" type="button" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="imageApply" type="button" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+    <p id="imageStatus" class="msg" role="status"></p></div>
    </fieldset>
-   <p id="imageStatus" class="msg" role="status"></p>
   </section>
   <section id="linePanel" class="card" hidden aria-labelledby="lineHead">
-   <div class="cardHead" id="lineHead">区切り線</div>
-   <p class="msg">選択したブロックと同じ階層に挿入します。</p>
-   <div class="row"><button id="lineBefore" type="button">前に追加</button><button id="lineAfter" type="button">後ろに追加</button><button id="lineDelete" type="button" hidden>区切り線を削除</button></div>
+   <div class="row lineRow"><span class="cardHead" id="lineHead" title="選択したブロックと同じ階層に区切り線を挿入します"><svg class="ic" aria-hidden="true"><use href="#i-line"/></svg>区切り線</span><span class="grow"></span><button id="lineBefore" type="button">前に追加</button><button id="lineAfter" type="button">後ろに追加</button><button id="lineDelete" type="button" class="danger" hidden>区切り線を削除</button></div>
    <p id="lineStatus" class="msg" role="status" aria-live="polite"></p>
   </section>
  </aside>
@@ -473,7 +489,7 @@ function scheduleCode(){cancelCode();if(pasteDialog.open||designDirty()||tableDi
 // Convert a normalized textarea position back to the original raw string. Preserve unchanged bytes/line endings.
 function rawOffset(raw,offset){let i=0,n=0;while(i<raw.length&&n<offset){if(raw[i]==='\r'&&raw[i+1]==='\n')i++;i++;n++}return i}
 function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';return raw.slice(0,a)+edited.slice(d.start,d.endB).replace(/\n/g,lineBreak)+raw.slice(b)}
-function applyCode(group=null){cancelCode();if(designDirty()||pending||codeComposing||textDirty()||tableDirty()||tableComposing)return;if(!codeDirty())return;if(codeBase!==source){$('codeStatus').textContent='元のソースが変わりました。コード入力を取り消してから再編集してください。';return}try{const next=codeCandidate(source,$('code').value);validateInput(next);commitChange(next,group);trusted=false;render('コードを反映しました。プレビューを再読み込みし、資料のJSを停止しました。',true);$('codeStatus').textContent='コードを反映しました（資料のJSは停止）。'}catch(err){$('codeStatus').textContent='反映できません：'+err.message;refreshEditState()}}
+function applyCode(group=null){cancelCode();if(designDirty()||pending||codeComposing||textDirty()||tableDirty()||tableComposing)return;if(!codeDirty())return;if(codeBase!==source){$('codeStatus').textContent='元のソースが変わりました。コード入力をクリアしてから再編集してください。';return}try{const next=codeCandidate(source,$('code').value);validateInput(next);commitChange(next,group);trusted=false;render('コードを反映しました。プレビューを再読み込みし、資料のJSを停止しました。',true);$('codeStatus').textContent='コードを反映しました（資料のJSは停止）。'}catch(err){$('codeStatus').textContent='反映できません：'+err.message;refreshEditState()}}
 function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){$('codeStatus').textContent='検索する文字列を入力してください。';return}const v=box.value;let at=direction>0?v.indexOf(q,box.selectionEnd):box.selectionStart>0?v.lastIndexOf(q,box.selectionStart-1):-1;if(at<0)at=direction>0?v.indexOf(q):v.lastIndexOf(q);if(at<0){$('codeStatus').textContent='一致する文字列がありません。';return}box.focus();box.setSelectionRange(at,at+q.length);const line=v.slice(0,at).split('\n').length;box.scrollTop=Math.max(0,(line-3)*parseFloat(getComputedStyle(box).lineHeight||'16')||0);$('codeStatus').textContent=line+'行目に一致（文字列の完全一致）。'}
  function showSelectedCode(){
   if(!selected||pending||draftDirty())return;
@@ -1578,7 +1594,7 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
    const allowed=d.tableChild===true?selected.tag==='table'&&selected.table?.cells?.some(row=>row.includes(d.id)):selected.parents.some(p=>p.id===d.id);
    if(!allowed)return;
   }
-  if(codeDirty()){$('status').textContent='コードを反映または取り消してから選択してください。';return}
+  if(codeDirty()){$('status').textContent='コードを反映またはクリアしてから選択してください。';return}
   if(selected?.id===d.id&&selected.kind===d.selection&&selected.node===(d.node??null)&&selected.old===d.value){updateSelectionStyle(d.current);syncChrome();return}
   if(!discardDraftOK())return;
   try{
@@ -1605,7 +1621,7 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
    $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
    $('value').value=isText?d.value:'';
    $('value').disabled=!isText;
-   $('status').textContent=isText?'選択中。変更を反映すると元ソースを照合します。':kind==='box'?'開始タグを特定しました。右のデザイン欄で調整できます。':kind==='table'?'表を選択しました。':'開始タグを特定しました。コード欄で確認できます。';
+   $('status').textContent=isText?'文章を選択しました。右の欄で修正できます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右のデザインで色や余白を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':'選択しました。';
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPath').querySelector('button:last-of-type')||$('showElementCode')).focus();
@@ -1621,7 +1637,7 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
    if(d.kind==='selected'){acceptSelection(d);return}
    if(d.kind==='parent-unavailable'&&selected?.id===d.from){$('status').textContent='表示要素が変化したため、親を選択できません。';return}
    if(d.kind==='unselected'){
-    if(codeDirty()){$('status').textContent='コードを反映または取り消してから選択してください。';return}
+    if(codeDirty()){$('status').textContent='コードを反映またはクリアしてから選択してください。';return}
     if(!discardDraftOK())return;
     clearSelection(trusted&&d.table===true?'表編集は資料のJSを停止してから行ってください。':'この要素は直接編集できません。別の要素を選択してください。');
     return;
@@ -1641,17 +1657,17 @@ function render(msg,keepCodeGroup=false,position=null){cancelText();cancelCode()
     const isImage=pending.kind==='image';
     pending=null;clearDesign();refresh();
     if(isImage){
-     $('imageStatus').textContent=d.matches===true?'画像を反映しました（再読み込みなし）。':'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。';
+     $('imageStatus').textContent=d.matches===true?'画像を反映しました。':'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。';
      return;
     }
-   $('styleStatus').textContent=d.matches===true?'デザインを反映しました（再読み込みなし）。':selected.kind==='box'?'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。':'ソースに反映しました。既存CSS・継承・演出により表示が異なる場合があります。';
+   $('styleStatus').textContent=d.matches===true?'デザインを反映しました。':selected.kind==='box'?'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。':'ソースに反映しました。既存CSS・継承・演出により表示が異なる場合があります。';
    return;
   }
   if(d.kind==='patched'&&pending.kind===undefined){
    clearTimeout(pending.timer);
    if(source!==pending.before||!selected||selected.id!==pending.id||selected.node!==pending.node||(pending.node!==null&&d.node!==pending.node)){render('変更状態が一致しないため更新を中止しました。',false,previewScroll);return}
    commitChange(pending.next,pending.group);selected.old=pending.value;rendered=source;pending=null;
-   $('value').disabled=$('apply').disabled=false;$('status').textContent='部分更新完了（再読み込みなし）';refresh();if(textDirty())scheduleText();
+   $('value').disabled=$('apply').disabled=false;$('status').textContent='反映しました。';refresh();if(textDirty())scheduleText();
   }else if(d.kind==='reject'){render('表示要素が変化したため更新を中止しました。',false,previewScroll)}
  });
 function applyText(group=null){cancelText();if(tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
@@ -1685,7 +1701,7 @@ pasteSource.oninput=()=>{pasteError.textContent=''};
 $('pasteLoad').onclick=()=>{if(pending){pasteError.textContent='部分更新中です。';return}try{const raw=pasteSource.value;if(new TextEncoder().encode(raw).length>MAX)throw Error('検証版の上限は2MiBです。');const s=unwrapHtmlFence(raw);validateInput(s);if(!discardOK())return;++loadEpoch;acceptInput(s,'pasted.html');pasteDialog.close();pasteSource.value='';pasteError.textContent=''}catch(err){pasteError.textContent='読み込みできません：'+err.message}};
 $('open').onclick=()=>$('file').click();$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
 $('safe').onclick=()=>{if(pending||!trusted||!discardDraftOK())return;trusted=false;render()};$('trusted').onclick=()=>{if(!pending&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){trusted=true;render()}};
-$('reset').onclick=()=>{if(pending)return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original);trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending)return;if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='別名保存を開始しました。ダウンロード完了は保存先で確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
+$('reset').onclick=()=>{if(pending)return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original);trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending)return;if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
 function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()}
 for(const id of [...borderIds,'borderKind','borderWidth','borderColor'])$(id).addEventListener('input',borderChanged);
@@ -1705,7 +1721,7 @@ $('code').addEventListener('compositionstart',()=>{codeComposing=true;cancelCode
 $('code').addEventListener('compositionend',()=>{codeComposing=false;nextGroup('code');refreshEditState();scheduleCode()});
 $('code').addEventListener('blur',()=>{codeGroup=null});
 $('codeLive').onchange=()=>{cancelCode();codeGroup=null;if($('codeLive').checked)scheduleCode();refreshEditState()};
-$('codeApply').onclick=()=>applyCode(null);$('codeDiscard').onclick=()=>{cancelCode();codeGroup=null;syncCode(true);$('codeStatus').textContent='未反映のコード入力を取り消しました。';refreshEditState()};
+$('codeApply').onclick=()=>applyCode(null);$('codeDiscard').onclick=()=>{cancelCode();codeGroup=null;syncCode(true);$('codeStatus').textContent='未反映のコード入力をクリアしました。';refreshEditState()};
 $('findPrev').onclick=()=>findCode(-1);$('findNext').onclick=()=>findCode(1);$('codeSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findCode(e.shiftKey?-1:1)}};
 for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('input',()=>{
   imageDraftVersion++;imageReading=null;$('imageStatus').textContent='';cancelCode();refreshEditState();
@@ -1765,8 +1781,12 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
  $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
   $('selKindText').textContent=selected?(selected.kind==='fragment'?'文章の一部分':tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
   $('showElementCode').hidden=!selected||textSelection();
-  $('stylePanelLabel').textContent=selected?.kind==='box'?'デザイン':'文字・デザイン';
- syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncBorder();syncHighlight()}
+  $('stylePanelLabel').textContent=selected?.kind==='box'?'デザイン':'文字・デザイン';$('styleActLabel').textContent='未反映：'+$('stylePanelLabel').textContent;
+  set('tableInputDirty',!!selected?.table?.empty&&$('tableValue').value!=='');set('tableBorderDirty',!!selected?.table&&tableBorderDirty());
+ syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncBorder();syncHighlight();syncPanelScroll()}
+// A new selection starts at the top of the panel, so the first card is always in view.
+let panelSelection='';
+function syncPanelScroll(){const k=selected?session+'|'+selected.id+'|'+selected.kind+'|'+(selected.node??''):'';if(k===panelSelection)return;panelSelection=k;document.querySelector('aside').scrollTop=0}
 let highlighted='';
 function syncHighlight(){if(!ready||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id+'|'+(selected.node??''):'');if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null,node:selected?.node??null},'*')}
 // The color picker only assists the HEX field: it writes a value only when the user picks a color. Empty still means "no change".
@@ -1806,9 +1826,11 @@ function currentValues(){if(!selStyle||selStyle.session!==session||!selected||se
   }
   return o}
  const optionLabels={fontWeight:{bold:'太字',normal:'標準'},fontStyle:{italic:'斜体',normal:'標準'},underline:{underline:'あり',none:'なし'},textAlign:{left:'左',center:'中央',right:'右',justify:'両端'}};
+ // The current value is shown beside the label so the first option can stay short ("変更しない").
+ for(const id of Object.keys(optionLabels)){const now=document.createElement('span');now.className='now';now.id=id+'Now';$(id).closest('.fld').querySelector('.lab').append(now)}
 function syncCurrent(){const now=currentValues();
  for(const id of ['fontSize','lineHeight','opacity','borderRadius','fontColor','bgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}
- for(const id of Object.keys(optionLabels)){const v=now?.[id],first=$(id).options[0];first.textContent=v&&optionLabels[id][v]?'現在：'+optionLabels[id][v]+'（変更しない）':'変更しない'}}
+ for(const id of Object.keys(optionLabels)){const v=now?.[id];$(id).options[0].textContent='変更しない';$(id+'Now').textContent=v&&optionLabels[id][v]?'現在：'+optionLabels[id][v]:''}}
 // Step from the field value, or from the current rendered value when the field is empty. Writes only on an explicit click.
  const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],opacity:[0.1,0,1],borderRadius:[2,0,500]};
  for(const [id,property,,min,max] of boxLayoutSpec)stepSpec[id]=[property==='width'||property==='height'?10:2,min,max];
@@ -1829,7 +1851,7 @@ window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.content
  });
 setZoom(1);
 // Message tone is derived from the existing message text, for display only.
-function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|許可されませんでした|変わりました|異なる場合|表示が指定と異なります|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
+function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|クリアしてから|許可されませんでした|変わりました|異なる場合|表示が指定と異なります|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
 for(const id of ['status','styleStatus','codeStatus','imageStatus','tableStatus','tablePosition','lineStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
 render();
 </script></body></html>

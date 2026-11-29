@@ -121,7 +121,7 @@ async function clickParagraphBlank(target) {
 async function manualText(page, text) {
   await field(page, 'value').fill(text);
   await click(page, 'apply');
-  await status(page, 'status', /部分更新完了/);
+  await status(page, 'status', /^反映しました。/);
 }
 
 function answer(page, accept, pattern, type = 'confirm') {
@@ -225,7 +225,7 @@ test('03 文章手動編集・装飾と特殊文字・差分・原本復元', as
   assert.equal(await source(page), raw);
   await screenshot(page, '04-text-edit');
   await click(page, 'apply');
-  await status(page, 'status', /部分更新完了/);
+  await status(page, 'status', /^反映しました。/);
   const edited = raw.replace('<h1>業務改善</h1>', '<h1>業務改善 &amp; &lt;試作&gt; 😀</h1>');
   assert.equal(await source(page), edited);
   assert.equal(await preview(page).locator('h1').innerText(), '業務改善 & <試作> 😀');
@@ -475,7 +475,7 @@ test('11 コード選択連携・検索・手動反映・取り消し', async (p
   await code.fill((await code.inputValue()).replace('業務改善', 'コードから編集'));
   assert.equal(await field(page, 'value').evaluate((el) => el.readOnly), true);
   await preview(page).locator('section:first-child p').first().click();
-  await status(page, 'status', /コードを反映または取り消して/);
+  await status(page, 'status', /コードを反映またはクリアして/);
   await click(page, 'codeDiscard');
   assert.equal(await source(page), raw);
   const changed = (await code.inputValue()).replace('業務改善', '反映したコード');
@@ -793,8 +793,9 @@ test('23 選択した要素の現在値表示と現在値からの増減', async
   await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 22'));
   assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #336699');
   assert.equal(await field(page, 'lineHeight').getAttribute('placeholder'), '現在 1.5');
-  assert.equal(await field(page, 'fontWeight').locator('option').first().innerText(), '現在：太字（変更しない）');
-  assert.equal(await field(page, 'textAlign').locator('option').first().innerText(), '現在：中央（変更しない）');
+  assert.equal(await field(page, 'fontWeight').locator('option').first().innerText(), '変更しない');
+  assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：太字');
+  assert.equal(await field(page, 'textAlignNow').innerText(), '現在：中央');
   // Current values are hints only: nothing is written and the draft stays clean.
   assert.equal(await field(page, 'fontSize').inputValue(), '');
   assert.equal(await field(page, 'styleApply').isDisabled(), true);
@@ -811,7 +812,7 @@ test('23 選択した要素の現在値表示と現在値からの増減', async
   assert.match(await source(page), /style="font-size: 26px; line-height: 1\.4;"/);
   await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 26'));
   await pick(page, '#plain', '標準の段落');
-  await until(async () => assert.equal(await field(page, 'fontWeight').locator('option').first().innerText(), '現在：標準（変更しない）'));
+  await until(async () => assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：標準'));
   assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 16');
   await click(page, 'reset');
 });
@@ -885,7 +886,7 @@ test('25 親要素の選択・同じ開始タグの識別・未反映入力の�
     return mark?.style.display === 'block' && Math.abs(mark.getBoundingClientRect().top - r.top) < 1;
   }), true));
   await preview(page).locator('.card').first().click({ position: { x: 5, y: 5 } });
-  await until(async () => assert.match(await field(page, 'status').innerText(), /開始タグを特定/));
+  await until(async () => assert.match(await field(page, 'status').innerText(), /ブロックを選択しました/));
   await click(page, 'showElementCode');
   assert.deepEqual(await selectedCode(), [raw.indexOf(tag, raw.indexOf('-->')), tag]);
   await path.getByRole('button', { name: 'セクション' }).click();
@@ -1800,13 +1801,13 @@ test('48 複数行の範囲表示・IMEとリアルタイム更新', async (page
   } finally {
     await cdp.detach();
   }
-  await status(page,'status',/部分更新完了/);
+  await status(page,'status',/^反映しました。/);
   const edited=raw.replace(long,'確定した日本語の文章');
   assert.equal(await source(page),edited);
   await history(page,1,0);
   await pickFragment(page,'#wrap',2,' 最後');
   await field(page,'value').fill(' 最後の文');
-  await status(page,'status',/部分更新完了/);
+  await status(page,'status',/^反映しました。/);
   assert.equal(await source(page),edited.replace('</strong> 最後','</strong> 最後の文'));
   await history(page,2,0);
 });
@@ -1910,7 +1911,7 @@ test('51 改行文字参照を含む文章の選択・元ソース移動・保�
   await loadPayload(page, 'mixed-cr.html', Buffer.from(raw));
   await field(page, 'live').uncheck();
   await clickFragment(page, '#mixed', 0);
-  await status(page, 'status', /選択中/);
+  await status(page, 'status', /文章を選択しました/);
   await status(page, 'selKindText', /文章の一部分/);
   assert.equal(await field(page, 'value').inputValue(), '  A\nB >  ');
   await click(page, 'showCode');
@@ -1930,6 +1931,81 @@ test('51 改行文字参照を含む文章の選択・元ソース移動・保�
   await status(page, 'status', /表示要素が変化したため/);
   assert.equal(await source(page), expected);
   await history(page, 1, 0);
+});
+
+// 0.1 final UI: shared fixture and helpers for cases 52-56.
+const uiDeck = html('<style>body{margin:0;font:18px system-ui,sans-serif}.slide{width:1200px;padding:40px;margin:0 auto}.box{padding:20px;background:#eef3fb}table{border-collapse:collapse;margin-top:16px}td{border:1px solid #94a3b8;padding:8px 14px;min-width:80px;height:24px}</style>' +
+  '<section class="slide"><h1 id="title">業務改善報告</h1><p id="lead">窓口業務の<strong>待ち時間</strong>を半減しました。</p><div class="box" id="box"><p id="inner">予約制を導入</p></div>' +
+  '<table id="tbl"><tbody><tr><td id="c1">平均待ち時間</td><td id="c2"></td></tr><tr><td id="c3">来庁者数</td><td id="c4">増加</td></tr></tbody></table></section>');
+// The control is inside the viewport and is the topmost element at its centre (not covered by a pinned bar).
+async function reachable(page, id) {
+  return page.locator('#' + id).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return r.top >= 0 && r.bottom <= innerHeight && (hit === el || el.contains(hit));
+  });
+}
+const pinnedBars = (page) => page.evaluate(() => Array.from(document.querySelectorAll('aside .actions')).filter((el) => getComputedStyle(el).position === 'sticky' && el.offsetParent !== null).length);
+
+test('53 未反映の操作行の固定表示・重なり・状態バー', async (page) => {
+  for (const [width, height] of [[1366, 768], [1093, 614]]) {
+    await page.setViewportSize({ width, height });
+    if (width !== 1366) page.once('dialog', (dialog) => dialog.accept());
+    await paste(page, uiDeck);
+    await pick(page, '#title', '業務改善報告');
+    assert.equal(await pinnedBars(page), 0);
+    await field(page, 'fontSize').fill('40');
+    assert.equal(await pinnedBars(page), 1);
+    assert.equal(await field(page, 'styleActLabel').innerText(), '未反映：文字・デザイン');
+    assert.equal(await reachable(page, 'styleApply'), true, 'styleApply ' + width);
+    assert.equal(await reachable(page, 'fontSize'), true, 'fontSize ' + width);
+    await field(page, 'fontSize').fill('999');
+    await click(page, 'styleApply');
+    await until(async () => assert.equal(await reachable(page, 'styleStatus'), true));
+    await field(page, 'fontSize').fill('40');
+    await click(page, 'styleApply');
+    await status(page, 'styleStatus', /デザインを反映しました/);
+    assert.equal(await pinnedBars(page), 0);
+    // Box: the layout fields make the card long.
+    await preview(page).locator('#box').click({ position: { x: 4, y: 4 } });
+    await status(page, 'status', /ブロックを選択しました/);
+    await field(page, 'marginBottom').fill('8');
+    assert.equal(await reachable(page, 'styleApply'), true, 'box ' + width);
+    await click(page, 'styleClear');
+    // A cell with text: the text card comes first and stays reachable.
+    await pick(page, '#c1', '平均待ち時間');
+    assert.equal(await reachable(page, 'value'), true, 'cell value ' + width);
+    assert.equal(await reachable(page, 'apply'), true, 'cell apply ' + width);
+    // An empty cell: the cell input is at the top of the table card.
+    await preview(page).locator('#c2').click();
+    await status(page, 'status', /表のセルを選択しました/);
+    await field(page, 'tableValue').fill('—');
+    assert.equal(await pinnedBars(page), 1);
+    assert.equal(await reachable(page, 'tableApply'), true, 'tableApply ' + width);
+    await click(page, 'tableClear');
+    // Borders of the cell.
+    if (!(await field(page, 'tableBorderAll').isVisible())) await field(page, 'tableBorderPanel').locator('summary').click();
+    await click(page, 'tableBorderAll');
+    assert.equal(await pinnedBars(page), 1);
+    assert.equal(await reachable(page, 'tableBorderApply'), true, 'tableBorderApply ' + width);
+    await click(page, 'tableBorderClear');
+    assert.equal(await pinnedBars(page), 0);
+  }
+  // Narrow layout: the page scrolls and the status bar is pinned to the bottom.
+  await page.setViewportSize({ width: 760, height: 900 });
+  page.once('dialog', (dialog) => dialog.accept());
+  await paste(page, uiDeck);
+  await pick(page, '#title', '業務改善報告');
+  await field(page, 'fontSize').fill('40');
+  await field(page, 'fontSize').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  assert.equal(await reachable(page, 'styleApply'), true, 'narrow styleApply');
+  const footerTop = await page.locator('footer').evaluate((el) => el.getBoundingClientRect().top);
+  const barBottom = await page.locator('#stylePanel .actions').evaluate((el) => el.getBoundingClientRect().bottom);
+  assert.ok(barBottom <= footerTop + 1, 'pinned bar overlaps the status bar');
+  // Tab order is unchanged: from the font size field the next stops stay inside the design card.
+  await field(page, 'fontSize').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.closest('#stylePanel') !== null), true);
 });
 
 async function main() {
