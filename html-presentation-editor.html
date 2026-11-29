@@ -42,14 +42,14 @@ function diffRange(before,after){
  if(endA<before.length&&endB<after.length&&(/[\uDC00-\uDFFF]/.test(before[endA])||/[\uDC00-\uDFFF]/.test(after[endB]))){endA++;endB++}
  return {start,endA,endB}
 }
-const history=makeHistory();
-function commitChange(next){if(next===source)return false;if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');history.commit(source,next);source=next;return true}
+const editHistory=makeHistory();
+function commitChange(next){if(next===source)return false;if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');editHistory.commit(source,next);source=next;return true}
 function draftDirty(){return !!selected&&$('value').value!==selected.old}
 function discardDraftOK(){return !draftDirty()||confirm('まだ反映していない入力を破棄しますか？')}
-function refreshEditState(){const h=history.state(),busy=!!pending;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';}
-function moveHistory(direction){if(pending||!discardDraftOK())return;const next=direction==='undo'?history.undo(source):history.redo(source);if(next===null)return;source=next;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。')}
+function refreshEditState(){const h=editHistory.state(),busy=!!pending;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;$('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';}
+function moveHistory(direction){if(pending||!discardDraftOK())return;const next=direction==='undo'?editHistory.undo(source):editHistory.redo(source);if(next===null)return;source=next;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。')}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
- $('diffSummary').textContent=same?'原本からの変更はありません。':'変更を含む範囲：先頭から '+d.start+' UTF-16文字位置 / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
+ $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
  for(const [id,v,end] of [['diffBefore',original,d.endA],['diffAfter',source,d.endB]]){
   const el=$(id);el.replaceChildren();if(same){el.textContent='変更なし';continue}
   const clipStart=Math.max(0,d.start-100),clipEnd=Math.min(v.length,end+100);
@@ -104,8 +104,8 @@ $('apply').onclick=()=>{if(!selected||pending||!ready||rendered!==source)return;
 function discardOK(){return (source===saved&&!draftDirty())||confirm('原本との差分や未反映の入力を破棄しますか？')}
 // Both file and clipboard-text input share the same compatibility checks.
 function validateInput(s){if(!s.trim())throw Error('HTMLソースを入力してください。');if(new TextEncoder().encode(s).length>MAX)throw Error('検証版の上限は2MiBです。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!/<!doctype\s+html\b|<html\b/i.test(s))throw Error('完全なHTML文書を対象とします。');}
-function acceptInput(s,inputName){history.clear();source=original=saved=s;name=inputName;trusted=false;render()}
-async function loadFile(file){if(!file||pending)return;if(!/\.html?$/i.test(file.name)){ $('status').textContent='HTMLファイルを選択してください。';return}if(file.size>MAX){$('status').textContent='検証版の上限は2MiBです。';return}if(!discardOK())return;const epoch=++loadEpoch, previous=source, previousSession=session;try{const bytes=await file.arrayBuffer(),s=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);if(epoch!==loadEpoch)return;if(source!==previous||session!==previousSession||pending||draftDirty()){$('status').textContent='読み込み中に資料が変化したため中止しました。';return}validateInput(s);acceptInput(s,file.name)}catch(err){$('status').textContent='読み込みできません：'+err.message}}
+function acceptInput(s,inputName){editHistory.clear();source=original=saved=s;name=inputName;trusted=false;render()}
+async function loadFile(file){if(!file||pending)return;if(!/\.html?$/i.test(file.name)){ $('status').textContent='HTMLファイルを選択してください。';return}if(file.size>MAX){$('status').textContent='検証版の上限は2MiBです。';return}if(!discardOK())return;const epoch=++loadEpoch, previous=source, previousSession=session, previousSelection=selected, previousDraft=$('value').value;try{const bytes=await file.arrayBuffer(),s=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);if(epoch!==loadEpoch)return;if(source!==previous||session!==previousSession||pending||selected!==previousSelection||$('value').value!==previousDraft){$('status').textContent='読み込み中に資料が変化したため中止しました。';return}validateInput(s);acceptInput(s,file.name)}catch(err){$('status').textContent='読み込みできません：'+err.message}}
 function unwrapHtmlFence(s){const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);return match?match[1]:s}
 const pasteDialog=$('pasteDialog'),pasteSource=$('pasteSource'),pasteError=$('pasteError');
 $('paste').onclick=()=>{if(pending){$('status').textContent='部分更新の完了後に貼り付けてください。';return}++loadEpoch;pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
