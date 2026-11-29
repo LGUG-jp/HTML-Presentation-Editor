@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a10-dev.1</title>
+<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HTMLプレゼンテーションエディター 0.1a10</title>
 <style>
 :root{--bg:#eef1f5;--surface:#fff;--surface-2:#f6f8fb;--text:#1f2a37;--muted:#5b6878;--line:#d5dbe3;--line-strong:#9aa6b5;--accent:#1d5fc4;--accent-strong:#164c9e;--accent-weak:#e7effb;--danger:#b42318;--danger-weak:#fdecea;--warn:#8a5000;--warn-strong:#b45309;--warn-weak:#fff4e0;--ok:#1d7a46;--ok-weak:#e6f4ec;--focus:#1d5fc4;--radius:8px;--ctl:34px;--panel:340px;color-scheme:light}
 *{box-sizing:border-box}
@@ -249,7 +249,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:17px}
 <symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
 </defs></svg>
 <header>
- <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a10 装飾混在文章・検証前">0.1a10-dev.1</span></div>
+ <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a10 技術検証版">0.1a10</span></div>
  <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden><span id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><span class="lbl">ドロップ</span></span></div>
@@ -475,7 +475,37 @@ function rawOffset(raw,offset){let i=0,n=0;while(i<raw.length&&n<offset){if(raw[
 function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';return raw.slice(0,a)+edited.slice(d.start,d.endB).replace(/\n/g,lineBreak)+raw.slice(b)}
 function applyCode(group=null){cancelCode();if(designDirty()||pending||codeComposing||textDirty()||tableDirty()||tableComposing)return;if(!codeDirty())return;if(codeBase!==source){$('codeStatus').textContent='元のソースが変わりました。コード入力を取り消してから再編集してください。';return}try{const next=codeCandidate(source,$('code').value);validateInput(next);commitChange(next,group);trusted=false;render('コードを反映しました。プレビューを再読み込みし、資料のJSを停止しました。',true);$('codeStatus').textContent='コードを反映しました（資料のJSは停止）。'}catch(err){$('codeStatus').textContent='反映できません：'+err.message;refreshEditState()}}
 function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){$('codeStatus').textContent='検索する文字列を入力してください。';return}const v=box.value;let at=direction>0?v.indexOf(q,box.selectionEnd):box.selectionStart>0?v.lastIndexOf(q,box.selectionStart-1):-1;if(at<0)at=direction>0?v.indexOf(q):v.lastIndexOf(q);if(at<0){$('codeStatus').textContent='一致する文字列がありません。';return}box.focus();box.setSelectionRange(at,at+q.length);const line=v.slice(0,at).split('\n').length;box.scrollTop=Math.max(0,(line-3)*parseFloat(getComputedStyle(box).lineHeight||'16')||0);$('codeStatus').textContent=line+'行目に一致（文字列の完全一致）。'}
- function showSelectedCode(){if(!selected||pending||draftDirty())return;try{const isText=textSelection();const range=isText?(selected.kind==='fragment'?locateFragment(source,selected.index,selected.node,selected.old):locate(source,selected.index,selected.old)):selected.source===source?selected.range:null;if(!range)throw Error('元ソースが変わったため、要素を選び直してください。');const box=$('code');$('codePanel').open=true;syncCode();box.focus();const a=normalizeText(source.slice(0,range.start)).length,b=normalizeText(source.slice(0,range.end)).length;box.setSelectionRange(a,b);const line=box.value.slice(0,a).split('\n').length;box.scrollTop=Math.max(0,(line-3)*16);$('codeStatus').textContent=(isText?'選択した文章の元ソース':'選択した要素の開始タグ')+'（'+line+'行目）。'}catch(err){$('status').textContent=err.message}}
+ function showSelectedCode(){
+  if(!selected||pending||draftDirty())return;
+  try{
+   const isText=textSelection();
+   const range=isText?(selected.kind==='fragment'?locateFragment(source,selected.index,selected.node,selected.old):locate(source,selected.index,selected.old)):selected.source===source?selected.range:null;
+   if(!range)throw Error('元ソースが変わったため、要素を選び直してください。');
+   const box=$('code');
+   $('codePanel').open=true;syncCode();box.focus();
+   const start=normalizeText(source.slice(0,range.start)).length,end=normalizeText(source.slice(0,range.end)).length;
+   box.setSelectionRange(start,end);
+   const lines=box.value.slice(0,start).split('\n'),line=lines.length;
+   const style=getComputedStyle(box);
+   box.scrollTop=Math.max(0,(line-3)*parseFloat(style.lineHeight));
+   box.scrollLeft=0;
+   if(box.scrollWidth>box.clientWidth){
+    const meter=document.createElement('canvas').getContext('2d');
+    if(meter){
+     meter.font=style.fontSize+' '+style.fontFamily;
+     const tabWidth=meter.measureText(' ').width*Number(style.tabSize);
+     const parts=lines.at(-1).split('\t');
+     let offset=0;
+     for(const [i,part] of parts.entries()){
+      offset+=meter.measureText(part).width;
+      if(tabWidth>0&&i<parts.length-1)offset=(Math.floor(offset/tabWidth)+1)*tabWidth;
+     }
+     if(offset>box.clientWidth-64)box.scrollLeft=offset-32;
+    }
+   }
+   $('codeStatus').textContent=(isText?'選択した文章の元ソース':'選択した要素の開始タグ')+'（'+line+'行目）。';
+  }catch(err){$('status').textContent=err.message}
+ }
 async function copyCode(){if(pending||draftDirty())return;const value=source;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);$('codeStatus').textContent='確定済みHTMLをコピーしました。';return}}catch{}const box=$('code');$('codePanel').open=true;box.focus();box.select();$('codeStatus').textContent='自動コピーが許可されませんでした。Ctrl+Cで選択中のHTMLをコピーしてください。改行はテキスト欄の形式になります。'}
 function discardDraftOK(){return !draftDirty()||confirm('まだ反映していない入力を破棄しますか？')}
 function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
@@ -555,7 +585,7 @@ const all=d=>Array.from(d.querySelectorAll('*'));
  }
  function designableSelection(){return selected?.kind==='text'||selected?.kind==='box'}
 function escapeText(v){return v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
-function decodeRaw(raw){const t=document.createElement('textarea');t.innerHTML='x'+raw;return t.value.slice(1)}
+function decodeRaw(raw){const t=document.createElement('textarea');t.innerHTML='x'+raw;return t.textContent.slice(1)}
 function sameTree(a,b){return a.documentElement.outerHTML===b.documentElement.outerHTML}
 // Native parser is authoritative. Raw spans are only candidates; a differential parse must prove the exact selected node and no other DOM change.
 function locate(s,index,old){const doc=parse(s), base=all(doc)[index];if(!eligible(base)||base.textContent!==old)throw Error('元ソースに対応する単純な文章ではありません。');
@@ -1353,28 +1383,33 @@ function validScrollSnapshot(v){
    return originals.get(id)===el&&(kinds.get(id)!=='text'||el.childNodes.length===1&&el.firstChild.nodeType===3);
   }
 
+  function fragmentChildren(el,id){
+   const initial=fragmentOriginals.get(id);
+   if(!initial||!selectable(el)||initial.length!==el.childNodes.length||initial.some((node,i)=>el.childNodes[i]!==node)||unique(id)!==el)return null;
+   return initial;
+  }
   function fragmentNode(el,index){
-   if(!el||!Number.isInteger(index))return null;
-   const id=el.getAttribute(attribute),initial=fragmentOriginals.get(id);
-   if(!initial||!fragmentSlots.get(id)?.includes(index)||!selectable(el)||unique(id)!==el||initial.length!==el.childNodes.length||initial.some((n,i)=>el.childNodes[i]!==n))return null;
-   const node=initial[index];
-   return node.nodeType===3&&node.data.trim()?node:null;
+   const id=el?.getAttribute(attribute);
+   if(!fragmentSlots.get(id)?.includes(index))return null;
+   const node=fragmentChildren(el,id)?.[index];
+   return node?.data.trim()?node:null;
   }
   function hitFragment(e){
-   const el=e.target;
-   if(!el?.getAttribute||!fragmentOriginals.has(el.getAttribute(attribute)))return null;
+   const el=e.target,id=el?.getAttribute?.(attribute),slots=fragmentSlots.get(id);
+   const children=slots&&fragmentChildren(el,id);
+   if(!children)return null;
    const inside=node=>textRects(node).some(r=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom);
    const caret=document.caretRangeFromPoint?.(e.clientX,e.clientY),node=caret?.startContainer;
    if(node?.nodeType===3&&node.parentElement===el){
-    const index=Array.prototype.indexOf.call(el.childNodes,node);
-    if(fragmentNode(el,index)===node&&inside(node))return {el,node,index};
+    const index=children.indexOf(node);
+    if(slots.includes(index)&&node.data.trim()&&inside(node))return {el,node,index};
    }
    // Chromium can return a boundary caret instead of the clicked text node.
    // Only fall back to an unambiguous actual text rectangle, never the nearest node.
    let found=null;
-   for(const index of fragmentSlots.get(el.getAttribute(attribute))||[]){
-    const candidate=fragmentNode(el,index);
-    if(!candidate||!inside(candidate))continue;
+   for(const index of slots){
+    const candidate=children[index];
+    if(!candidate.data.trim()||!inside(candidate))continue;
     if(found)return null;
     found={el,node:candidate,index};
    }
@@ -1528,7 +1563,9 @@ function validScrollSnapshot(v){
   readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
   const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   const script=doc.createElement('script');script.setAttribute('nonce',session);script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+');';doc.head.prepend(script);doc.head.prepend(meta);
-  frame.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML;
+  // A character reference can leave a CR in the parsed DOM. Keep it escaped
+  // so reparsing srcdoc preserves the node and attribute values used at verification.
+  frame.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
   return tableMarkup;
  }
 function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
@@ -1716,7 +1753,7 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
    path.append(button,separator);
   }
   const current=document.createElement('span');
-  current.textContent=tagLabels[selected.tag]||'要素';
+  current.textContent=selected.kind==='fragment'?'文章の一部分':tagLabels[selected.tag]||'要素';
   current.setAttribute('aria-current','true');
   path.append(current);
  }

@@ -79,7 +79,7 @@ async function pick(page, selector, expected) {
 }
 
 // Click actual rendered text (not an injected span) using a real pointer event.
-async function clickFragment(page, selector, nodeIndex, line=0) {
+async function fragmentPosition(page, selector, nodeIndex, line=0) {
   const target=preview(page).locator(selector);
   await target.scrollIntoViewIfNeeded();
   const position=await target.evaluate((el,{nodeIndex,line})=>{
@@ -91,15 +91,31 @@ async function clickFragment(page, selector, nodeIndex, line=0) {
     if(!r)throw Error('Missing text rectangle');
     return {x:r.left-b.left-el.clientLeft+r.width/2,y:r.top-b.top-el.clientTop+r.height/2};
   },{nodeIndex,line});
-  await target.click({position});
+  return { target, position };
+}
+async function clickFragment(page, selector, nodeIndex, line=0) {
+  const { target, position } = await fragmentPosition(page, selector, nodeIndex, line);
+  await target.click({ position });
 }
 async function pickFragment(page,selector,nodeIndex,value,line=0){
   await clickFragment(page,selector,nodeIndex,line);
   await status(page,'selKindText',/文章の一部分/);
   await until(async()=>assert.equal(await field(page,'value').inputValue(),value));
 }
-async function clickParagraphBlank(page,target){
-  await target.click({position:await target.evaluate(el=>({x:el.clientWidth-5,y:el.clientHeight/2}))});
+async function clickParagraphBlank(target) {
+  await target.scrollIntoViewIfNeeded();
+  const position = await target.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const x = el.clientWidth - 5, y = el.clientHeight / 2;
+    const clientX = box.left + el.clientLeft + x, clientY = box.top + el.clientTop + y;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const overContent = Array.from(range.getClientRects()).some(r =>
+      clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom);
+    if (overContent || document.elementFromPoint(clientX, clientY) !== el) throw Error('Expected blank paragraph area');
+    return { x, y };
+  });
+  await target.click({ position });
 }
 
 async function manualText(page, text) {
@@ -200,7 +216,7 @@ test('03 文章手動編集・装飾と特殊文字・差分・原本復元', as
   await click(page, 'diff');
   await status(page, 'diffBefore', /^変更なし$/);
   await click(page, 'diffClose');
-  await clickParagraphBlank(page,preview(page).locator('section:first-child p').nth(1));
+  await clickParagraphBlank(preview(page).locator('section:first-child p').nth(1));
   await status(page, 'status', /直接編集できません/);
   await pick(page, 'h1', '業務改善');
   await field(page, 'live').uncheck();
@@ -827,7 +843,7 @@ test('24 プレビューのホバー枠・選択枠と保存内容への非混�
   assert.equal(await source(page), raw);
   assert.doesNotMatch(await source(page), /hpe-mark/);
   // Selecting something not editable clears the selection outline.
-  await clickParagraphBlank(page,preview(page).locator('p', { hasText: '装飾付きの' }));
+  await clickParagraphBlank(preview(page).locator('p', { hasText: '装飾付きの' }));
   await status(page, 'status', /直接編集できません/);
   await until(async () => assert.equal(await (await frame(page)).evaluate(() =>
     Array.from(document.querySelectorAll('hpe-mark')).every((m) => !m.style.outline.includes('solid') || m.style.display === 'none')), true));
@@ -1711,10 +1727,13 @@ test('46 装飾前後の文章を独立編集・装飾と保存バイトの保�
   await f.evaluate(()=>window.qaMixedAnimation=document.querySelector('.spin').getAnimations()[0]);
   const srcdoc=await renderSource(page);
   await pickFragment(page,'#mixed',0,'装飾付きの ');
+  await screenshot(page, '24-mixed-text-selection');
   assert.equal(await field(page,'stylePanel').isVisible(),false);
   assert.equal(await field(page,'fragmentHint').isVisible(),true);
   await click(page,'showCode');
   assert.equal(await field(page,'code').evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'装飾付きの ');
+  assert.ok(await field(page, 'code').evaluate(el => el.scrollLeft > 0), 'The selected text on the long source line is brought into view');
+  await screenshot(page, '25-mixed-text-source');
   await manualText(page,'修正済み & <例> ');
   const first=raw.replace('>装飾付きの <strong>','>修正済み &amp; &lt;例&gt; <strong>');
   assert.equal(await source(page),first);
@@ -1740,6 +1759,9 @@ test('46 装飾前後の文章を独立編集・装飾と保存バイトの保�
 test('47 同じ文章・コメント・文字参照と入れ子装飾の識別', async (page) => {
   const raw=html('<p id="dup">同じ &amp; <!-- コメント --><strong><em>内側</em></strong>同じ &amp; </p><p>同じ &amp; </p>');
   await paste(page,raw);await field(page,'live').uncheck();
+  await pickFragment(page, '#dup', 0, '同じ & ');
+  await click(page, 'showCode');
+  assert.equal(await field(page, 'code').evaluate(el => el.selectionStart), raw.indexOf('同じ &amp; '));
   await pickFragment(page,'#dup',3,'同じ & ');
   await click(page,'showCode');
   const range=await field(page,'code').evaluate(el=>({start:el.selectionStart,text:el.value.slice(el.selectionStart,el.selectionEnd)}));
@@ -1765,12 +1787,19 @@ test('48 複数行の範囲表示・IMEとリアルタイム更新', async (page
   await paste(page,raw);
   await pickFragment(page,'#wrap',0,long,1);
   await until(async()=>assert.ok(await (await frame(page)).evaluate(()=>Array.from(document.querySelectorAll('hpe-mark')).filter(m=>m.style.display==='block'&&m.style.outline.includes('solid')).length>=2)));
-  await field(page,'value').dispatchEvent('compositionstart');
-  await field(page,'value').fill('変換中');
-  await delay(550);assert.equal(await source(page),raw);
-  assert.equal(await field(page,'apply').isDisabled(),true);
-  await field(page,'value').fill('確定した日本語の文章');
-  await field(page,'value').dispatchEvent('compositionend');
+  await field(page, 'value').focus();
+  await page.keyboard.press('ControlOrMeta+A');
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Input.imeSetComposition', { text: 'へんかんちゅう', selectionStart: 7, selectionEnd: 7 });
+    assert.equal(await field(page, 'value').inputValue(), 'へんかんちゅう');
+    await delay(550);
+    assert.equal(await source(page), raw);
+    assert.equal(await field(page, 'apply').isDisabled(), true);
+    await cdp.send('Input.insertText', { text: '確定した日本語の文章' });
+  } finally {
+    await cdp.detach();
+  }
   await status(page,'status',/部分更新完了/);
   const edited=raw.replace(long,'確定した日本語の文章');
   assert.equal(await source(page),edited);
@@ -1805,6 +1834,102 @@ test('49 部分文章の安全な拒否・親要素切替・JS実行時の制限
   await pick(page,'#mixed em','中');
   assert.equal(await field(page,'stylePanel').isVisible(),true);
   assert.equal(await source(page),raw);
+});
+
+test('50 拡大縮小時のクリックと枠の一致・スクロール・表セルへの切替', async (page) => {
+  const long = 'クリックした行を確かめるための文章がここで折り返されます。';
+  const cell = '<td id="cell">' + long + '<strong>強調</strong> 後ろの文字</td>';
+  const raw = html('<style>body{margin:0}#top{height:280px}#bottom{height:2400px}' +
+    '#scroll{width:380px;height:250px;overflow:auto}#scroll>div:first-child{height:100px}' +
+    '#scroll>div:last-child{height:540px}#cell{font:21px/1.4 sans-serif;width:240px;padding:12px}</style>' +
+    '<div id="top"></div><div id="scroll"><div></div><table><tr>' + cell +
+    '<td>隣のセル</td></tr></table><div></div></div><div id="bottom"></div>');
+  await paste(page, raw);
+  await field(page, 'live').uncheck();
+  const position = async () => (await frame(page)).evaluate(() => [scrollY, document.querySelector('#scroll').scrollTop]);
+  const rectangles = async (index, markKind) => (await frame(page)).evaluate(({ index, markKind }) => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('#cell').childNodes[index]);
+    const rectArray = r => [r.x, r.y, r.width, r.height].map(n => Math.round(n * 64) / 64);
+    const textRects = Array.from(range.getClientRects()).filter(r => r.width > 0 && r.height > 0).map(rectArray);
+    const outlines = Array.from(document.querySelectorAll('hpe-mark')).filter(m =>
+      m.style.display === 'block' && m.style.outlineStyle === markKind).map(m => rectArray(m.getBoundingClientRect()));
+    return { textRects, outlines };
+  }, { index, markKind });
+  const checkMarks = (index, kind) => until(async () => {
+    const { textRects, outlines } = await rectangles(index, kind);
+    assert.deepEqual(outlines, textRects);
+  });
+  for (const [scale, index, line, value] of [[0.75, 0, 1, long], [1.25, 2, 0, ' 後ろの文字']]) {
+    await field(page, 'zoomLevel').selectOption(String(scale));
+    await (await frame(page)).evaluate(() => {
+      scrollTo(0, 180);
+      document.querySelector('#scroll').scrollTop = 65;
+    });
+    await until(async () => assert.deepEqual(await position(), [180, 65]));
+    const { textRects } = await rectangles(index, 'dashed');
+    if (index === 0) assert.ok(textRects.length > 1);
+    assert.equal(await field(page, 'preview').evaluate(el => el.style.transform), 'scale(' + scale + ')');
+    const { target, position: hit } = await fragmentPosition(page, '#cell', index, line);
+    await target.hover({ position: hit });
+    const box = await field(page, 'preview').boundingBox();
+    const [x, y, width, height] = textRects[line];
+    const pointer = [box.x + (x + width / 2) * scale, box.y + (y + height / 2) * scale];
+    await page.mouse.move(...pointer);
+    await checkMarks(index, 'dashed');
+    await page.mouse.click(...pointer);
+    await status(page, 'selKindText', /文章の一部分/);
+    assert.equal(await field(page, 'value').inputValue(), value);
+    assert.equal(await field(page, 'selectionPath').locator('[aria-current]').innerText(), '文章の一部分');
+    await checkMarks(index, 'solid');
+    if (index === 0) await screenshot(page, '26-mixed-text-wrapped-zoom');
+  }
+  await manualText(page, ' 後ろだけを変更');
+  const edited = raw.replace('</strong> 後ろの文字', '</strong> 後ろだけを変更');
+  assert.equal(await source(page), edited);
+  await until(async () => assert.deepEqual(await position(), [180, 65]));
+  await tableSelection(page, '表のセル').click();
+  await status(page, 'tablePosition', /1行目・1列目/);
+  assert.equal(await field(page, 'tableBorderPanel').isVisible(), true);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), raw);
+  await until(async () => assert.deepEqual(await position(), [180, 65]));
+  await click(page, 'redo');
+  await ready(page);
+  assert.equal(await source(page), edited);
+  await until(async () => assert.deepEqual(await position(), [180, 65]));
+  assert.equal(await field(page, 'zoomLevel').inputValue(), '1.25');
+});
+
+test('51 改行文字参照を含む文章の選択・元ソース移動・保存バイト', async (page) => {
+  const previous = '  A&#13;B &gt;  ';
+  const tag = '<p id="mixed" style="white-space:pre-wrap">' + previous + '<strong>強調</strong> &#13;後ろ</p>';
+  const raw = '\uFEFF' + html('<style>#mixed{color:#123456}</style>\n<!-- 原文 -->\n' + tag +
+    '\n<script>window.demo = "維持";</script>').replace(/\n/g, '\r\n');
+  await loadPayload(page, 'mixed-cr.html', Buffer.from(raw));
+  await field(page, 'live').uncheck();
+  await clickFragment(page, '#mixed', 0);
+  await status(page, 'status', /選択中/);
+  await status(page, 'selKindText', /文章の一部分/);
+  assert.equal(await field(page, 'value').inputValue(), '  A\nB >  ');
+  await click(page, 'showCode');
+  assert.equal(await field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), previous);
+  await manualText(page, '  A\nB < 修正  ');
+  const expected = raw.replace(previous, '  A\nB &lt; 修正  ');
+  assert.equal(await source(page), expected);
+  assert.deepEqual(await download(page, 'mixed-cr-edited.html'), Buffer.from(expected));
+
+  await pickFragment(page, '#mixed', 2, ' \n後ろ');
+  await field(page, 'value').fill('前と別の修正');
+  await (await frame(page)).evaluate(() => {
+    const node = document.querySelector('#mixed').lastChild;
+    node.replaceWith(node.cloneNode());
+  });
+  await click(page, 'apply');
+  await status(page, 'status', /表示要素が変化したため/);
+  assert.equal(await source(page), expected);
+  await history(page, 1, 0);
 });
 
 async function main() {
