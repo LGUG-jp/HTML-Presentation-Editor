@@ -775,6 +775,39 @@ test('23 選択した要素の現在値表示と現在値からの増減', async
   await click(page, 'reset');
 });
 
+test('24 プレビューのホバー枠・選択枠と保存内容への非混入', async (page) => {
+  await openFile(page);
+  const raw = await source(page);
+  const srcdoc = await renderSource(page);
+  const marks = async () => (await frame(page)).evaluate(() => Array.from(document.querySelectorAll('hpe-mark'), (m) => ({ solid: m.style.outline.includes('solid'), shown: m.style.display === 'block' })));
+  await preview(page).locator('h1').hover();
+  await until(async () => assert.ok((await marks()).some((m) => !m.solid && m.shown), 'hover outline shown'));
+  await pick(page, 'h1', '業務改善');
+  await until(async () => assert.equal(await (await frame(page)).evaluate(() => {
+    const sel = Array.from(document.querySelectorAll('hpe-mark')).find((m) => m.style.outline.includes('solid'));
+    const h1 = document.querySelector('h1').getBoundingClientRect();
+    if (!sel || sel.style.display !== 'block') return false;
+    const r = sel.getBoundingClientRect();
+    return Math.abs(r.left - h1.left) < 1 && Math.abs(r.top - h1.top) < 1 && Math.abs(r.width - h1.width) < 1;
+  }), true));
+  await preview(page).locator('section:first-child p').first().hover();
+  await screenshot(page, '16-selection-outline');
+  // The overlay is outside <body>, leaves the element untouched and never reaches srcdoc or the source.
+  const info = await (await frame(page)).evaluate(() => ({
+    inBody: !!document.body.querySelector('hpe-mark'),
+    h1Style: document.querySelector('h1').getAttribute('style'),
+  }));
+  assert.deepEqual(info, { inBody: false, h1Style: null });
+  assert.equal(await renderSource(page), srcdoc);
+  assert.equal(await source(page), raw);
+  assert.doesNotMatch(await source(page), /hpe-mark/);
+  // Selecting something not editable clears the selection outline.
+  await preview(page).locator('p', { hasText: '装飾付きの' }).click({ position: { x: 4, y: 6 } });
+  await status(page, 'status', /直接編集できません/);
+  await until(async () => assert.equal(await (await frame(page)).evaluate(() =>
+    Array.from(document.querySelectorAll('hpe-mark')).every((m) => !m.style.outline.includes('solid') || m.style.display === 'none')), true));
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));

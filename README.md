@@ -43,6 +43,6 @@ AI生成HTML資料の微修正に特化した、インストール不要のブ�
 - [回帰テストの実行方法](tests/README.md)
 - [3ページの合成回帰テスト資料](tests/fixtures/ui-regression.html)
 - [0.1a6 UI改修の記録・前後の画面・回帰結果](docs/UI-MODERNIZE-0.1a6.md)
-- [UI改修後の引継ぎ：要素の追加と、文字以外の要素のデザイン](docs/HANDOFF-UI-FOLLOWUP.md)
+- [UI改修後の引継ぎ：要素の追加、文字以外の要素のデザイン、画面構成の方針](docs/HANDOFF-UI-FOLLOWUP.md)
 
-基準アプリは検証用ブランチ `qa/0.1a6-baseline` の `1b46b7091dcda724448659d9361d974928783bb5` です。UI改修はブランチ `ui/modernize-0.1a6` で実施し、プレビューの拡大縮小と選択要素の現在値表示を加え、Chrome・Edgeで回帰テスト23ケースが合格しました（mainへの統合は差分レビュー後）。
+基準アプリは検証用ブランチ `qa/0.1a6-baseline` の `1b46b7091dcda724448659d9361d974928783bb5` です。UI改修はブランチ `ui/modernize-0.1a6` で実施し、プレビューの拡大縮小、選択要素の現在値表示、プレビュー上の選択枠を加え、Chrome・Edgeで回帰テスト24ケースが合格しました（mainへの統合は差分レビュー後）。
