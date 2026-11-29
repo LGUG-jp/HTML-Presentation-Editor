@@ -325,6 +325,11 @@ test('08 10種類のデザイン編集・既存CSS維持・デザイン履歴', 
   assert.deepEqual(computed, ['28px', 'rgb(170, 32, 64)', 'rgb(255, 238, 221)', '700', 'italic', 'underline', 'center', '42px', '0.8', '6px', '4px']);
   assert.match(await field(page, 'styleStatus').innerText(), /デザインを反映しました/);
   const scrollY = async () => (await frame(page)).evaluate(() => window.scrollY);
+  // A taller preview may already show the target without scrolling; set a known position explicitly.
+  await (await frame(page)).evaluate(() => new Promise((resolve) => {
+    window.scrollTo(0, 240);
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
   const y = await scrollY();
   assert.ok(y > 0);
   await click(page, 'undo');
@@ -701,6 +706,73 @@ test('21 履歴の件数・容量上限と差分区間', async (page) => {
   assert.equal(result.capacity.undo, 1);
   assert.equal(result.oversized.undo, 0);
   assert.equal(result.ranges, true);
+});
+
+test('22 プレビューの拡大縮小・幅に合わせる・縮小中の選択と編集', async (page) => {
+  const wide = html('<style>body{margin:0}.slide{width:1600px;height:900px;padding:40px;box-sizing:border-box;background:#eef}</style><div class="slide"><h1>横長スライド</h1><p id="t">縮小中に編集</p></div>');
+  await loadPayload(page, 'wide.html', wide);
+  const transform = () => field(page, 'preview').evaluate((el) => el.style.transform);
+  assert.equal(await transform(), '');
+  await until(async () => assert.ok(await (await frame(page)).evaluate(() => document.scrollingElement.scrollWidth > innerWidth)));
+  await click(page, 'zoomFit');
+  await until(async () => assert.match(await transform(), /^scale\(0\.\d+\)$/));
+  const fitted = await (await frame(page)).evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
+  assert.ok(fitted <= 1, 'document fits horizontally after zoomFit');
+  await screenshot(page, '14-zoom-fit');
+  // Click with real mouse coordinates mapped through the scaled iframe (as a user would).
+  const scale = Number((await transform()).match(/scale\(([\d.]+)\)/)[1]);
+  const box = await field(page, 'preview').boundingBox();
+  const rect = await preview(page).locator('#t').evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x + 10, y: r.y + r.height / 2 }; });
+  await page.mouse.click(box.x + rect.x * scale, box.y + rect.y * scale);
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), '縮小中に編集'));
+  await field(page, 'live').uncheck();
+  await field(page, 'value').fill('縮小中に編集した');
+  await click(page, 'apply');
+  await until(async () => assert.equal(await preview(page).locator('#t').innerText(), '縮小中に編集した'));
+  assert.match(await source(page), /<p id="t">縮小中に編集した<\/p>/);
+  await field(page, 'zoomLevel').selectOption('1');
+  assert.equal(await transform(), '');
+  await click(page, 'zoomOut');
+  assert.equal(await field(page, 'zoomLevel').inputValue(), '0.9');
+  await click(page, 'zoomIn');
+  await click(page, 'zoomIn');
+  assert.equal(await field(page, 'zoomLevel').inputValue(), '1.1');
+  assert.equal(await transform(), 'scale(1.1)');
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await transform(), 'scale(1.1)');
+  assert.equal(await preview(page).locator('#t').innerText(), '縮小中に編集');
+});
+
+test('23 選択した要素の現在値表示と現在値からの増減', async (page) => {
+  const doc = html('<style>p.big{font-size:22px;color:#336699;line-height:33px;font-weight:700;text-align:center}</style><p class="big" id="t">現在値</p><p id="plain">標準の段落</p>');
+  await loadPayload(page, 'current.html', doc);
+  const raw = await source(page);
+  await pick(page, '#t', '現在値');
+  await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 22'));
+  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #336699');
+  assert.equal(await field(page, 'lineHeight').getAttribute('placeholder'), '現在 1.5');
+  assert.equal(await field(page, 'fontWeight').locator('option').first().innerText(), '現在：太字（変更しない）');
+  assert.equal(await field(page, 'textAlign').locator('option').first().innerText(), '現在：中央（変更しない）');
+  // Current values are hints only: nothing is written and the draft stays clean.
+  assert.equal(await field(page, 'fontSize').inputValue(), '');
+  assert.equal(await field(page, 'styleApply').isDisabled(), true);
+  assert.equal(await source(page), raw);
+  await page.locator('.step[data-step-for="fontSize"][data-dir="1"]').click();
+  assert.equal(await field(page, 'fontSize').inputValue(), '24');
+  await page.locator('.step[data-step-for="fontSize"][data-dir="1"]').click();
+  assert.equal(await field(page, 'fontSize').inputValue(), '26');
+  await page.locator('.step[data-step-for="lineHeight"][data-dir="-1"]').click();
+  await screenshot(page, '15-current-values');
+  assert.equal(await field(page, 'lineHeight').inputValue(), '1.4');
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.match(await source(page), /style="font-size: 26px; line-height: 1\.4;"/);
+  await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 26'));
+  await pick(page, '#plain', '標準の段落');
+  await until(async () => assert.equal(await field(page, 'fontWeight').locator('option').first().innerText(), '現在：標準（変更しない）'));
+  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 16');
+  await click(page, 'reset');
 });
 
 async function main() {
