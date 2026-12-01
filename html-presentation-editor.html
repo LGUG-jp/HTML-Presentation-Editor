@@ -546,8 +546,20 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 'use strict';
 const $=id=>document.getElementById(id), frame=$('preview');
 const fixture=`<!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><title>検証資料</title><style>body{font:18px system-ui,sans-serif;padding:24px;color:#24334a}h1{color:#2456a6}#spinner{width:48px;height:48px;margin:35px;border:5px solid #dce7f7;border-top-color:#2456a6;border-radius:50%;animation:spin 3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}section{padding:10px;border:1px solid #ddd}</style></head><body>
-<h1>業務改善</h1><p>業務改善</p><p>装飾付きの <strong>文章</strong> です。</p><p>文字参照 &amp; &lt; &gt;</p><div id="spinner"></div><button id="tick">JSカウンター: 0</button><button id="next">ページ切替</button><section id="slide1"><p>第1ページ</p></section><section id="slide2" hidden><p>第2ページ</p></section><script>let count=0;document.getElementById('tick').onclick=()=>{document.getElementById('tick').textContent='JSカウンター: '+(++count)};document.getElementById('next').onclick=()=>{for(const id of ['slide1','slide2'])document.getElementById(id).hidden=!document.getElementById(id).hidden};<\/script></body></html>`;
+<html lang="ja"><head><meta charset="utf-8"><title>業務改善報告（サンプル）</title><style>body{margin:0;background:#eef2f7;color:#1e293b;font:16px/1.6 "Yu Gothic UI","Meiryo",system-ui,sans-serif}.slide{box-sizing:border-box;width:960px;min-height:540px;margin:24px auto;padding:40px 48px;background:#fff;box-shadow:0 8px 30px rgba(20,30,45,.12)}.kicker{margin:0;font-size:13px;letter-spacing:.12em;color:#1d4ed8;font-weight:700}h1{margin:6px 0 8px;font-size:36px;line-height:1.25;color:#0f3d7a}.lead{margin:0 0 14px;font-size:17px}hr{border:0;border-top:2px solid #0f3d7a;margin:0 0 18px}.cols{display:grid;grid-template-columns:1fr 280px;gap:22px;align-items:start}table{border-collapse:collapse;width:100%;font-size:15px}th{background:#0f3d7a;color:#fff;padding:8px 10px;text-align:left;font-weight:600}td{border:1px solid #b9c4d3;padding:8px 10px}.card{background:#eef3fb;border-left:5px solid #1d4ed8;border-radius:12px;padding:14px 16px;animation:rise .8s ease-out both}.card h2{margin:0 0 8px;font-size:17px;color:#0f3d7a}.card img{display:block;width:100%;height:auto;border-radius:6px}.card p{margin:8px 0 0;font-size:13.5px}#detail{margin:12px 0 0;font-size:14px;color:#475569}.more{margin-top:28px;padding:6px 14px;border:1px solid #94a3b8;border-radius:6px;background:#f8fafc;font:inherit;font-size:13px}@keyframes rise{from{opacity:0;transform:translateY(8px)}}</style></head><body>
+<section class="slide">
+<p class="kicker">業務改善報告</p>
+<h1>令和7年度 窓口業務の改善結果</h1>
+<p class="lead">窓口の<strong>待ち時間を半減</strong>し、職員の残業時間を月平均12時間削減しました。</p>
+<hr>
+<div class="cols">
+<table><thead><tr><th>項目</th><th>前年度</th><th>今年度</th></tr></thead><tbody><tr><td>平均待ち時間</td><td>25分</td><td>12分</td></tr><tr><td>月間来庁者数</td><td>3,200人</td><td>3,450人</td></tr><tr><td>残業時間</td><td>28時間</td><td>16時間</td></tr></tbody></table>
+<div class="card"><h2>来庁者アンケート</h2><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 248 120'%3E%3Crect width='248' height='120' fill='%23fff'/%3E%3Cg fill='%231d4ed8'%3E%3Crect x='22' y='70' width='30' height='36' rx='3' opacity='.45'/%3E%3Crect x='66' y='52' width='30' height='54' rx='3' opacity='.6'/%3E%3Crect x='110' y='40' width='30' height='66' rx='3' opacity='.75'/%3E%3Crect x='154' y='22' width='30' height='84' rx='3'/%3E%3C/g%3E%3Cpath d='M14 106h220' stroke='%2394a3b8'/%3E%3C/svg%3E" alt="満足度の推移のグラフ"><p>満足度は 4.3（5段階）に上がりました。</p></div>
+</div>
+<button class="more" id="more" type="button">詳細を表示</button>
+<p id="detail" hidden>予約制とオンライン受付の導入で、混雑する時間帯が分散しました。</p>
+</section>
+<script>document.getElementById('more').onclick=()=>{const d=document.getElementById('detail');d.hidden=!d.hidden;document.getElementById('more').textContent=d.hidden?'詳細を表示':'詳細を閉じる'};<\/script></body></html>`;
 const allowed=new Set('H1 H2 H3 H4 H5 H6 P SPAN DIV LI DT DD TD TH STRONG B EM I U SMALL LABEL BLOCKQUOTE FIGCAPTION CAPTION SECTION ARTICLE HEADER FOOTER MAIN'.split(' '));
  const containers=new Set('DIV SECTION ARTICLE MAIN HEADER FOOTER ASIDE FIGURE'.split(' '));
  const excluded='noscript,template,textarea,select,button,a,form,script,style';

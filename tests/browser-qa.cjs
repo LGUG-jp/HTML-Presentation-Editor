@@ -8,6 +8,8 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const app = process.env.QA_APP || path.join(root, 'html-presentation-editor.html');
 const fixture = path.join(__dirname, 'fixtures', 'ui-regression.html');
+// The editor's former start-up sample. Cases that were written against it open it first (same bytes, same name).
+const legacySample = path.join(__dirname, 'fixtures', 'startup-legacy.html');
 const scrollFixture = path.join(__dirname, 'fixtures', 'scroll-regression.html');
 const channel = process.argv[2] || 'chrome';
 const captures = process.env.QA_SCREENSHOTS;
@@ -62,6 +64,10 @@ async function openFile(page, file = fixture, expectOpen = true) {
 
 function loadPayload(page, name, buffer, expectOpen = true) {
   return openFile(page, { name, mimeType: 'text/html', buffer: Buffer.from(buffer) }, expectOpen);
+}
+
+async function openLegacySample(page) {
+  await loadPayload(page, 'sample.html', await fs.readFile(legacySample, 'utf8'));
 }
 
 async function paste(page, content) {
@@ -262,6 +268,7 @@ test('03 文章手動編集・装飾と特殊文字・差分・原本復元', as
 });
 
 test('04 リアルタイム更新・IMEイベント・Undo/Redo集約', async (page) => {
+  await openLegacySample(page);
   const raw = await source(page);
   await pick(page, 'h1', '業務改善');
   const value = field(page, 'value');
@@ -291,6 +298,7 @@ test('04 リアルタイム更新・IMEイベント・Undo/Redo集約', async (p
 });
 
 test('05 実ブラウザの入力経路で日本語を合成・確定', async (page) => {
+  await openLegacySample(page);
   const raw = await source(page);
   await pick(page, 'h1', '業務改善');
   await field(page, 'value').focus();
@@ -437,6 +445,7 @@ test('09 デザインの入力エラー・複雑CSS拒否・優先指定の警�
 });
 
 test('10 CSSアニメーション・資料JS・再読み込みなしの部分編集', async (page) => {
+  await openLegacySample(page);
   await preview(page).locator('#tick').click();
   assert.match(await preview(page).locator('#tick').innerText(), /: 0$/);
   await trusted(page);
@@ -503,6 +512,7 @@ test('11 コード選択連携・検索・手動反映・取り消し', async (p
 });
 
 test('12 コードの自動反映・IME待機・履歴集約・不正コード拒否', async (page) => {
+  await openLegacySample(page);
   await field(page, 'codePanel').locator('summary').click();
   const code = field(page, 'code');
   const raw = await source(page);
@@ -548,6 +558,7 @@ test('13 クリップボードの自動コピーと拒否時の選択', async (p
 });
 
 test('14 文章・デザイン・コードの未反映入力とキャンセル', async (page) => {
+  await openLegacySample(page);
   await pick(page, 'h1', '業務改善');
   await manualMode(page);
   const raw = await source(page);
@@ -578,6 +589,7 @@ test('14 文章・デザイン・コードの未反映入力とキャンセル',
 });
 
 test('15 貼り付けを閉じた後のリアルタイム更新再開', async (page) => {
+  await openLegacySample(page);
   await pick(page, 'h1', '業務改善');
   const raw = await source(page);
   await field(page, 'value').fill('貼り付け取消後の本文');
@@ -709,6 +721,7 @@ test('19 複数ページ・狭い画面・基本のキーボード操作', async
 });
 
 test('20 読み込み競合中の編集と離脱警告', async (page) => {
+  await openLegacySample(page);
   const raw = await source(page);
   await pick(page, 'h1', '業務改善');
   await manualMode(page);
