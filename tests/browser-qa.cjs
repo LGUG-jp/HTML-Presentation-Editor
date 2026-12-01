@@ -3169,6 +3169,45 @@ test('78 分割ボタンと選択肢の同期・現在値・無効状態', async
   assert.equal(await page.evaluate(() => document.activeElement.closest('#textAlignSeg') !== null), true);
 });
 
+test('79 B-1 表・セルの札と表の点線・倍率・保存に混入しない', async (page) => {
+  const raw = uiDeck;
+  await paste(page, raw);
+  const marks = async () => (await frame(page)).evaluate(() => {
+    const out = { label: null, labelTransform: '', ctx: null };
+    for (const m of document.querySelectorAll('hpe-mark')) {
+      if (m.style.display === 'none') continue;
+      const r = m.getBoundingClientRect();
+      if (m.shadowRoot) { out.label = m.shadowRoot.textContent; out.labelTransform = m.style.transform; continue; }
+      if (m.style.outline.includes('dashed') && m.style.outlineOffset === '3px') out.ctx = { w: r.width, h: r.height };
+    }
+    const t = document.getElementById('tbl').getBoundingClientRect();
+    out.table = { w: t.width, h: t.height };
+    return out;
+  });
+  await pick(page, '#c1', '平均待ち時間');
+  await until(async () => {
+    const m = await marks();
+    assert.equal(m.label, '表のセル');
+    assert.ok(m.ctx, 'no dashed table outline');
+    assert.ok(Math.abs(m.ctx.w - m.table.w) < 1 && Math.abs(m.ctx.h - m.table.h) < 1, 'outline is not the table');
+  });
+  await page.locator('#selectionPath button', { hasText: '表' }).click();
+  await status(page, 'status', /表を選択しました/);
+  await until(async () => { const m = await marks(); assert.equal(m.label, '表'); assert.equal(m.ctx, null); });
+  // The label keeps its on-screen size at 50%.
+  await page.selectOption('#zoomLevel', '0.5');
+  await until(async () => assert.equal((await marks()).labelTransform, 'scale(2)'));
+  await page.selectOption('#zoomLevel', '1');
+  await until(async () => assert.equal((await marks()).labelTransform, 'scale(1)'));
+  // A paragraph has no label and no outline of a parent.
+  await pick(page, '#title', '業務改善報告');
+  await until(async () => { const m = await marks(); assert.equal(m.label, null); assert.equal(m.ctx, null); });
+  // Saved bytes are the source: nothing of the marks leaks in.
+  const saved = await download(page, 'pasted-edited.html');
+  assert.equal(saved.toString('utf8'), raw);
+  assert.doesNotMatch(saved.toString('utf8'), /hpe-|表のセル/);
+});
+
 test('80 1093×614・760×900・390×844での操作到達', async (page) => {
   const inView = (page, id) => field(page, id).evaluate((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5; });
   await page.setViewportSize({ width: 1093, height: 614 });

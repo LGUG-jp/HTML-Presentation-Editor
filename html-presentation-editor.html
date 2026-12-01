@@ -69,8 +69,9 @@ header .seg button:hover:not(:disabled){background:rgb(255 255 255 / .7)}
 #safe[aria-pressed=true]{background:var(--surface);border-color:var(--line-strong);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0 / .08)}
 #trusted[aria-pressed=true]{background:var(--run-fill);border-color:var(--run-line);color:var(--run);font-weight:700}
 .menuWrap{position:relative;display:inline-flex}
-.menu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;min-width:240px;padding:6px;border-radius:10px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-pop)}
+.menu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;min-width:300px;padding:6px;border-radius:10px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-pop)}
 header nav .menu button{display:flex;width:100%;justify-content:flex-start;height:auto;min-height:34px;padding:6px 10px;text-align:left;white-space:normal;border-radius:6px}
+header nav .menu button.danger{border-color:transparent;white-space:nowrap}
 .menu .menuNote{margin-left:auto;padding-left:12px;font-size:11px;color:var(--muted)}
 .tgl{position:relative}
 .pendDot{display:none;position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--pending-fill);box-shadow:0 0 0 2px var(--surface)}
@@ -293,7 +294,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 .row .danger.push{margin-left:auto}
 /* ===== Width steps ===== */
 @media (max-width:1180px){:root{--panel:288px}.brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}header nav .lbl2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
-@media (max-width:980px){header nav .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}header nav button:not(.primary){padding:0 7px}.seg .segLabel{display:none}.file{max-width:170px}}
+@media (max-width:980px){header nav .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}header nav .seg .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}header nav button:not(.primary){padding:0 7px}.seg .segLabel{display:none}.file{max-width:170px}}
 /* Narrow: the inspector becomes a bottom sheet so the preview and the selection stay visible together. */
 @media (max-width:860px){
  header{flex-wrap:wrap;padding:6px 8px}
@@ -1630,8 +1631,8 @@ function validScrollSnapshot(v){
    return values;
   }
  function metrics(){const r=document.scrollingElement||document.documentElement;send('metrics',{sw:r.scrollWidth,cw:r.clientWidth})}
- const marks={},targets={hover:null,sel:null};
- function markBox(kind,index=0){const name=index?kind+':'+index:kind;if(marks[name]?.isConnected)return marks[name];const m=document.createElement('hpe-mark');m.setAttribute('aria-hidden','true');m.style.cssText='all:initial;position:fixed;display:none;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:3px;'+(kind==='sel'?'outline:2px solid #1d5fc4;outline-offset:2px;box-shadow:0 0 0 4px rgba(255,255,255,.75)':'outline:1px dashed #1d5fc4;outline-offset:2px;background:rgba(29,95,196,.07)');document.documentElement.appendChild(m);return marks[name]=m}
+ const marks={},targets={hover:null,sel:null,ctx:null};let selZoom=1,selLabel=null;
+ function markBox(kind,index=0){const name=index?kind+':'+index:kind;if(marks[name]?.isConnected)return marks[name];const m=document.createElement('hpe-mark');m.setAttribute('aria-hidden','true');m.style.cssText='all:initial;position:fixed;display:none;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:3px;'+(kind==='sel'?'outline:2px solid #1d5fc4;outline-offset:2px;box-shadow:0 0 0 4px rgba(255,255,255,.75)':kind==='ctx'?'outline:1.5px dashed #6b8fd0;outline-offset:3px':'outline:1px dashed #1d5fc4;outline-offset:2px;background:rgba(29,95,196,.07)');document.documentElement.appendChild(m);return marks[name]=m}
  function textRects(node){if(!node?.isConnected)return [];const range=document.createRange();range.selectNodeContents(node);return Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0)}
  function place(kind){
   const el=targets[kind];
@@ -1639,7 +1640,16 @@ function validScrollSnapshot(v){
   for(const [i,r] of rects.entries()){const m=markBox(kind,i);m.style.display='block';m.style.left=r.left+'px';m.style.top=r.top+'px';m.style.width=r.width+'px';m.style.height=r.height+'px'}
   for(const name of Object.keys(marks)){if(name===kind||name.startsWith(kind+':')){const i=name===kind?0:Number(name.split(':')[1]);if(i>=rects.length)marks[name].style.display='none'}}
  }
- let markQueued=false;function placeMarks(){if(markQueued)return;markQueued=true;requestAnimationFrame(()=>{markQueued=false;placeTableResize();place('hover');place('sel');if(targets.sel||targets.hover)placeMarks()})}
+ // Issue #11 B-1: a kind label for a selected table or table cell, kept at the same size on screen by undoing the
+ // preview zoom. Display only: text is fixed here, nothing is read from the document or sent back.
+ function placeLabel(){const el=targets.sel,name=el?.nodeType===1&&el.isConnected?(el.localName==='table'?'表':/^t[dh]$/.test(el.localName)?'表のセル':''):'';
+  if(!name){if(selLabel)selLabel.host.style.display='none';return}
+  if(!selLabel?.host.isConnected){const host=document.createElement('hpe-mark');host.setAttribute('aria-hidden','true');host.style.cssText='all:initial;position:fixed;display:none;pointer-events:none;z-index:2147483647;transform-origin:0 0';
+   const label=document.createElement('span');host.attachShadow({mode:'open'}).append(label);document.documentElement.appendChild(host);selLabel={host,label}}
+  const {host,label}=selLabel,cell=name!=='表',r=el.getBoundingClientRect();
+  label.textContent=name;label.style.cssText='display:block;white-space:nowrap;font:600 11.5px/18px system-ui,"Segoe UI","Yu Gothic UI",sans-serif;padding:0 7px;border-radius:4px;'+(cell?'background:#fff;color:#164c9e;border:1.5px solid #1d5fc4':'background:#1d5fc4;color:#fff;border:1.5px solid #1d5fc4');
+  host.style.display='block';const s=1/selZoom,h=host.offsetHeight*s;host.style.transform='scale('+s+')';host.style.left=(r.left-2)+'px';host.style.top=Math.max(0,r.top-4-h)+'px'}
+ let markQueued=false;function placeMarks(){if(markQueued)return;markQueued=true;requestAnimationFrame(()=>{markQueued=false;placeTableResize();place('ctx');place('hover');place('sel');placeLabel();if(targets.sel||targets.hover)placeMarks()})}
  // All pointer positions and table geometry here use iframe CSS pixels.
  let resizePermit=null, resizeDrag=null, resizeOverlay=null, resizeOperation=0, resizeClick=null;
  const resizeHandles=new Map();
@@ -1916,6 +1926,8 @@ function validScrollSnapshot(v){
     if(resizeDrag&&el!==resizeDrag.geometry.table)finishTableResize();
     targets.sel=el&&unique(d.id)===el?(Number.isInteger(d.node)?fragmentNode(el,d.node):el):null;
     if(targets.hover===targets.sel)targets.hover=null;
+    targets.ctx=targets.sel?.nodeType===1&&/^t[dh]$/.test(targets.sel.localName)?targets.sel.closest('table'):null;
+    if(typeof d.zoom==='number'&&Number.isFinite(d.zoom)&&d.zoom>=.25&&d.zoom<=2)selZoom=d.zoom;
     placeMarks();
     return;
    }
@@ -2255,7 +2267,7 @@ function validFields(scope,statusId){let bad=null;for(const el of scope.querySel
  bad.setAttribute('aria-invalid','true');$(statusId).textContent=name+'が範囲外です。'+bad.min+'〜'+bad.max+'の範囲で入力してください。';bad.focus();return false}
 document.addEventListener('input',e=>{if(e.target.getAttribute?.('aria-invalid'))e.target.removeAttribute('aria-invalid')},true);
 let highlighted='';
-function syncHighlight(){if(!ready||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id+'|'+(selected.node??''):'');if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null,node:selected?.node??null},'*')}
+function syncHighlight(){if(!ready||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id+'|'+(selected.node??''):'')+'|'+zoom;if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null,node:selected?.node??null,zoom},'*')}
 // The color picker only assists the HEX field: it writes a value only when the user picks a color. Empty still means "no change".
 for(const id of ['fontColor','bgColor']){$(id+'Pick').addEventListener('input',e=>{$(id).value=e.target.value;$(id).dispatchEvent(new Event('input',{bubbles:true}))});$(id).addEventListener('input',()=>syncSwatch(id))}
 // Values reported by the preview are display hints only: strings are bounded, rendered as text, and never written into the source.
@@ -2322,7 +2334,7 @@ for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=
 const stage=$('stage'),zoomLevels=Array.from($('zoomLevel').options,o=>Number(o.value));let zoom=1;
 let lastPreviewLayout='';
 function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,key=w+'|'+h+'|'+zoom;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelTableResizeForHostAction()}if(!w||!h)return;if(zoom===1){frame.style.width=frame.style.height=frame.style.transform='';delete stage.dataset.zoomed;return}frame.style.width=Math.floor(w/zoom)+'px';frame.style.height=Math.floor(h/zoom)+'px';frame.style.transform='scale('+zoom+')';stage.dataset.zoomed=''}
-function setZoom(z){zoom=Math.min(2,Math.max(0.25,Math.round(z*100)/100));const sel=$('zoomLevel');let opt=Array.from(sel.options).find(o=>Number(o.value)===zoom);if(!opt){opt=sel.querySelector('option[data-custom]')||document.createElement('option');opt.dataset.custom='';opt.value=String(zoom);opt.textContent=Math.round(zoom*100)+'%';sel.prepend(opt)}sel.value=opt.value;$('zoomOut').disabled=zoom<=0.25;$('zoomIn').disabled=zoom>=2;layoutZoom()}
+function setZoom(z){zoom=Math.min(2,Math.max(0.25,Math.round(z*100)/100));const sel=$('zoomLevel');let opt=Array.from(sel.options).find(o=>Number(o.value)===zoom);if(!opt){opt=sel.querySelector('option[data-custom]')||document.createElement('option');opt.dataset.custom='';opt.value=String(zoom);opt.textContent=Math.round(zoom*100)+'%';sel.prepend(opt)}sel.value=opt.value;$('zoomOut').disabled=zoom<=0.25;$('zoomIn').disabled=zoom>=2;layoutZoom();syncHighlight()}
 // Auto-fit: only for the preview of a newly loaded document, shrink only, and only until the user zooms or starts editing.
 // Partial updates keep the preview session, so any edit (pending change, changed source or unapplied input) ends it.
 let autoFit=null;
