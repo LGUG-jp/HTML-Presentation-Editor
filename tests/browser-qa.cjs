@@ -8,6 +8,8 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const app = process.env.QA_APP || path.join(root, 'html-presentation-editor.html');
 const fixture = path.join(__dirname, 'fixtures', 'ui-regression.html');
+// The editor's former start-up sample. Cases that were written against it open it first (same bytes, same name).
+const legacySample = path.join(__dirname, 'fixtures', 'startup-legacy.html');
 const scrollFixture = path.join(__dirname, 'fixtures', 'scroll-regression.html');
 const channel = process.argv[2] || 'chrome';
 const captures = process.env.QA_SCREENSHOTS;
@@ -17,6 +19,8 @@ const html = (body) => '<!doctype html>\n<html lang="ja"><head><meta charset="ut
 const source = (p) => p.locator('#source').textContent();
 const field = (p, id) => p.locator('#' + id);
 const click = (p, id) => field(p, id).click();
+// Issue #11: "原本に戻す" moved into the toolbar's "その他" menu. Open the menu first, then press it.
+const clickReset = async (p) => { if (await field(p, 'moreMenu').isHidden()) await click(p, 'moreButton'); await click(p, 'reset'); };
 const preview = (p) => p.frameLocator('#preview');
 const frame = async (p) => (await field(p, 'preview').elementHandle()).contentFrame();
 const renderSource = (p) => field(p, 'preview').getAttribute('srcdoc');
@@ -60,6 +64,14 @@ async function openFile(page, file = fixture, expectOpen = true) {
 
 function loadPayload(page, name, buffer, expectOpen = true) {
   return openFile(page, { name, mimeType: 'text/html', buffer: Buffer.from(buffer) }, expectOpen);
+}
+
+// The start-up sample is already named sample.html, so the legacy copy gets its own name: openFile() waits for the
+// shown file name to change, which would otherwise pass before the legacy sample is loaded.
+async function openLegacySample(page) {
+  const text = await fs.readFile(legacySample, 'utf8');
+  await loadPayload(page, 'startup-legacy.html', text);
+  await until(async () => assert.equal(await source(page), text));
 }
 
 async function paste(page, content) {
@@ -251,7 +263,7 @@ test('03 文章手動編集・装飾と特殊文字・差分・原本復元', as
   assert.doesNotMatch(await field(page, 'diffAfter').innerText(), /未反映の追加文/);
   await screenshot(page, '07-diff');
   await click(page, 'diffClose');
-  await Promise.all([answer(page, true, /原本に戻しますか/), click(page, 'reset')]);
+  await Promise.all([answer(page, true, /原本に戻しますか/), clickReset(page)]);
   await ready(page);
   assert.equal(await source(page), raw);
   await click(page, 'undo');
@@ -260,6 +272,7 @@ test('03 文章手動編集・装飾と特殊文字・差分・原本復元', as
 });
 
 test('04 リアルタイム更新・IMEイベント・Undo/Redo集約', async (page) => {
+  await openLegacySample(page);
   const raw = await source(page);
   await pick(page, 'h1', '業務改善');
   const value = field(page, 'value');
@@ -289,6 +302,7 @@ test('04 リアルタイム更新・IMEイベント・Undo/Redo集約', async (p
 });
 
 test('05 実ブラウザの入力経路で日本語を合成・確定', async (page) => {
+  await openLegacySample(page);
   const raw = await source(page);
   await pick(page, 'h1', '業務改善');
   await field(page, 'value').focus();
@@ -435,6 +449,7 @@ test('09 デザインの入力エラー・複雑CSS拒否・優先指定の警�
 });
 
 test('10 CSSアニメーション・資料JS・再読み込みなしの部分編集', async (page) => {
+  await openLegacySample(page);
   await preview(page).locator('#tick').click();
   assert.match(await preview(page).locator('#tick').innerText(), /: 0$/);
   await trusted(page);
@@ -501,6 +516,7 @@ test('11 コード選択連携・検索・手動反映・取り消し', async (p
 });
 
 test('12 コードの自動反映・IME待機・履歴集約・不正コード拒否', async (page) => {
+  await openLegacySample(page);
   await field(page, 'codePanel').locator('summary').click();
   const code = field(page, 'code');
   const raw = await source(page);
@@ -546,6 +562,7 @@ test('13 クリップボードの自動コピーと拒否時の選択', async (p
 });
 
 test('14 文章・デザイン・コードの未反映入力とキャンセル', async (page) => {
+  await openLegacySample(page);
   await pick(page, 'h1', '業務改善');
   await manualMode(page);
   const raw = await source(page);
@@ -569,13 +586,14 @@ test('14 文章・デザイン・コードの未反映入力とキャンセル',
   await field(page, 'code').fill(raw.replace('業務改善', 'コードドラフト'));
   await click(page, 'save');
   await status(page, 'status', /未反映の入力/);
-  await Promise.all([answer(page, false, /原本に戻しますか/), click(page, 'reset')]);
+  await Promise.all([answer(page, false, /原本に戻しますか/), clickReset(page)]);
   assert.match(await field(page, 'code').inputValue(), /コードドラフト/);
   assert.equal(await source(page), raw);
   assert.equal(downloads.length, 0);
 });
 
 test('15 貼り付けを閉じた後のリアルタイム更新再開', async (page) => {
+  await openLegacySample(page);
   await pick(page, 'h1', '業務改善');
   const raw = await source(page);
   await field(page, 'value').fill('貼り付け取消後の本文');
@@ -707,6 +725,7 @@ test('19 複数ページ・狭い画面・基本のキーボード操作', async
 });
 
 test('20 読み込み競合中の編集と離脱警告', async (page) => {
+  await openLegacySample(page);
   const raw = await source(page);
   await pick(page, 'h1', '業務改善');
   await manualMode(page);
@@ -835,7 +854,7 @@ test('23 選択した要素の現在値表示と現在値からの増減', async
   await pick(page, '#plain', '標準の段落');
   await until(async () => assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：標準'));
   assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 16');
-  await click(page, 'reset');
+  await clickReset(page);
 });
 
 test('24 プレビューのホバー枠・選択枠と保存内容への非混入', async (page) => {
@@ -2662,8 +2681,17 @@ async function framePoint(page, selector, zoom, scroll = false) {
 
 async function selectResizeTable(page, zoom = 1, cell = '#resizeCell', expected = '表の値') {
   await field(page, 'zoomLevel').selectOption(String(zoom));
-  const { x, y } = await framePoint(page, cell, zoom, true);
-  await page.mouse.click(x, y);
+  const target = preview(page).locator(cell);
+  await target.scrollIntoViewIfNeeded();
+  // A freshly loaded iframe can report ready before Chromium routes mouse input into it.
+  // Move a real pointer to the scaled center and wait for the cell to receive hover.
+  await until(async () => {
+    const { x, y } = await framePoint(page, cell, zoom);
+    await page.mouse.move(x, y);
+    assert.ok(await target.evaluate(el => el.matches(':hover')), 'Pointer did not reach the preview cell');
+  });
+  await page.mouse.down();
+  await page.mouse.up();
   await until(async () => assert.equal(await field(page, 'value').inputValue(), expected));
   await tableSelection(page, '表').last().click();
   await status(page, 'selKindText', /表（table）/);
@@ -3044,6 +3072,272 @@ test('75 プレビュー外への取消・上限と変更前の表照合', async
   await status(page, 'tableStatus', /表示中の表と元ソースが一致しない/);
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
+});
+
+// Issue #11 (Bento-inspired UI redesign): layout chrome, menu, segmented choices, B-1 labels and narrow layouts.
+const boxOf = (page, id) => field(page, id).evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; });
+const frameBox = (page) => page.evaluate(() => { const f = document.getElementById('preview'); return { w: f.offsetWidth, transform: f.style.transform }; });
+
+test('76 パネル・コード欄の開閉・未反映の保持・プレビュー幅と倍率', async (page) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const raw = uiDeck;
+  await paste(page, raw);
+  await pick(page, '#title', '業務改善報告');
+  const open = await boxOf(page, 'stage');
+  assert.equal(await field(page, 'panelToggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(await field(page, 'panelTab').isVisible(), false);
+  // Close from the toolbar: the preview takes the panel's width.
+  await click(page, 'panelToggle');
+  assert.equal(await page.evaluate(() => 'panelClosed' in document.body.dataset), true);
+  assert.equal(await field(page, 'inspector').isVisible(), false);
+  assert.equal(await field(page, 'panelToggle').getAttribute('aria-pressed'), 'false');
+  await until(async () => assert.ok((await boxOf(page, 'stage')).w >= open.w + 300, 'stage did not widen'));
+  assert.equal(await field(page, 'panelTab').isVisible(), true);
+  // Reopen from the edge tab: focus goes to the panel's close button.
+  await click(page, 'panelTab');
+  assert.equal(await field(page, 'inspector').isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'panelClose');
+  await until(async () => assert.equal((await boxOf(page, 'stage')).w, open.w));
+  // An unapplied value survives closing the panel and is signalled outside it.
+  await field(page, 'fontSize').fill('40');
+  await click(page, 'panelClose');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'panelToggle');
+  assert.equal(await page.locator('#panelToggle .pendDot').isVisible(), true);
+  assert.equal(await page.locator('#panelTab .pendDot').isVisible(), true);
+  assert.equal(await source(page), raw);
+  await click(page, 'panelToggle');
+  assert.equal(await field(page, 'fontSize').inputValue(), '40');
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.match(await source(page), /id="title" style="font-size: 40px;?"/);
+  await click(page, 'panelToggle');
+  assert.equal(await page.locator('#panelToggle .pendDot').isVisible(), false);
+  await click(page, 'panelToggle');
+  // Code drawer: the toolbar button and the drawer heading stay in step.
+  assert.equal(await field(page, 'codeToggle').getAttribute('aria-pressed'), 'false');
+  await click(page, 'codeToggle');
+  assert.equal(await field(page, 'codePanel').getAttribute('open'), '');
+  assert.equal(await field(page, 'code').isVisible(), true);
+  await until(async () => assert.equal(await field(page, 'codeToggle').getAttribute('aria-pressed'), 'true'));
+  await field(page, 'codePanel').locator('summary').click();
+  await until(async () => assert.equal(await field(page, 'codeToggle').getAttribute('aria-pressed'), 'false'));
+  // Zoom is kept across panel toggles and the frame follows the new stage width.
+  await page.selectOption('#zoomLevel', '0.5');
+  await click(page, 'panelToggle');
+  await until(async () => {
+    const stage = await boxOf(page, 'stage'), f = await frameBox(page);
+    assert.equal(await field(page, 'zoomLevel').inputValue(), '0.5');
+    assert.equal(f.transform, 'scale(0.5)');
+    assert.equal(f.w, Math.floor(stage.w / 0.5));
+  });
+  await click(page, 'panelToggle');
+  await until(async () => assert.equal((await frameBox(page)).w, Math.floor((await boxOf(page, 'stage')).w / 0.5)));
+});
+
+test('77 その他メニュー・キーボード・原本に戻す', async (page) => {
+  const raw = uiDeck;
+  await paste(page, raw);
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  assert.equal(await field(page, 'reset').isVisible(), false);
+  await field(page, 'moreButton').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await field(page, 'moreMenu').isVisible(), true);
+  assert.equal(await field(page, 'moreButton').getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reset');
+  await page.keyboard.press('Escape');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'moreButton');
+  // A click elsewhere closes it; Tab out of it closes it too.
+  await click(page, 'moreButton');
+  await field(page, 'fileName').click();
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  await click(page, 'moreButton');
+  await page.keyboard.press('Tab');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  // Reset from the menu, with the existing confirmation.
+  await pick(page, '#title', '業務改善報告');
+  await manualText(page, '業務改善報告（改）');
+  assert.notEqual(await source(page), raw);
+  await Promise.all([answer(page, true, /原本に戻しますか/), clickReset(page)]);
+  await status(page, 'status', /原本に戻しました/);
+  assert.equal(await source(page), raw);
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+});
+
+test('78 分割ボタンと選択肢の同期・現在値・無効状態', async (page) => {
+  // Nothing selected: the design fieldset is disabled, so are its segmented buttons.
+  assert.equal(await page.locator('#fontWeightSeg button').first().isDisabled(), true);
+  const raw = uiDeck;
+  await paste(page, raw);
+  await pick(page, '#title', '業務改善報告');
+  const seg = (id, value) => page.locator('#' + id + 'Seg button[data-value="' + value + '"]');
+  await until(async () => assert.equal(await seg('fontWeight', 'bold').getAttribute('class'), 'cur'));
+  assert.equal(await seg('fontWeight', '').getAttribute('aria-pressed'), 'true');
+  await seg('fontWeight', 'normal').click();
+  assert.equal(await field(page, 'fontWeight').inputValue(), 'normal');
+  assert.equal(await seg('fontWeight', 'normal').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.badge[data-for=design]').isVisible(), true);
+  await click(page, 'styleClear');
+  assert.equal(await field(page, 'fontWeight').inputValue(), '');
+  assert.equal(await seg('fontWeight', '').getAttribute('aria-pressed'), 'true');
+  // The native select still works and the buttons follow it.
+  await page.selectOption('#textAlign', 'right');
+  assert.equal(await seg('textAlign', 'right').getAttribute('aria-pressed'), 'true');
+  await seg('textAlign', 'center').click();
+  assert.equal(await field(page, 'textAlign').inputValue(), 'center');
+  assert.equal(await seg('textAlign', 'center').getAttribute('aria-label'), '中央');
+  await click(page, 'styleApply');
+  await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.match(await source(page), /id="title" style="text-align: center;?"/);
+  // The select is kept out of the tab order; the buttons are reachable.
+  assert.equal(await field(page, 'textAlign').getAttribute('tabindex'), '-1');
+  await seg('textAlign', 'left').focus();
+  assert.equal(await page.evaluate(() => document.activeElement.closest('#textAlignSeg') !== null), true);
+});
+
+test('79 B-1 表・セルの札と表の点線・倍率・保存に混入しない', async (page) => {
+  const raw = uiDeck;
+  await paste(page, raw);
+  const marks = async () => (await frame(page)).evaluate(() => {
+    const out = { label: null, labelTransform: '', ctx: null };
+    for (const m of document.querySelectorAll('hpe-mark')) {
+      if (m.style.display === 'none') continue;
+      const r = m.getBoundingClientRect();
+      if (m.shadowRoot) { out.label = m.shadowRoot.textContent; out.labelTransform = m.style.transform; continue; }
+      if (m.style.outline.includes('dashed') && m.style.outlineOffset === '3px') out.ctx = { w: r.width, h: r.height };
+    }
+    const t = document.getElementById('tbl').getBoundingClientRect();
+    out.table = { w: t.width, h: t.height };
+    return out;
+  });
+  await pick(page, '#c1', '平均待ち時間');
+  await until(async () => {
+    const m = await marks();
+    assert.equal(m.label, '表のセル');
+    assert.ok(m.ctx, 'no dashed table outline');
+    assert.ok(Math.abs(m.ctx.w - m.table.w) < 1 && Math.abs(m.ctx.h - m.table.h) < 1, 'outline is not the table');
+  });
+  await page.locator('#selectionPath button', { hasText: '表' }).click();
+  await status(page, 'status', /表を選択しました/);
+  await until(async () => { const m = await marks(); assert.equal(m.label, '表'); assert.equal(m.ctx, null); });
+  // The label keeps its on-screen size at 50%.
+  await page.selectOption('#zoomLevel', '0.5');
+  await until(async () => assert.equal((await marks()).labelTransform, 'scale(2)'));
+  await page.selectOption('#zoomLevel', '1');
+  await until(async () => assert.equal((await marks()).labelTransform, 'scale(1)'));
+  // A paragraph has no label and no outline of a parent.
+  await pick(page, '#title', '業務改善報告');
+  await until(async () => { const m = await marks(); assert.equal(m.label, null); assert.equal(m.ctx, null); });
+  // Saved bytes are the source: nothing of the marks leaks in.
+  const saved = await download(page, 'pasted-edited.html');
+  assert.equal(saved.toString('utf8'), raw);
+  assert.doesNotMatch(saved.toString('utf8'), /hpe-|表のセル/);
+});
+
+test('80 1093×614・760×900・390×844での操作到達', async (page) => {
+  const inView = (page, id) => field(page, id).evaluate((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5; });
+  await page.setViewportSize({ width: 1093, height: 614 });
+  await paste(page, uiDeck);
+  await pick(page, '#title', '業務改善報告');
+  for (const id of ['open', 'paste', 'undo', 'redo', 'diff', 'moreButton', 'safe', 'trusted', 'codeToggle', 'panelToggle', 'save', 'zoomLevel', 'zoomFit']) assert.equal(await inView(page, id), true, id + ' at 1093');
+  assert.equal(Math.round((await boxOf(page, 'inspector')).w), 288);
+  // Narrow: the panel is a sheet under the preview, not on top of it.
+  await page.setViewportSize({ width: 760, height: 900 });
+  await until(async () => {
+    const stage = await boxOf(page, 'stage'), aside = await boxOf(page, 'inspector');
+    assert.ok(aside.y >= stage.bottom - 1, 'panel overlaps the preview');
+    assert.ok(stage.h >= 250, 'preview too small');
+  });
+  await field(page, 'fontSize').fill('40');
+  assert.equal(await reachable(page, 'styleApply'), true);
+  const before = (await boxOf(page, 'stage')).h;
+  await click(page, 'panelToggle');
+  await until(async () => assert.ok((await boxOf(page, 'stage')).h > before + 200));
+  assert.equal(await reachable(page, 'panelTab'), true);
+  await click(page, 'panelTab');
+  await click(page, 'styleClear');
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const id of ['open', 'paste', 'undo', 'redo', 'diff', 'moreButton', 'safe', 'trusted', 'codeToggle', 'panelToggle', 'save']) assert.equal(await inView(page, id), true, id + ' at 390');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'horizontal scroll at 390');
+});
+
+test('81 狭い画面のコード欄と編集パネル・メニューの収まり・Shift+Tabで閉じる', async (page) => {
+  const raw = uiDeck;
+  await paste(page, raw);
+  await trusted(page);
+  await pick(page, '#title', '業務改善報告');
+  // Fully shown inside the preview column (not scrolled or clipped away).
+  const shown = (selector) => page.evaluate((s) => {
+    const r = document.querySelector(s).getBoundingClientRect(), c = document.getElementById('previewColumn').getBoundingClientRect();
+    return r.height > 0 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5;
+  }, selector);
+  for (const [width, height] of [[390, 844], [760, 900], [390, 664]]) {
+    await page.setViewportSize({ width, height });
+    if (!(await field(page, 'codePanel').evaluate((el) => el.open))) await click(page, 'codeToggle');
+    // The code drawer stays above the bottom sheet; its textarea takes the click; the JS-running band and the
+    // zoom controls stay in view with it.
+    await until(async () => {
+      const column = await boxOf(page, 'previewColumn'), aside = await boxOf(page, 'inspector');
+      assert.ok(column.bottom <= aside.y + 1, 'preview column overlaps the panel at ' + width + 'x' + height);
+      assert.equal(await reachable(page, 'code'), true, 'code box not reachable at ' + width + 'x' + height);
+      assert.equal(await shown('.runBand'), true, 'JS band hidden at ' + width + 'x' + height);
+      assert.equal(await shown('.zoom'), true, 'zoom hidden at ' + width + 'x' + height);
+      assert.equal(await field(page, 'previewColumn').evaluate((el) => el.scrollTop), 0);
+    });
+    await field(page, 'code').click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'code');
+    assert.equal(await field(page, 'inspector').isVisible(), true);
+    await click(page, 'codeToggle');
+    await until(async () => assert.ok((await boxOf(page, 'stage')).h >= 180));
+  }
+  // The menu and its note fit in a 390px window.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click(page, 'moreButton');
+  const fits = await page.evaluate(() => [document.getElementById('moreMenu'), document.querySelector('#moreMenu .menuNote')].every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
+  assert.equal(fits, true, 'menu overflows at 390');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.keyboard.press('Escape');
+  // Shift+Tab out of the menu closes it; Esc on the button also closes an open menu.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await field(page, 'moreButton').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reset');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'moreButton');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  assert.equal(await field(page, 'moreButton').getAttribute('aria-expanded'), 'false');
+  assert.equal(await field(page, 'moreMenu').evaluate((el) => el.style.left), '');
+  // Press on the button and release elsewhere: focus is on the button and the menu stays open.
+  const b = await boxOf(page, 'moreButton');
+  const pressOff = async () => {
+    await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.w / 2, b.bottom + 200);
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'moreButton');
+    assert.equal(await field(page, 'moreMenu').isVisible(), true);
+  };
+  await page.keyboard.press('Enter');
+  await pressOff();
+  // From there, Tab into the menu and Shift+Tab back out still closes it (the press is over).
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reset');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  // Esc with focus on the button closes an open menu.
+  await page.keyboard.press('Enter');
+  await pressOff();
+  await page.keyboard.press('Escape');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  assert.equal(await field(page, 'moreButton').getAttribute('aria-expanded'), 'false');
+  // A click on the button while focus is in the menu still toggles it closed.
+  await click(page, 'moreButton');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reset');
+  await click(page, 'moreButton');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  await click(page, 'moreButton');
+  assert.equal(await field(page, 'moreMenu').isVisible(), true);
+  assert.equal(await source(page), raw);
 });
 
 async function main() {
