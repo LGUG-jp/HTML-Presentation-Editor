@@ -1,0 +1,27 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>Issue #9: table resize PoC (synthetic only)</title>
+<style>body{font:14px sans-serif;margin:12px}#stage{width:800px;height:620px;overflow:hidden;border:1px solid #999}iframe{border:0;display:block;transform-origin:0 0}pre{white-space:pre-wrap;height:80px;overflow:auto}</style>
+<label>Zoom <select id="zoom"><option>.25</option><option>.5</option><option>.75</option><option selected>1</option><option>1.5</option><option>2</option></select></label>
+<button id="cancel">Cancel</button><pre id="status"></pre><div id="stage"><iframe id="frame" sandbox="allow-scripts"></iframe></div>
+<script>
+const frame=document.querySelector('#frame'),zoom=document.querySelector('#zoom'),stage=document.querySelector('#stage');
+const key=Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"); const reports=[]; window.reports=reports;
+function send(kind,extra={}){frame.contentWindow.postMessage({key,kind,...extra},'*')}
+function fit(){send('cancel');const z=Number(zoom.value);frame.style.width=Math.floor(stage.clientWidth/z)+'px';frame.style.height=Math.floor(stage.clientHeight/z)+'px';frame.style.transform='scale('+z+')'}
+window.addEventListener('keydown',e=>{if(e.key==='Escape')send('cancel')});zoom.onchange=fit;document.querySelector('#cancel').onclick=()=>send('cancel');
+window.addEventListener('message',e=>{if(e.source!==frame.contentWindow||e.data?.key!==key)return;reports.push(e.data);document.querySelector('#status').textContent=JSON.stringify(e.data)});
+function bridge(key){
+ const table=document.querySelector('table'),h=document.querySelector('#handle'),ghost=document.querySelector('#ghost');let drag=null;
+ const send=(kind,extra={})=>parent.postMessage({key,kind,...extra},'*');
+ function measure(){const c=getComputedStyle(table),r=table.getBoundingClientRect();return {cssW:parseFloat(c.width),cssH:parseFloat(c.height),w:r.width,h:r.height,box:c.boxSizing,style:table.getAttribute('style')}}
+ function place(){const r=table.getBoundingClientRect();h.style.left=r.right-5+'px';h.style.top=r.bottom-5+'px'}
+ function cancel(){if(!drag)return;const d=drag;drag=null;ghost.hidden=true;if(h.hasPointerCapture(d.id))h.releasePointerCapture(d.id);send('cancelled',{before:d.before,after:measure()})}
+ h.onpointerdown=e=>{if(!e.isTrusted||e.button!==0||drag)return;e.preventDefault();h.tabIndex=-1;h.focus({preventScroll:true});const before=measure();drag={id:e.pointerId,x:e.clientX,y:e.clientY,before,r:table.getBoundingClientRect(),w:before.cssW,h:before.cssH};h.setPointerCapture(e.pointerId);send('start',{before})};
+ h.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;d.w=Math.max(1,d.before.cssW+e.clientX-d.x);d.h=Math.max(1,d.before.cssH+e.clientY-d.y);ghost.hidden=false;Object.assign(ghost.style,{left:d.r.left+'px',top:d.r.top+'px',width:Math.max(1,d.r.width+d.w-d.before.cssW)+'px',height:Math.max(1,d.r.height+d.h-d.before.cssH)+'px'})};
+ h.onpointerup=e=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;ghost.hidden=true;if(d.w===d.before.cssW&&d.h===d.before.cssH){send('noop');return}send('proposal',{w:d.w,h:d.h,before:d.before,after:measure()})};
+ h.onpointercancel=cancel;h.onlostpointercapture=cancel;window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel()});window.addEventListener('resize',()=>{cancel();place()});window.addEventListener('scroll',()=>{cancel();place()},true);
+ window.addEventListener('message',e=>{const d=e.data;if(e.source!==parent||d?.key!==key)return;if(d.kind==='cancel')cancel();if(d.kind==='measure'){place();send('measure',measure())}if(d.kind==='probe'&&[d.w,d.h].every(v=>Number.isFinite(v)&&v>=1&&v<=10000)){const old=table.getAttribute('style');table.style.width=d.w+'px';table.style.height=d.h+'px';const after=measure();if(old===null)table.removeAttribute('style');else table.setAttribute('style',old);place();send('probe',{after,restored:measure()})}});
+ place();send('ready',measure());
+}
+frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'nonce-'+key+'\'; style-src \'unsafe-inline\'; connect-src \'none\'"><style>body{margin:16px}table{border-collapse:collapse;box-sizing:border-box}td{border:1px solid;padding:5px}#handle{position:fixed;width:10px;height:10px;background:white;border:1px solid blue;box-sizing:border-box;touch-action:none;cursor:nwse-resize;z-index:2}#ghost{position:fixed;outline:2px dashed blue;pointer-events:none}</style><table style="width:180px;height:80px"><tr><td>LongUnbreakableText</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table><div id="ghost" hidden></div><div id="handle"></div><script nonce="'+key+'">('+bridge.toString()+')('+JSON.stringify(key)+')<\/script>';
+fit();
+</script></html>
