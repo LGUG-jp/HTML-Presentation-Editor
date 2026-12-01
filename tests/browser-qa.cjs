@@ -2681,8 +2681,17 @@ async function framePoint(page, selector, zoom, scroll = false) {
 
 async function selectResizeTable(page, zoom = 1, cell = '#resizeCell', expected = '表の値') {
   await field(page, 'zoomLevel').selectOption(String(zoom));
-  const { x, y } = await framePoint(page, cell, zoom, true);
-  await page.mouse.click(x, y);
+  const target = preview(page).locator(cell);
+  await target.scrollIntoViewIfNeeded();
+  // A freshly loaded iframe can report ready before Chromium routes mouse input into it.
+  // Move a real pointer to the scaled center and wait for the cell to receive hover.
+  await until(async () => {
+    const { x, y } = await framePoint(page, cell, zoom);
+    await page.mouse.move(x, y);
+    assert.ok(await target.evaluate(el => el.matches(':hover')), 'Pointer did not reach the preview cell');
+  });
+  await page.mouse.down();
+  await page.mouse.up();
   await until(async () => assert.equal(await field(page, 'value').inputValue(), expected));
   await tableSelection(page, '表').last().click();
   await status(page, 'selKindText', /表（table）/);
