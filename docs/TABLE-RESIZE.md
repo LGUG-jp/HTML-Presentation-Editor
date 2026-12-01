@@ -3,7 +3,8 @@
 2026-12-01 / 基準 main: ba54ca6ad4abbdaed093729da3e7b651e2cd6e2a (0.1a10)
 
 ## 状態
-本PRは最小PoCと設計記録。配布用HTML・既存テスト・mainは未変更。0.1公開前総合検証の完了は未確認。#9 はOpenのまま、#11のデザイン全面改修とは分離する。PR #10は未マージだが参照済み。
+
+ドラフトPR #12で、最小PoC、右パネルの数値入力、プレビュー上の3方向ドラッグを実装した。Windowsでの結果と制約は[検証報告](QA-REPORT-TABLE-RESIZE.md)に記録する。Issue #9で追跡し、UI/UX全面改修はIssue #11で扱う。
 
 ## 試作と予備検証
 [tests/fixtures/table-resize-poc.html](../tests/fixtures/table-resize-poc.html) は固定の合成表専用の独立した試作。既存アプリと同様の sandbox="allow-scripts"、iframe自体のtransformによる倍率変更、セッション・送信元確認、CSPを用いる。表を直接変更せず仮枠を表示し、pointerupで幅/高さの候補値だけを報告する。保存、履歴、実アプリのソース照合、3方向のハンドルはまだ実装していない。probeは合成表のCSS制約を調べる試験専用経路であり製品には移植しない。
@@ -23,7 +24,7 @@ Linux Chromium 144.0.7559.96、Python Playwright、headless、viewport 1100×900
 ### 再現手順（Codex）
 WindowsのChrome/Edgeで試作ファイルをfile://からオフラインで開く。倍率25/50/75/100/150/200%ごとに右下ハンドルをドラッグし、statusに出るproposalのbefore/afterが同じこと、候補増分を確認する。Playwrightでは縮小iframeのlocator.clickだけに頼らず、親側frame位置＋frame内getBoundingClientRectのハンドル中心×倍率でpage.mouseを操作する。資料内40×20pxの増分を試すなら親画面の移動は倍率×40、倍率×20。Esc、移動なし、pointercancel、lostpointercapture、親側Cancel、スクロールも確認。親の開発者コンソールから send('probe',{w:10,h:10}) を試せる。表示されたafter/restoredを比較する。これは合成データ専用。
 
-## 製品実装の次段階
+## 製品実装前の計画
 1. 現行の表全体選択・開始タグ・selected.tableの検証を使う。パネル数値入力（px、空欄は変更なし、暫定1〜10000px）を先行する。
 2. patchLocatedAttributes / styleChange / verifyInlineStyle / patchBoxDesign相当の部分更新を再利用する。既存の表照合（beginTableChange等）またはデザイン部分更新を限定拡張し、対象の一意性、変更前後のプレビュー照合、対象以外のソース保全、commitChangeを必須とする。表行列の処理や通常の文章・箱の編集経路を広範囲に書き換えない。
 3. 指定値と実際の表示寸法を区別（getComputedStyleの寸法とgetBoundingClientRectの矩形は同義ではない）。%/auto/calc/クラス指定等を固定pxへ変更する場合は明示。!importantを強制上書きしない。安全に扱えない座標・CSSではドラッグを抑止。文字、セル、親CSS、table-layout等を自動変更しない。
@@ -31,7 +32,7 @@ WindowsのChrome/Edgeで試作ファイルをfile://からオフラインで開�
 5. JS停止中・既存対応の静的な表に限定。結合/入れ子/動的表・疑似表、列/行個別寸法、画像/箱への展開は今回対象外。
 6. 既存61ケース＋追加ケースをCodexが独立検証。Windows Chrome/Edge、file://、オフライン、Undo/Redo、差分、保存再読込、BOM/CRLF、対象外バイト、CSS/JSアニメーション、印刷、IME、安全性。配布用HTMLに依存を追加しない。
 
-## 判断・残課題
+## PoC時点の判断
 最小PoCでは座標計算・非破壊な候補表示・取消・CSSによる寸法制約の存在が確認できた。製品への組込み可否は実アプリのソース照合、競合管理、Windows両ブラウザでの検証後に判断する。数値入力を先行し、成立した共通経路へドラッグを接続する。0.1公開前総合検証を妨げず、#9をCloseしない。UI全面改修は#11でClaudeが担当する。
 
 
@@ -58,5 +59,21 @@ Codex報告: [PR #12 コメント](https://github.com/rmatsuoka-jpn/HTML-Present
 - `5bd9675`：ケース64（未反映ラベルの表示/クリア、scale(.5)の警告、ソース/履歴）・65（content-box・罫線・余白・エディタ50%倍率で誤警告しない）追加。合計65ケース。
 - アプリのインラインJS、テストJSとも構文検査通過。修正後のブラウザ検証は未実施。
 
-### 再検証・次工程
-CodexでWindows Chrome/Edge file://オフラインの64・65を先行し、62・63と全65件を再検証する。祖先のtransform、個別scale/rotate、CSS zoom、平行移動、通常のbox-sizing、縮小倍率も補足確認。既存の原本保全・CSP・履歴を維持。実業務資料、組織管理下端末、手動IME、実機印刷は未検証。合格後、ChatGPTが数値入力と共用する3方向ドラッグの確定経路を実装する。製品のハンドルは未実装。PR #12はドラフト、Issue #9はOpen、mainは未変更。
+### 数値入力の再検証
+
+修正後の `b980766` ではケース65の50%表示で自動クリックだけがタイムアウトした。クリック座標の補正を含む `9b885c1` で既存65件をWindowsのChrome・Edgeで再実行し、両ブラウザで全件合格した。 [数値入力の独立再検証](https://github.com/rmatsuoka-jpn/HTML-Presentation-Editor/pull/12#issuecomment-7308428394)
+
+## 第3段階の操作
+
+1. プレビューで表のセルをクリックし、右パネルの階層で［表］を選ぶ。
+2. 右辺中央で横幅、下辺中央で高さ、右下で両方を動かす。仮枠と予定寸法を見ながら調整する。Escで取り消せる。
+3. ボタンを離すと変更を照合する。固定pxへの変換が必要な場合は確認が出る。確定後、既存の表編集と同じようにプレビューが再描画され、選択が解除される。続けて調整するときは表を選び直す。Undoで一回分のサイズ変更を戻す。
+
+候補値は開始時のCSS計算値にポインターの移動量を加算し、1〜10,000pxに制限する。枠は開始時の表示外寸に同じ差分を加えた目安で、確定後は内容の最小寸法とCSSの制約に従う。動かなかった軸には寸法指定を加えない。ポインターがプレビューの外へ出ると取り消す。右パネルからは従来どおり数値指定できる。
+
+## 第3段階の設計
+
+- 選択枠と同じiframe内で、ブリッジがPointer Eventsとpointer captureを扱う。`clientX/Y` はiframe内のCSS pxなので表示倍率で割らない。ハンドルの一辺は表示上14 CSS pxを確保し、寸法ラベルも画面上の大きさを維持するため、それぞれに表示倍率の逆数を掛ける。
+- ブリッジは表・祖先の変形やCSS zoomを検査する。外寸差の警告が出ない相殺変形や平行移動も対象外。結合・入れ子・動的な表、資料JS実行中、未反映の入力や別の編集処理がある場合は操作できない。表示領域や入れ子のスクロールで対応する辺が隠れたハンドルは表示しない。
+- 親が選択・プレビューセッション・iframeの表示位置と倍率に結び付けた許可を発行する。開始と終了は同じ許可、対象ID、操作ID、軸を要求し、親は提案値の型・範囲も検証する。Esc、キャプチャ喪失、スクロール、フォーカス喪失、表示や資料の変化、親画面での競合操作で仮表示を破棄する。
+- ハンドル・仮枠・寸法ラベルはプレビューだけの要素。親はドロップ後に数値入力と同じ `commitTableSize` を呼び、`patchBoxDesign`、`beginTableChange`、`handleTablePreview` を経て、成功時に `commitChange` で履歴を一件追加する。ドラッグ中のstyleと保存用ソースはそのまま保持し、保存時は変更済みの原本ソースを使う。
