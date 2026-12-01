@@ -2546,6 +2546,68 @@ test('61 F1対象タグ・対象外の既存操作・開始タグの拒否', asy
   await history(page, 1, 0);
 });
 
+test('62 表の寸法入力・ソース保全・履歴・保存', async (page) => {
+  const raw = '\uFEFF' + html('<style>td{border:1px solid;padding:4px}</style><table id="target" style="width: 180px; height: 80px;"><tr><td id="cell">確認</td><td>同じ</td></tr></table>\n<table id="other"><tr><td>確認</td></tr></table><script>window.demo=1;</script>').replace(/\n/g, '\r\n');
+  const expected = raw.replace('width: 180px; height: 80px;', 'width: 180px; height: 80px; width: 300px; height: 140px;');
+  await loadPayload(page, 'table-size.html', Buffer.from(raw));
+  await field(page, 'zoomLevel').selectOption('1');
+  await pick(page, '#cell', '確認');
+  assert.equal(await field(page, 'tableSizePanel').isVisible(), false);
+  await tableSelection(page, '表').click();
+  await status(page, 'tableSizeCurrent', /CSS計算値：180 × 80 px/);
+  await field(page, 'tableWidth').fill('300');
+  await field(page, 'tableHeight').fill('140');
+  await status(page, 'editState', /未反映/);
+  assert.equal(await field(page, 'tableBorderAll').isDisabled(), true);
+  assert.equal(await field(page, 'code').getAttribute('readonly'), '');
+  assert.equal(await source(page), raw);
+  await click(page, 'tableSizeApply');
+  await status(page, 'status', /表のサイズを反映しました/);
+  assert.equal(await source(page), expected);
+  await history(page, 1, 0);
+  assert.deepEqual(await download(page, 'table-size-edited.html'), Buffer.from(expected));
+  await click(page, 'undo'); await history(page, 0, 1); assert.equal(await source(page), raw);
+  await ready(page);
+  await click(page, 'redo'); await history(page, 1, 0); assert.equal(await source(page), expected);
+  await ready(page);
+  await pick(page, '#cell', '確認');
+  await tableSelection(page, '表').click();
+  await status(page, 'tableSizeCurrent', /CSS計算値：300 × 140 px/);
+  await field(page, 'tableWidth').fill('300');
+  await click(page, 'tableSizeApply');
+  await status(page, 'tableStatus', /変更はありません/);
+  assert.equal(await source(page), expected);
+  await history(page, 1, 0);
+});
+
+test('63 表の寸法入力・固定単位確認・制約・拒否・取消', async (page) => {
+  const raw = html('<style>#target{width:240px!important}td{min-width:100px;padding:4px}</style><table id="target" style="width: 100%;"><tr><td id="cell">確認</td><td>同じ</td></tr></table><table id="unsupported"><tr><td id="merged" colspan="2">結合</td></tr></table>');
+  await paste(page, raw);
+  await field(page, 'zoomLevel').selectOption('1');
+  await pick(page, '#cell', '確認'); await tableSelection(page, '表').click();
+  await status(page, 'tableSizeCurrent', /CSS計算値：240 ×/);
+  await field(page, 'tableWidth').fill('0');
+  await click(page, 'tableSizeApply');
+  await status(page, 'tableStatus', /範囲外/);
+  assert.equal(await source(page), raw);
+  await field(page, 'tableWidth').fill('10');
+  page.once('dialog', d => d.dismiss());
+  await click(page, 'tableSizeApply');
+  assert.equal(await source(page), raw);
+  await click(page, 'tableSizeClear');
+  await history(page, 0, 0);
+  await field(page, 'tableWidth').fill('10');
+  page.once('dialog', d => d.accept());
+  await click(page, 'tableSizeApply');
+  await status(page, 'status', /表示が指定と異なります/);
+  assert.equal(await source(page), raw.replace('width: 100%;', 'width: 100%; width: 10px;'));
+  await history(page, 1, 0);
+  await pick(page, '#merged', '結合'); await tableSelection(page, '表').click();
+  await status(page, 'tablePosition', /結合指定/);
+  assert.equal(await field(page, 'tableSizePanel').isVisible(), false);
+  await history(page, 1, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
