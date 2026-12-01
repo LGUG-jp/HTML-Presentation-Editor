@@ -55,6 +55,8 @@ AI生成HTML資料の微修正に特化した、インストール不要のブ�
 
 ## UI改修の引き継ぎ
 
+- [Bentoを参考にした編集機能・UI改善案](docs/BENTO-EDITOR-REFERENCE.md)（検討用・表のリサイズ、既存方針との整合、実装参照箇所）
+
 - [Claude UI改修指示書](docs/CLAUDE-UI-HANDOFF.md)
 - [0.1a6 QAレポートと画面キャプチャ](docs/QA-REPORT-0.1a6.md)
 - [回帰テストの実行方法](tests/README.md)
