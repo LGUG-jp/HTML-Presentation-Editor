@@ -306,10 +306,12 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  #panelTab{top:auto;bottom:0;right:50%;transform:translateX(50%);flex-direction:row;writing-mode:horizontal-tb;padding:4px 12px;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0}
  #panelTab .ic{transform:rotate(180deg)}
  .zoom{bottom:8px;right:8px}
- /* The code drawer scrolls inside the preview row instead of spilling under the bottom sheet. */
- #previewColumn{overflow-y:auto;overscroll-behavior:contain}
- #stageWrap{flex:1 0 auto}
- #code{height:24vh;min-height:110px}
+ /* The open code drawer shrinks and scrolls on its own, so it neither spills under the bottom sheet nor
+    pushes the preview (with its JS-running band and zoom controls) out of the preview row. */
+ #stageWrap{flex:1 0 auto;min-height:clamp(120px,46%,180px)}
+ #codePanel[open]{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ #codePanel[open]>summary{position:sticky;top:0;z-index:1;background:var(--surface)}
+ #code{height:clamp(90px,18vh,200px);min-height:90px}
  #editState{display:none}
  .jsChip span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
@@ -2253,7 +2255,7 @@ function setPanel(open,focus){if(open)delete document.body.dataset.panelClosed;e
 $('panelToggle').onclick=()=>setPanel('panelClosed' in document.body.dataset);
 $('panelClose').onclick=()=>setPanel(false,'panelToggle');
 $('panelTab').onclick=()=>setPanel(true,'panelClose');
-$('codeToggle').onclick=()=>{const p=$('codePanel');p.open=!p.open;if(p.open)p.scrollIntoView({block:'nearest'})};
+$('codeToggle').onclick=()=>{$('codePanel').open=!$('codePanel').open};
 $('codePanel').addEventListener('toggle',syncLayout);
 const moreButton=$('moreButton'),moreMenu=$('moreMenu');let morePress=false;
 // Keeps the menu inside the window: shifts it left when the button sits near the right edge (narrow layouts).
@@ -2265,7 +2267,7 @@ moreMenu.parentElement.addEventListener('keydown',e=>{if(e.key==='Escape'&&!more
 $('reset').addEventListener('click',()=>setMore(false),true);
 document.addEventListener('pointerdown',e=>{if(!moreMenu.hidden&&!e.target.closest?.('.menuWrap'))setMore(false)},true);
 // Leaving the menu by keyboard in either direction closes it; a press on the button is left to its click (toggle).
-moreMenu.addEventListener('focusout',e=>{if(moreMenu.hidden||moreMenu.contains(e.relatedTarget)||(e.relatedTarget===moreButton&&morePress))return;setMore(false)});
+moreMenu.addEventListener('focusout',e=>{if(moreMenu.hidden||moreMenu.contains(e.relatedTarget))return;if(e.relatedTarget===moreButton&&morePress){morePress=false;return}setMore(false)});
 addEventListener('resize',()=>{if(!moreMenu.hidden)placeMore()});
 // Keyboard shortcuts of the editor window. Keys pressed inside the preview frame never reach this handler, and
 // the preview cannot trigger them: only real key events of this document are handled.

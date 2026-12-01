@@ -66,8 +66,12 @@ function loadPayload(page, name, buffer, expectOpen = true) {
   return openFile(page, { name, mimeType: 'text/html', buffer: Buffer.from(buffer) }, expectOpen);
 }
 
+// The start-up sample is already named sample.html, so the legacy copy gets its own name: openFile() waits for the
+// shown file name to change, which would otherwise pass before the legacy sample is loaded.
 async function openLegacySample(page) {
-  await loadPayload(page, 'sample.html', await fs.readFile(legacySample, 'utf8'));
+  const text = await fs.readFile(legacySample, 'utf8');
+  await loadPayload(page, 'startup-legacy.html', text);
+  await until(async () => assert.equal(await source(page), text));
 }
 
 async function paste(page, content) {
@@ -3251,15 +3255,25 @@ test('80 1093×614・760×900・390×844での操作到達', async (page) => {
 test('81 狭い画面のコード欄と編集パネル・メニューの収まり・Shift+Tabで閉じる', async (page) => {
   const raw = uiDeck;
   await paste(page, raw);
+  await trusted(page);
   await pick(page, '#title', '業務改善報告');
-  for (const [width, height] of [[390, 844], [760, 900]]) {
+  // Fully shown inside the preview column (not scrolled or clipped away).
+  const shown = (selector) => page.evaluate((s) => {
+    const r = document.querySelector(s).getBoundingClientRect(), c = document.getElementById('previewColumn').getBoundingClientRect();
+    return r.height > 0 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5;
+  }, selector);
+  for (const [width, height] of [[390, 844], [760, 900], [390, 664]]) {
     await page.setViewportSize({ width, height });
     if (!(await field(page, 'codePanel').evaluate((el) => el.open))) await click(page, 'codeToggle');
-    // The code drawer stays above the bottom sheet; its textarea takes the click.
+    // The code drawer stays above the bottom sheet; its textarea takes the click; the JS-running band and the
+    // zoom controls stay in view with it.
     await until(async () => {
       const column = await boxOf(page, 'previewColumn'), aside = await boxOf(page, 'inspector');
-      assert.ok(column.bottom <= aside.y + 1, 'preview column overlaps the panel at ' + width);
-      assert.equal(await reachable(page, 'code'), true, 'code box not reachable at ' + width);
+      assert.ok(column.bottom <= aside.y + 1, 'preview column overlaps the panel at ' + width + 'x' + height);
+      assert.equal(await reachable(page, 'code'), true, 'code box not reachable at ' + width + 'x' + height);
+      assert.equal(await shown('.runBand'), true, 'JS band hidden at ' + width + 'x' + height);
+      assert.equal(await shown('.zoom'), true, 'zoom hidden at ' + width + 'x' + height);
+      assert.equal(await field(page, 'previewColumn').evaluate((el) => el.scrollTop), 0);
     });
     await field(page, 'code').click();
     assert.equal(await page.evaluate(() => document.activeElement.id), 'code');
@@ -3284,11 +3298,29 @@ test('81 狭い画面のコード欄と編集パネル・メニューの収ま�
   assert.equal(await field(page, 'moreMenu').isVisible(), false);
   assert.equal(await field(page, 'moreButton').getAttribute('aria-expanded'), 'false');
   assert.equal(await field(page, 'moreMenu').evaluate((el) => el.style.left), '');
+  // Press on the button and release elsewhere: focus is on the button and the menu stays open.
+  const b = await boxOf(page, 'moreButton');
+  const pressOff = async () => {
+    await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.w / 2, b.bottom + 200);
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'moreButton');
+    assert.equal(await field(page, 'moreMenu').isVisible(), true);
+  };
   await page.keyboard.press('Enter');
-  assert.equal(await field(page, 'moreMenu').isVisible(), true);
-  await field(page, 'moreButton').focus();
+  await pressOff();
+  // From there, Tab into the menu and Shift+Tab back out still closes it (the press is over).
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reset');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  // Esc with focus on the button closes an open menu.
+  await page.keyboard.press('Enter');
+  await pressOff();
   await page.keyboard.press('Escape');
   assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  assert.equal(await field(page, 'moreButton').getAttribute('aria-expanded'), 'false');
   // A click on the button while focus is in the menu still toggles it closed.
   await click(page, 'moreButton');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'reset');
