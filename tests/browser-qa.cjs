@@ -2608,6 +2608,35 @@ test('63 表の寸法入力・固定単位確認・制約・拒否・取消', as
   await history(page, 1, 0);
 });
 
+test('64 表サイズの未反映ラベルとCSS変形警告', async (page) => {
+  const raw = html('<style>#target{transform:scale(.5);transform-origin:top left}</style><table id="target" style="width: 180px; height: 80px;"><tr><td id="cell">確認</td></tr></table>');
+  await paste(page, raw);
+  await field(page, 'zoomLevel').selectOption('1');
+  await pick(page, '#cell', '確認'); await tableSelection(page, '表').click();
+  const label=field(page,'tableSizePanel').locator('.actLabel');
+  assert.equal(await label.evaluate(el=>getComputedStyle(el).visibility),'hidden');
+  await field(page,'tableWidth').fill('300');
+  assert.equal(await label.evaluate(el=>getComputedStyle(el).visibility),'visible');
+  await click(page,'tableSizeClear');
+  assert.equal(await label.evaluate(el=>getComputedStyle(el).visibility),'hidden');
+  await field(page,'tableWidth').fill('300');
+  await click(page,'tableSizeApply');
+  await status(page,'status',/CSSの変形・拡縮により表示外寸がレイアウト寸法と異なります/);
+  assert.equal(await source(page),raw.replace('height: 80px;','height: 80px; width: 300px;'));
+  await history(page,1,0);
+});
+
+test('65 表の正常なボックス寸法差を変形警告にしない', async (page) => {
+  const raw=html('<style>table{box-sizing:content-box;border:4px solid;padding:6px;border-collapse:separate}</style><table style="width: 180px; height: 80px;"><tr><td id="cell">確認</td></tr></table>');
+  await paste(page,raw); await field(page,'zoomLevel').selectOption('0.5');
+  await pick(page,'#cell','確認'); await tableSelection(page,'表').click();
+  await field(page,'tableWidth').fill('300'); await click(page,'tableSizeApply');
+  await status(page,'status',/表のサイズを反映しました/);
+  assert.doesNotMatch(await field(page,'status').innerText(),/CSSの変形・拡縮により/);
+  assert.equal(await source(page),raw.replace('height: 80px;','height: 80px; width: 300px;'));
+  await history(page,1,0);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
