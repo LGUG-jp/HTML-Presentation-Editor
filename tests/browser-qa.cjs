@@ -2643,6 +2643,409 @@ test('65 表の正常なボックス寸法差を変形警告にしない', async
   await history(page,1,0);
 });
 
+const resizeTable = (style = 'width: 180px; height: 80px;') =>
+  '<table id="resizeTarget" style="' + style + '"><tr><td id="resizeCell">表の値</td><td>B</td></tr></table>';
+const resizeHandle = (page, axis) => preview(page).locator('hpe-table-resize [data-axis="' + axis + '"]');
+const resizeGhost = (page) => preview(page).locator('hpe-table-resize [data-ghost]');
+const resizeLabel = (page) => preview(page).locator('hpe-table-resize [data-dimensions]');
+
+async function framePoint(page, selector, zoom, scroll = false) {
+  const target = preview(page).locator(selector);
+  if (scroll) await target.scrollIntoViewIfNeeded();
+  const point = await target.evaluate(el => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return { x: left + width / 2, y: top + height / 2 };
+  });
+  const box = await field(page, 'preview').boundingBox();
+  return { x: box.x + point.x * zoom, y: box.y + point.y * zoom };
+}
+
+async function selectResizeTable(page, zoom = 1, cell = '#resizeCell', expected = '表の値') {
+  await field(page, 'zoomLevel').selectOption(String(zoom));
+  const { x, y } = await framePoint(page, cell, zoom, true);
+  await page.mouse.click(x, y);
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), expected));
+  await tableSelection(page, '表').last().click();
+  await status(page, 'selKindText', /表（table）/);
+}
+
+async function beginResize(page, axis, zoom = 1) {
+  await resizeHandle(page, axis).waitFor({ state: 'visible' });
+  const { x, y } = await framePoint(page, 'hpe-table-resize [data-axis="' + axis + '"]', zoom);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  return { x, y };
+}
+
+async function moveResize(page, point, dx, dy, zoom = 1) {
+  await page.mouse.move(point.x + dx * zoom, point.y + dy * zoom);
+  await resizeGhost(page).waitFor({ state: 'visible' });
+}
+
+test('66 表の3方向ハンドル・仮枠・軸ごとの反映・連続操作と履歴', async (page) => {
+  const raw = html(resizeTable() + '<p id="after">本文</p>');
+  await paste(page, raw);
+  const cell = await framePoint(page, '#resizeCell', 1);
+  await page.mouse.click(cell.x, cell.y);
+  await status(page, 'selKindText', /表のセル/);
+  assert.equal(await resizeHandle(page, 'both').isVisible(), false);
+  await tableSelection(page, '表').click();
+  let current = raw;
+  for (const [axis, dx, dy, label, patch] of [
+    ['width', 40, 24, '220 × 80 px', ' width: 220px;'],
+    ['height', 32, 28, '220 × 108 px', ' height: 108px;'],
+    ['both', 20, 12, '240 × 120 px', ' width: 240px; height: 120px;'],
+    ['both', 16, 0, '256 × 120 px', ' width: 256px;'],
+  ]) {
+    const point = await beginResize(page, axis);
+    await moveResize(page, point, dx, dy);
+    assert.equal(await resizeLabel(page).textContent(), label);
+    assert.equal(await source(page), current);
+    assert.equal(await preview(page).locator('#resizeTarget').getAttribute('style'), /style="([^"]+)"/.exec(current)[1]);
+    await page.mouse.up();
+    await status(page, 'status', /表のサイズを反映しました/);
+    current = current.replace(/style="([^"]+)"/, (_, style) => 'style="' + style + patch + '"');
+    assert.equal(await source(page), current);
+    assert.equal(await resizeHandle(page, 'both').isVisible(), false);
+    await selectResizeTable(page);
+  }
+  await history(page, 4, 0);
+  const point = await beginResize(page, 'both');
+  await page.mouse.up();
+  await resizeHandle(page, 'both').waitFor({ state: 'visible' });
+  await history(page, 4, 0);
+  const second = await beginResize(page, 'both');
+  assert.deepEqual(second, point);
+  await moveResize(page, second, 16, 12);
+  await page.mouse.move(second.x, second.y);
+  await page.mouse.up();
+  await resizeHandle(page, 'both').waitFor({ state: 'visible' });
+  assert.equal(await resizeGhost(page).isVisible(), false);
+  await history(page, 4, 0);
+  assert.equal(await source(page), current);
+});
+
+test('67 6倍率の枠との一致・一定のハンドル寸法・ポインター差分', async (page) => {
+  const raw = html(resizeTable());
+  for (const zoom of [.25, .5, .75, 1, 1.5, 2]) {
+    if (zoom !== .25) page.once('dialog', dialog => dialog.accept());
+    await paste(page, raw);
+    await selectResizeTable(page, zoom);
+    const doc = await frame(page);
+    for (const axis of ['width', 'height', 'both']) {
+      await resizeHandle(page, axis).waitFor({ state: 'visible' });
+      const rects = await doc.evaluate(axis => {
+        const rect = element => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return { left, top, width, height };
+        };
+        return {
+          table: rect(document.querySelector('#resizeTarget')),
+          box: rect(document.querySelector('hpe-mark[style*="solid"]')),
+          handle: rect(document.querySelector('hpe-table-resize').shadowRoot.querySelector('[data-axis="' + axis + '"]')),
+        };
+      }, axis);
+      const { table, box, handle } = rects;
+      assert.deepEqual(box, table);
+      assert.ok(Math.abs(handle.width * zoom - 14) < .05);
+      assert.ok(Math.abs(handle.height * zoom - 14) < .05);
+      assert.ok(Math.abs(handle.left + handle.width / 2 - (table.left + table.width * (axis === 'height' ? .5 : 1))) < .05);
+      assert.ok(Math.abs(handle.top + handle.height / 2 - (table.top + table.height * (axis === 'width' ? .5 : 1))) < .05);
+    }
+    const point = await beginResize(page, 'both', zoom);
+    await moveResize(page, point, 40, 20, zoom);
+    assert.equal(await resizeLabel(page).textContent(), '220 × 100 px');
+    await page.mouse.up();
+    await status(page, 'status', /表のサイズを反映しました/);
+    assert.equal(await source(page), raw.replace('height: 80px;', 'height: 80px; width: 220px; height: 100px;'));
+    await history(page, 1, 0);
+  }
+});
+
+test('68 変形が相殺された表・個別変形・CSS zoom・対象外の表と資料JS', async (page) => {
+  const settings = [
+    ['#wrap{transform:scale(2);transform-origin:top left}#resizeTarget{transform:scale(.5);transform-origin:top left}', true],
+    ['#resizeTarget{translate:12px 0}', false],
+    ['#wrap{rotate:1deg}', false],
+    ['#wrap{scale:1.1}', false],
+    ['#wrap{zoom:.8}', false],
+  ];
+  for (const [css, cancelsOut] of settings) {
+    await paste(page, html('<style>' + css + '</style><div id="wrap">' + resizeTable() + '</div>'));
+    await selectResizeTable(page);
+    // Wait for the parent permit to arrive before asserting the handles stay hidden.
+    await preview(page).locator('hpe-table-resize').waitFor({ state: 'attached' });
+    assert.equal(await resizeHandle(page, 'both').isVisible(), false);
+    assert.equal(await field(page, 'tableSizeApply').isVisible(), true);
+    if (cancelsOut) {
+      await status(page, 'tableSizeCurrent', /表示外寸：180 × 80 px/);
+      assert.doesNotMatch(await field(page, 'tableSizeCurrent').innerText(), /変形/);
+    }
+  }
+  for (const table of [
+    '<table><tr><td id="merged" colspan="2">結合</td></tr></table>',
+    '<table><tr><td><table><tr><td id="merged">結合</td></tr></table></td></tr></table>',
+  ]) {
+    await paste(page, html(table));
+    await selectResizeTable(page, 1, '#merged', '結合');
+    assert.equal(await field(page, 'tableSizePanel').isVisible(), false);
+    assert.equal(await resizeHandle(page, 'both').isVisible(), false);
+  }
+  await paste(page, html(resizeTable() + '<script>document.body.insertAdjacentHTML("beforeend","<table><tr><td id=dynamic>動的</td></tr></table>");</script>'));
+  await selectResizeTable(page);
+  page.once('dialog', dialog => dialog.accept());
+  await click(page, 'trusted');
+  await ready(page);
+  await preview(page).locator('#dynamic').click();
+  await status(page, 'status', /表編集は資料のJSを停止/);
+  assert.equal(await resizeHandle(page, 'both').isVisible(), false);
+});
+
+test('69 資料と入れ子のスクロール・クリップされたハンドル・移動中の取消', async (page) => {
+  const raw = html('<div style="height:1230px"></div><div id="container" style="width:155px;height:130px;overflow:auto"><div style="height:90px"></div>' +
+    resizeTable() + '<div style="height:180px;width:380px"></div></div><div style="height:1100px"></div>');
+  await paste(page, raw);
+  await selectResizeTable(page);
+  const doc = await frame(page);
+  await doc.evaluate(() => {
+    window.scrollTo(0, 1180);
+    document.querySelector('#container').scrollTo(44, 85);
+  });
+  await resizeHandle(page, 'both').waitFor({ state: 'visible' });
+  let point = await beginResize(page, 'both');
+  await moveResize(page, point, -28, 16);
+  await doc.evaluate(() => { document.querySelector('#container').scrollTop += 10; });
+  await resizeGhost(page).waitFor({ state: 'hidden' });
+  await page.mouse.up();
+  await history(page, 0, 0);
+  point = await beginResize(page, 'both');
+  await moveResize(page, point, -28, 16);
+  await doc.evaluate(() => window.scrollBy(0, 10));
+  await resizeGhost(page).waitFor({ state: 'hidden' });
+  await page.mouse.up();
+  await history(page, 0, 0);
+  assert.equal(await source(page), raw);
+  await doc.evaluate(() => { document.querySelector('#container').scrollLeft = 0; });
+  await resizeHandle(page, 'width').waitFor({ state: 'hidden' });
+  await resizeHandle(page, 'both').waitFor({ state: 'hidden' });
+  await resizeHandle(page, 'height').waitFor({ state: 'visible' });
+  await doc.evaluate(() => window.scrollTo(0, 0));
+  await resizeHandle(page, 'height').waitFor({ state: 'hidden' });
+});
+
+async function exerciseResizeCancellation(page, cancel, zoom = 1) {
+  const point = await beginResize(page, 'both', zoom);
+  await moveResize(page, point, 32, 24, zoom);
+  await cancel();
+  await resizeGhost(page).waitFor({ state: 'hidden' });
+  await page.mouse.up();
+}
+
+test('70 Esc・pointercancel・lostpointercapture・blur・ウィンドウとプレビューのリサイズ', async (page) => {
+  const raw = html(resizeTable());
+  await paste(page, raw);
+  await selectResizeTable(page);
+  const doc = await frame(page);
+  await doc.evaluate(() => document.addEventListener('pointerdown', e => { window.qaPointerId = e.pointerId; }, true));
+  await exerciseResizeCancellation(page, () => page.keyboard.press('Escape'));
+  await exerciseResizeCancellation(page, () => doc.evaluate(() => {
+    const shadow = document.querySelector('hpe-table-resize').shadowRoot;
+    shadow.querySelector('[data-axis="both"]').dispatchEvent(new PointerEvent('pointercancel', { pointerId: window.qaPointerId }));
+  }));
+  await exerciseResizeCancellation(page, () => doc.evaluate(() => {
+    const handle = document.querySelector('hpe-table-resize').shadowRoot.querySelector('[data-axis="both"]');
+    if (!handle.hasPointerCapture(window.qaPointerId)) throw Error('No capture to release');
+    handle.releasePointerCapture(window.qaPointerId);
+  }).then(() => page.mouse.move(480, 340)));
+  await exerciseResizeCancellation(page, () => page.evaluate(() => document.querySelector('#open').focus()));
+  await exerciseResizeCancellation(page, () => page.setViewportSize({ width: 1360, height: 1050 }));
+  await exerciseResizeCancellation(page, () => field(page, 'stage').evaluate(el => { el.style.height = '300px'; el.style.flex = 'none'; }));
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
+test('71 倍率・選択・資料切替・JS切替・未反映入力と再描画の競合', async (page) => {
+  const raw = html('<div>' + resizeTable() + '</div>');
+  await paste(page, raw);
+  await selectResizeTable(page);
+  await exerciseResizeCancellation(page, () => field(page, 'zoomLevel').selectOption('1.5'));
+  await exerciseResizeCancellation(page, () => field(page, 'tableWidth').fill('430'), 1.5);
+  await resizeHandle(page, 'both').waitFor({ state: 'hidden' });
+  assert.equal(await field(page, 'tableWidth').inputValue(), '430');
+  await click(page, 'tableSizeClear');
+  await exerciseResizeCancellation(page, () => tableSelection(page, 'ブロック').evaluate(el => el.click()), 1.5);
+  await status(page, 'selKindText', /ブロック/);
+  await selectResizeTable(page);
+  page.once('dialog', dialog => dialog.accept());
+  await exerciseResizeCancellation(page, () => field(page, 'trusted').evaluate(el => el.click()));
+  await ready(page);
+  assert.equal(await resizeHandle(page, 'both').isVisible(), false);
+  assert.equal(await source(page), raw);
+  await click(page, 'safe');
+  await ready(page);
+  await selectResizeTable(page);
+  const replacement = html('<p>切替後</p>');
+  await exerciseResizeCancellation(page, () => field(page, 'file').setInputFiles({
+    name: 'switch-during-drag.html', mimeType: 'text/html', buffer: Buffer.from(replacement),
+  }));
+  await ready(page);
+  await until(async () => assert.equal(await source(page), replacement));
+  await history(page, 0, 0);
+});
+
+test('72 保存・Undo/Redoとの競合、BOM/CRLF・他のバイト・別名保存と再読込', async (page, tmp) => {
+  const raw = '\uFEFF' + html('<style>@keyframes qa{to{opacity:.7}}#animation{animation:qa 1s infinite}</style>\n' +
+    resizeTable() + '\n<p id="animation">演出</p><table><tr><td>別の表</td></tr></table><script>window.demo = 1;</script>').replace(/\n/g, '\r\n');
+  const expected = raw.replace('height: 80px;', 'height: 80px; width: 212px; height: 104px;');
+  await loadPayload(page, 'table-drag.html', Buffer.from(raw));
+  await selectResizeTable(page);
+  assert.equal(await field(page, 'preview').getAttribute('sandbox'), 'allow-scripts');
+  assert.match(await preview(page).locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'), /script-src 'nonce-[^']+';.*connect-src 'none'/);
+  await exerciseResizeCancellation(page, () => page.keyboard.press('Control+s'));
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  let downloading = page.waitForEvent('download');
+  await exerciseResizeCancellation(page, () => field(page, 'save').evaluate(el => el.click()));
+  const originalFile = path.join(tmp, 'drag-save-before.html');
+  await (await downloading).saveAs(originalFile);
+  assert.deepEqual(await fs.readFile(originalFile), Buffer.from(raw));
+  const point = await beginResize(page, 'both');
+  await moveResize(page, point, 32, 24);
+  await page.mouse.up();
+  await status(page, 'status', /表のサイズを反映しました/);
+  assert.equal(await source(page), expected);
+  await selectResizeTable(page);
+  await exerciseResizeCancellation(page, () => field(page, 'undo').evaluate(el => el.click()));
+  await ready(page);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 1);
+  await selectResizeTable(page);
+  await exerciseResizeCancellation(page, () => field(page, 'redo').evaluate(el => el.click()));
+  await ready(page);
+  assert.equal(await source(page), expected);
+  await history(page, 1, 0);
+  const bytes = await download(page, 'table-drag-edited.html');
+  assert.deepEqual(bytes, Buffer.from(expected));
+  page.once('dialog', dialog => dialog.accept());
+  await loadPayload(page, 'table-drag-edited.html', bytes);
+  assert.equal(await source(page), expected);
+  await selectResizeTable(page);
+  await status(page, 'tableSizeCurrent', /CSS計算値：212 × 104 px/);
+  assert.equal(await preview(page).locator('#animation').evaluate(el => getComputedStyle(el).animationName), 'qa');
+});
+
+test('73 固定px確認の取消と承認・CSS制約・入力範囲', async (page) => {
+  const raw = html('<style>body{padding-top:64px}#resizeTarget{max-width:240px;min-height:64px}td{min-width:40px}</style>' +
+    resizeTable('width: 60%; height: 80px;'));
+  await paste(page, raw);
+  await selectResizeTable(page);
+  let point = await beginResize(page, 'width');
+  await moveResize(page, point, 40, 0);
+  const dismissed = page.waitForEvent('dialog').then(async dialog => {
+    assert.match(dialog.message(), /固定px/);
+    await dialog.dismiss();
+  });
+  await page.mouse.up();
+  await dismissed;
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  point = await beginResize(page, 'both');
+  await moveResize(page, point, 40, -100);
+  assert.match(await resizeLabel(page).textContent(), / × 1 px/);
+  page.once('dialog', dialog => dialog.accept());
+  await page.mouse.up();
+  await status(page, 'status', /表示が指定と異なります/);
+  assert.equal(await source(page), raw.replace('height: 80px;', 'height: 80px; width: 280px; height: 1px;'));
+  await history(page, 1, 0);
+});
+
+test('74 古いセッション・許可・操作と不正な軸、型、範囲、送信元を拒否', async (page) => {
+  const raw = html(resizeTable());
+  await paste(page, raw);
+  await selectResizeTable(page);
+  await page.evaluate(() => {
+    window.addEventListener('message', e => {
+      if (e.data?.kind === 'table-resize-start') window.qaResizeStart = e.data;
+    });
+  });
+  await exerciseResizeCancellation(page, () => page.keyboard.press('Escape'));
+  const old = await page.evaluate(() => window.qaResizeStart);
+  assert.ok(old, 'Missing operation from the previous drag');
+  let point = await beginResize(page, 'width');
+  await moveResize(page, point, 32, 24);
+  await until(async () => assert.notEqual(await page.evaluate(() => window.qaResizeStart.permit), old.permit));
+  await page.evaluate(old => {
+    const data = { ...window.qaResizeStart, kind: 'table-resize-end', width: 420, height: null };
+    const source = document.querySelector('#preview').contentWindow;
+    const send = (message, from = source) => window.dispatchEvent(new MessageEvent('message', { data: message, source: from }));
+    send(data, window);
+    for (const changes of [
+      { key: 'old-session' }, { permit: old.permit }, { operation: old.operation }, { id: '0' },
+      { operation: '1' }, { axis: 'both' }, { height: 73 }, { width: '420' },
+      { width: NaN }, { width: 0 }, { width: 10001 }, { width: null },
+    ]) send({ ...data, ...changes });
+  }, old);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  assert.equal(await resizeGhost(page).isVisible(), true);
+  await page.mouse.up();
+  await status(page, 'status', /表のサイズを反映しました/);
+  const expected = raw.replace('height: 80px;', 'height: 80px; width: 212px;');
+  assert.equal(await source(page), expected);
+  await selectResizeTable(page);
+  point = await beginResize(page, 'height');
+  await moveResize(page, point, 0, 20);
+  await page.evaluate(old => {
+    const current = window.qaResizeStart;
+    const end = { ...current, key: old.key, kind: 'table-resize-end', width: null, height: 300 };
+    window.dispatchEvent(new MessageEvent('message', { data: end, source: document.querySelector('#preview').contentWindow }));
+  }, old);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(await source(page), expected);
+  await history(page, 1, 0);
+});
+
+test('75 プレビュー外への取消・上限と変更前の表照合', async (page) => {
+  const raw = html(resizeTable() + '<p>次の本文</p>');
+  await paste(page, raw);
+  await selectResizeTable(page);
+  let point = await beginResize(page, 'width');
+  const box = await field(page, 'preview').boundingBox();
+  await moveResize(page, point, 32, 0);
+  await page.mouse.move(box.x + box.width + 50, point.y, { steps: 8 });
+  await resizeGhost(page).waitFor({ state: 'hidden' });
+  await page.mouse.up();
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+
+  const oversized = html('<style>body{width:10300px}#resizeTarget{table-layout:fixed}td:first-child{width:100px}</style>' +
+    resizeTable('width: 9990px; height: 80px;'));
+  await paste(page, oversized);
+  await selectResizeTable(page, .25);
+  const doc = await frame(page);
+  // Use the trailing space to bring the right edge of the wide table into view.
+  await doc.evaluate(() => window.scrollTo(document.documentElement.scrollWidth, 0));
+  point = await beginResize(page, 'width', .25);
+  await moveResize(page, point, 40, 0, .25);
+  assert.match(await resizeLabel(page).textContent(), /^10000 × 80 px$/);
+  await page.mouse.up();
+  await status(page, 'status', /表のサイズを反映しました/);
+  assert.equal(await source(page), oversized.replace('height: 80px;', 'height: 80px; width: 10000px;'));
+  await history(page, 1, 0);
+
+  page.once('dialog', dialog => dialog.accept());
+  await paste(page, raw);
+  await selectResizeTable(page);
+  point = await beginResize(page, 'width');
+  await moveResize(page, point, 32, 0);
+  await preview(page).locator('#resizeTarget').evaluate(el => el.setAttribute('data-qa-drift', 'true'));
+  await page.mouse.up();
+  await status(page, 'tableStatus', /表示中の表と元ソースが一致しない/);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
