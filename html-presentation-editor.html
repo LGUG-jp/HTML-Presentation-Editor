@@ -214,7 +214,7 @@ details[open]>summary.sub .chev{transform:rotate(180deg)}
 .actLabel{min-width:0;font-size:12px;font-weight:600;color:var(--warn);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;visibility:hidden}
 aside{scroll-padding-bottom:84px}
 body[data-text-dirty] .card[data-card=text] .actions,body[data-design-dirty] #stylePanel .actions,body[data-image-dirty] #imagePanel .actions,body[data-table-input-dirty] #tableInput .actions,body[data-table-border-dirty] #tableBorderPanel .actions,body[data-table-size-dirty] #tableSizePanel .actions{position:sticky;bottom:-12px;z-index:3;background:var(--surface);border-top:2px solid var(--warn-strong);box-shadow:0 -8px 12px -8px #1f2a3740;padding:2px 2px 12px}
-body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel .actLabel,body[data-table-input-dirty] #tableInput .actLabel,body[data-table-border-dirty] #tableBorderPanel .actLabel{visibility:visible}
+body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel .actLabel,body[data-table-input-dirty] #tableInput .actLabel,body[data-table-border-dirty] #tableBorderPanel .actLabel,body[data-table-size-dirty] #tableSizePanel .actLabel{visibility:visible}
 .lab .now{margin-left:auto;padding-left:4px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lineRow{flex-wrap:wrap;margin-top:0}
 .lineRow .cardHead{margin:0}
@@ -1056,7 +1056,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  function clearTableSize(){for(const [id] of tableSizeFields){$(id).value='';$(id).removeAttribute('aria-invalid')}}
  function tableSizeScope(){return !trusted&&selected?.kind==='table'&&selected.tag==='table'&&selected.table&&!selected.table.error}
  function tableSizeBlocked(){return !tableSizeScope()||!ready||!!pending||rendered!==source||textDirty()||codeDirty()||designDirty()||tableBorderDirty()||$('tableValue').value!==''||textComposing||codeComposing||tableComposing}
- function validTableDimensions(v){return !!v&&['width','height','outerWidth','outerHeight'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&v[k]>=0&&v[k]<1e7)}
+ function validTableDimensions(v){return !!v&&['width','height','outerWidth','outerHeight'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&v[k]>=0&&v[k]<1e7)&&typeof v.visualMismatch==='boolean'&&typeof v.transformed==='boolean'}
  function fmtTableSize(n){return String(Math.round(n*100)/100)}
  function refreshTableSize(){
   const show=!!tableSizeScope(),blocked=tableSizeBlocked(),dirty=tableSizeDirty();
@@ -1065,7 +1065,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   $('tableSizeApply').disabled=blocked||!dirty;
   $('tableSizeClear').disabled=!!pending||!dirty;
   const v=selected?.size;
-  $('tableSizeCurrent').textContent=show&&validTableDimensions(v)?'選択時のCSS計算値：'+fmtTableSize(v.width)+' × '+fmtTableSize(v.height)+' px ／ 表示外寸：'+fmtTableSize(v.outerWidth)+' × '+fmtTableSize(v.outerHeight)+' px':show?'現在の寸法は未確認です。':'';
+  $('tableSizeCurrent').textContent=show&&validTableDimensions(v)?'選択時のCSS計算値：'+fmtTableSize(v.width)+' × '+fmtTableSize(v.height)+' px ／ 表示外寸：'+fmtTableSize(v.outerWidth)+' × '+fmtTableSize(v.outerHeight)+' px'+(v.visualMismatch?'（CSSの変形・拡縮あり）':''):show?'現在の寸法は未確認です。':'';
  }
  function applyTableSize(){
   if(tableSizeBlocked()||!tableSizeDirty())return;
@@ -1154,7 +1154,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    }
    const sizeMessage=change.sizePairs?(
     '表のサイズを反映しました。CSS計算値：'+fmtTableSize(d.size.width)+' × '+fmtTableSize(d.size.height)+' px ／ 表示外寸：'+fmtTableSize(d.size.outerWidth)+' × '+fmtTableSize(d.size.outerHeight)+' px'+
-    (change.sizePairs.some(([p,v])=>Math.abs(d.size[p]-parseFloat(v))>1/64)?'。既存CSSや表の内容により表示が指定と異なります。':'。')
+    (change.sizePairs.some(([p,v])=>Math.abs(d.size[p]-parseFloat(v))>1/64)?'。既存CSSや表の内容により表示が指定と異なります。':'。')+(d.size.visualMismatch?' CSSの変形・拡縮により表示外寸がレイアウト寸法と異なります。':'')
    ):null;
    clearTimeout(change.timer);
    commitChange(change.next,null,change.path);
@@ -1419,7 +1419,15 @@ function validScrollSnapshot(v){
   function tableDimensions(el){
    if(!el||el.localName!=='table'||!el.isConnected)return null;
    const c=getComputedStyle(el),r=el.getBoundingClientRect();
-   return {width:parseFloat(c.width),height:parseFloat(c.height),outerWidth:r.width,outerHeight:r.height};
+   let transformed=false;
+    for(let p=el;p;p=p.parentElement){
+     const st=getComputedStyle(p);
+     if(st.transform!=='none'||st.scale&&st.scale!=='none'||st.rotate&&st.rotate!=='none'||st.perspective!=='none'||st.zoom&&st.zoom!=='normal'&&Number(st.zoom)!==1){transformed=true;break}
+    }
+    // offsetWidth/Height are untransformed border-box dimensions rounded to integer CSS pixels.
+    // Compare like boxes rather than comparing CSS content width to a border rectangle.
+    const visualMismatch=transformed&&(Math.abs(r.width-el.offsetWidth)>0.51||Math.abs(r.height-el.offsetHeight)>0.51);
+    return {width:parseFloat(c.width),height:parseFloat(c.height),outerWidth:r.width,outerHeight:r.height,transformed,visualMismatch};
   }
   function tableMarkup(id){
    const table=id==='body'?document.body:originals.get(id);
