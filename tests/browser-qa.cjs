@@ -2629,7 +2629,13 @@ test('64 表サイズの未反映ラベルとCSS変形警告', async (page) => {
 test('65 表の正常なボックス寸法差を変形警告にしない', async (page) => {
   const raw=html('<style>table{box-sizing:content-box;border:4px solid;padding:6px;border-collapse:separate}</style><table style="width: 180px; height: 80px;"><tr><td id="cell">確認</td></tr></table>');
   await paste(page,raw); await field(page,'zoomLevel').selectOption('0.5');
-  await pick(page,'#cell','確認'); await tableSelection(page,'表').click();
+  const cell=preview(page).locator('#cell');
+  await cell.scrollIntoViewIfNeeded();
+  const rect=await cell.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}});
+  const box=await field(page,'preview').boundingBox();
+  await page.mouse.click(box.x+rect.x*0.5,box.y+rect.y*0.5);
+  await until(async()=>assert.equal(await field(page,'value').inputValue(),'確認'));
+  await tableSelection(page,'表').click();
   await field(page,'tableWidth').fill('300'); await click(page,'tableSizeApply');
   await status(page,'status',/表のサイズを反映しました/);
   assert.doesNotMatch(await field(page,'status').innerText(),/CSSの変形・拡縮により/);
