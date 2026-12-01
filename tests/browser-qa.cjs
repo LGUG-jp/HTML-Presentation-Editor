@@ -3248,6 +3248,57 @@ test('80 1093×614・760×900・390×844での操作到達', async (page) => {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'horizontal scroll at 390');
 });
 
+test('81 狭い画面のコード欄と編集パネル・メニューの収まり・Shift+Tabで閉じる', async (page) => {
+  const raw = uiDeck;
+  await paste(page, raw);
+  await pick(page, '#title', '業務改善報告');
+  for (const [width, height] of [[390, 844], [760, 900]]) {
+    await page.setViewportSize({ width, height });
+    if (!(await field(page, 'codePanel').evaluate((el) => el.open))) await click(page, 'codeToggle');
+    // The code drawer stays above the bottom sheet; its textarea takes the click.
+    await until(async () => {
+      const column = await boxOf(page, 'previewColumn'), aside = await boxOf(page, 'inspector');
+      assert.ok(column.bottom <= aside.y + 1, 'preview column overlaps the panel at ' + width);
+      assert.equal(await reachable(page, 'code'), true, 'code box not reachable at ' + width);
+    });
+    await field(page, 'code').click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'code');
+    assert.equal(await field(page, 'inspector').isVisible(), true);
+    await click(page, 'codeToggle');
+    await until(async () => assert.ok((await boxOf(page, 'stage')).h >= 180));
+  }
+  // The menu and its note fit in a 390px window.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click(page, 'moreButton');
+  const fits = await page.evaluate(() => [document.getElementById('moreMenu'), document.querySelector('#moreMenu .menuNote')].every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
+  assert.equal(fits, true, 'menu overflows at 390');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.keyboard.press('Escape');
+  // Shift+Tab out of the menu closes it; Esc on the button also closes an open menu.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await field(page, 'moreButton').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reset');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'moreButton');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  assert.equal(await field(page, 'moreButton').getAttribute('aria-expanded'), 'false');
+  assert.equal(await field(page, 'moreMenu').evaluate((el) => el.style.left), '');
+  await page.keyboard.press('Enter');
+  assert.equal(await field(page, 'moreMenu').isVisible(), true);
+  await field(page, 'moreButton').focus();
+  await page.keyboard.press('Escape');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  // A click on the button while focus is in the menu still toggles it closed.
+  await click(page, 'moreButton');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reset');
+  await click(page, 'moreButton');
+  assert.equal(await field(page, 'moreMenu').isVisible(), false);
+  await click(page, 'moreButton');
+  assert.equal(await field(page, 'moreMenu').isVisible(), true);
+  assert.equal(await source(page), raw);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
