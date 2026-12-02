@@ -1,12 +1,17 @@
-# HTML Presentation Editor 0.2
+# HTML Presentation Editor 0.2.1
 
 AIが生成したHTML資料の文章や体裁を、元の構造や演出をできるだけ維持して微修正するツールです。Windows版 Chrome・Edge で動く単一HTMLです。インストール、外部ライブラリ、CDN、ローカルサーバーは不要です。
 
 ## ダウンロードと起動
 
-1. [正式リリース v0.2](https://github.com/rmatsuoka-jpn/HTML-Presentation-Editor/releases/tag/v0.2)から製品本体 `html-presentation-editor.html` をダウンロードします。
+1. v0.2.1は配布準備済みの修正版です。[本体のソース](html-presentation-editor.html)を保存してください。GitHub Releasesでの正式公開・資産登録は未実施です。前版は[正式リリース v0.2](https://github.com/rmatsuoka-jpn/HTML-Presentation-Editor/releases/tag/v0.2)。
 2. 保存した本体を Windows の Chrome または Edge で開きます。［開く］で資料を選ぶか、［貼り付け］でHTML全体を入力します。
 3. プレビューで編集対象を選び、右の編集パネルで変更します。［差分］で確認し、［別名保存］で別ファイルとして保存します。印刷や発表の前には、保存した資料をブラウザーで直接開いて確認します。
+
+## v0.2.1の変更点
+
+- 資料右下のページ送りを覆わないよう、表示倍率の操作欄をプレビュー下部の独立行に移動。
+- 狭く高さが不足するPCウィンドウでプレビューの高さを確保。既存の編集・保存・セキュリティ処理は変更していません。
 
 ## 主な編集機能
 
@@ -33,8 +38,12 @@ AIが生成したHTML資料の文章や体裁を、元の構造や演出をで�
 
 - [操作ガイド（A4縦2ページ）](docs/quick-operation-guide.html)
 - [実環境テストチェックシート（A4縦2ページ）](docs/field-test-checklist.html)
-- [実環境テストセットの使い方](tests/field-test/README.html)。リリースの `html-presentation-editor-v0.2-field-test.zip` を展開すると、本体、ガイド、チェックシート、架空のサンプルで試せます。
+- [実環境テストセットの使い方](tests/field-test/README.html)。配布用セットを展開すると、本体、ガイド、チェックシート、架空のサンプルで試せます。
 
 ## 検証結果
 
 PR #20の独立回帰検証では、Windows版 Chrome と Edge で各94/94件に合格しました。検証中のHTTP(S)要求と未捕捉JavaScriptエラーは両ブラウザーで各0件でした。実業務資料、組織管理下の閉域端末、Windowsの実IME候補選択、実OS表示倍率は未検証です。 [独立検証報告](https://github.com/rmatsuoka-jpn/HTML-Presentation-Editor/pull/20#issuecomment-7336052686) · [開発ロードマップ](docs/ROADMAP.md)
+
+PR #22の独立検証（`10438a4`）では、Windows Chrome・Edgeで95・81、Chromeで80・76が合格（81は初回に一時的な失敗があり再実行で合格）。800×614で両パネルを開いたプレビュー高は両ブラウザーとも120.06 CSS px。合格した実行のHTTP(S)要求と未捕捉JavaScriptエラーは各0件。今回の局所的なHTML/CSS改修では全95件の再実行は行っていない。実業務資料・実OS表示倍率は未確認。 [独立検証報告](https://github.com/rmatsuoka-jpn/HTML-Presentation-Editor/pull/22#issuecomment-7338200168)
+
+[0.2.1リリースノート](docs/RELEASE-0.2.1.md)

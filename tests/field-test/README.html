@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>実環境テストセット | HTML Presentation Editor 0.2</title>
+<title>実環境テストセット | HTML Presentation Editor 0.2.1</title>
 <style>
 body{max-width:52rem;margin:2rem auto;padding:0 1.25rem;font:1rem/1.65 system-ui,"Meiryo",sans-serif;color:#203047}
 h1{line-height:1.25;border-bottom:2px solid #23617c;padding-bottom:.6rem}
@@ -11,7 +11,7 @@ h2{font-size:1.2rem}a{color:#175a82}li{margin:.4rem 0}dt{font-weight:bold;margin
 </style>
 </head>
 <body>
-<h1>HTML Presentation Editor 0.2<br>実環境テストセット</h1>
+<h1>HTML Presentation Editor 0.2.1<br>実環境テストセット</h1>
 <ol>
 <li>ZIPをすべて展開し、WindowsのChromeまたはEdgeで<a href="html-presentation-editor.html">エディター本体</a>を開きます。</li>
 <li><a href="quick-operation-guide.html">操作ガイド</a>を参照し、<a href="field-test-checklist.html">チェックシート</a>に結果を記録します。両資料を印刷する場合はA4縦・倍率100%・ヘッダーとフッターなしを指定します。</li>
@@ -23,6 +23,7 @@ h2{font-size:1.2rem}a{color:#175a82}li{margin:.4rem 0}dt{font-weight:bold;margin
 <dt><code>a4-landscape.html</code></dt><dd>A4横3ページ。行・列・罫線、表の数値入力とドラッグ、画像の差し替え・保存後の印刷。表は第2ページ、画像は第3ページ。</dd>
 <dt><code>review-deck.html</code></dt><dd>16:9の3ページ。表示倍率、幅合わせ、画像や表の選択。</dd>
 <dt><code>preview-interaction-demo.html</code></dt><dd>資料のJSを実行し、［資料操作］で第2ページへ。［編集］で静的な文章を選び、JSを停止して同じページを確認。停止中は上部の［次へ］で第3ページを編集。保存後も資料内のページ送りと第2ページの回転演出を確認。</dd>
+<dt><code>zoom-overlap-demo.html</code></dt><dd>右下固定のページ送り。JS実行・［資料操作］で110%表示にし、倍率欄と重ならず前後のページへ移動できることを確認。</dd>
 <dt><code>optional-tags.html</code></dt><dd>html・head・bodyタグを省略したUTF-8 HTML。読み込み、文章編集、別名保存。</dd>
 <dt><code>replacement.png</code></dt><dd>差し替え用の模様画像。画像を選び、このPNGに変更して幅または高さを調整。</dd>
 </dl>

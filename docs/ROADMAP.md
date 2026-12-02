@@ -1,5 +1,5 @@
 # 開発ロードマップ・UI改修計画
-2026-12-02 / 0.2の実装と検証結果
+2026-12-02 / 0.2・0.2.1の実装と検証結果
 
 ## 基本方針
 AI生成HTML資料の微修正に特化する。単一HTML、ブラウザ標準API、外部ライブラリ・CDN・外部フォントなし、Edge/Chrome、閉域運用を維持する。開発中の機能追加は原本保全と安全性を優先し、新規資料制作ツールへ拡張しない。任意HTMLの完全互換や任意JSの完全な通信遮断は保証しない。
@@ -17,6 +17,12 @@ AI生成HTML資料の微修正に特化する。単一HTML、ブラウザ標準A
 | JS停止中の静的ページ切替、後続ページの編集、一意に照合できる場合の同ページ復元 | PR #20、[静的ページ操作](STATIC-PAGE-NAVIGATION.md) |
 
 PR #20の独立検証ではWindows Chrome・Edgeで各94/94件合格。観測HTTP(S)要求・未捕捉JavaScriptエラーは各0件。実業務資料、組織管理下の閉域端末、Windowsの実IME候補選択、実OS表示倍率は未検証。 [独立検証報告](https://github.com/rmatsuoka-jpn/HTML-Presentation-Editor/pull/20#issuecomment-7336052686)
+
+## 0.2.1 不具合修正
+
+Issue #21 / PR #22：倍率操作欄をプレビューから分離し、短い狭幅PCウィンドウでプレビュー高を確保。PR #22の独立検証（`10438a4`）では、Windows Chrome・Edgeで95・81、Chromeで80・76が合格（81は初回に一時的な失敗があり再実行で合格）。800×614で両パネルを開いたプレビュー高は両ブラウザーとも120.06 CSS px。合格した実行のHTTP(S)要求と未捕捉JavaScriptエラーは各0件。今回の局所的なHTML/CSS改修では全95件の再実行は行っていない。実業務資料・実OS表示倍率は未確認。 [独立検証報告](https://github.com/rmatsuoka-jpn/HTML-Presentation-Editor/pull/22#issuecomment-7338200168)
+
+[リリースノート](RELEASE-0.2.1.md)
 
 ## 開発経緯
 

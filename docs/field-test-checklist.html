@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>実環境テストチェックシート | HTML Presentation Editor 0.2</title>
+<title>実環境テストチェックシート | HTML Presentation Editor 0.2.1</title>
 <style>@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}body{margin:0;background:#e9edf2;color:#203047;font:10pt/1.45 "Yu Gothic","Meiryo",system-ui,sans-serif}.page{background:white;max-width:186mm;margin:8mm auto;padding:0;break-after:page;page-break-after:always}.page:last-child{break-after:auto;page-break-after:auto}header{border-bottom:2px solid #23617c;padding-bottom:3mm;margin-bottom:3mm}.kicker{font-size:9pt;font-weight:bold;color:#23617c;letter-spacing:.08em}h1{font-size:20pt;line-height:1.2;margin:1mm 0 2mm}h2{font-size:12pt;margin:3mm 0 1.5mm;color:#23617c}p{margin:1mm 0 2mm}.meta{font-size:9pt;color:#46576b}.note{border-left:3px solid #23617c;background:#f1f6f8;padding:2mm 3mm;margin:2mm 0}.warn{border:1px solid #9b6231;background:#fff9ef;padding:2mm 3mm;margin:2mm 0}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt;line-height:1.35}th,td{border:1px solid #aab7c4;padding:1.5mm 1.8mm;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf1f5;text-align:left}tr{break-inside:avoid;page-break-inside:avoid}.num{width:8mm;text-align:center;font-weight:bold}.result{width:22mm;text-align:center;white-space:nowrap;font-size:8.5pt}.small{font-size:8.5pt}.line{border-bottom:1px solid #aab7c4;min-height:7mm}.footer{border-top:1px solid #aab7c4;margin-top:3mm;padding-top:1.5mm;display:flex;justify-content:space-between;font-size:8pt;color:#52647b}.two{display:grid;grid-template-columns:1fr 1fr;gap:3mm}.step{border:1px solid #b9c8d3;padding:2.5mm;margin:1.5mm 0;break-inside:avoid}.step b{color:#23617c}.flow{display:flex;gap:2mm;align-items:center;justify-content:space-between;margin:2mm 0}.flow span{flex:1;border:1px solid #aab7c4;background:#f1f6f8;text-align:center;padding:2mm 1mm;font-weight:bold}.flow i{font-style:normal;color:#23617c}.mock{display:grid;grid-template-columns:2fr 1fr;border:1px solid #aab7c4;margin:2mm 0;gap:2mm;padding:2mm}.mock>div{border:1px solid #aab7c4;padding:2mm}.selected{border:2px solid #23617c;padding:1mm;margin:1mm 0}.toolbar{background:#eaf1f5;border:1px solid #aab7c4;padding:1.5mm;font-size:9pt}.pill{border:1px solid #aab7c4;padding:.5mm 1mm;display:inline-block;margin:.5mm}.check{display:inline-block;width:3mm;height:3mm;border:1px solid #52647b;vertical-align:middle;margin-right:1mm}@media screen{.page{padding:10mm;max-width:210mm;box-shadow:0 2px 12px #0002}}@media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.page{margin:0;max-width:none;box-shadow:none}.note,.warn,.step,.mock{break-inside:avoid}}.page-title{font-size:20pt;line-height:1.2;margin:1mm 0 2mm;color:inherit}</style>
 </head>
 <body>
@@ -11,14 +11,14 @@
 <header>
 <div class="kicker">HTMLプレゼンテーションエディター ｜ 実環境検証</div>
 <h1 class="page-title">実環境テストチェックシート</h1>
-<div class="meta">0.2 ｜ Windows版 Chrome・Edge ｜ A4縦2ページ</div>
+<div class="meta">0.2.1 ｜ Windows版 Chrome・Edge ｜ A4縦2ページ</div>
 </header>
 <p class="small">実施日＿＿＿＿＿＿　担当＿＿＿＿＿＿　ブラウザー □ Chrome □ Edge　版＿＿＿＿＿＿</p>
 <p class="small">端末・OS＿＿＿＿＿＿＿＿　表示倍率＿＿＿%　閉域 □ はい □ いいえ</p>
 <div class="note">ZIPを展開し、同梱の架空資料と差し替え画像で実施します。ブラウザーごとに1部使用します。<br>○＝合格、×＝不具合、−＝対象外・未実施。×・−は2ページ目に理由を記録します。</div>
 <h2>起動・編集・保存</h2>
 <table><colgroup><col style="width:9mm"><col style="width:82mm"><col><col style="width:22mm"></colgroup><thead><tr><th scope="col" class="num">No</th><th scope="col">操作</th><th scope="col">合格の目安</th><th scope="col">結果</th></tr></thead><tbody>
-<tr><td class="num">1</td><td>同梱本体をWindows版ChromeまたはEdgeで開く。［開く］と［貼り付け］を試す。</td><td>0.2と起動時サンプルが表示され、どちらの方法でも資料が読める。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
+<tr><td class="num">1</td><td>同梱本体をWindows版ChromeまたはEdgeで開く。［開く］と［貼り付け］を試す。</td><td>0.2.1と起動時サンプルが表示され、どちらの方法でも資料が読める。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">2</td><td>タグ省略HTMLを開き、文章を1か所変更して別名保存する。</td><td>読み込み・編集ができ、保存したHTMLでも変更が見える。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">3</td><td>A4縦資料で太字の前後を個別に修正し、階層から段落全体の書式を変える。</td><td>既存の太字と他の文章が残り、親の書式が反映される。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">4</td><td>A4横または16:9資料の画像を同梱PNGに差し替え、幅または高さを指定する。</td><td>縦横比を保って変更でき、保存後も画像が表示される。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
@@ -28,7 +28,7 @@
 <tr><td class="num">8</td><td>A4縦・横の資料を別名保存し、保存したHTMLを直接開いて印刷プレビューを見る。</td><td>意図した用紙方向と改ページで、文字・表・画像の欠けがない。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">9</td><td>元に戻す・やり直す・差分を試し、別名保存して再度開く。</td><td>履歴と差分が一致し、修正を再現できる。元ファイルは変わらない。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 </tbody></table>
-<footer class="footer"><span>実環境テストチェックシート ｜ 0.2</span><span>1 / 2</span></footer>
+<footer class="footer"><span>実環境テストチェックシート ｜ 0.2.1</span><span>1 / 2</span></footer>
 </section>
 <section class="page">
 <header>
@@ -43,13 +43,13 @@
 <tr><td class="num">12</td><td>停止中に［次へ］で第3ページへ移動。リアルタイム更新をOFFにし、文章を修正してから［前へ］を押す。破棄確認をキャンセルする。</td><td>第3ページと未反映入力が保持される。［反映］後に往復しても修正が残る。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">13</td><td>JSデモを別名保存して直接開き、資料内の送りボタンで第2・第3ページまで進む。</td><td>元のページ送りと第2ページの回転演出が動き、変更した文章も表示される。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">14</td><td>Windowsの日本語IMEで実際に候補を選択・確定する。</td><td>変換途中で意図せず反映されず、確定した文言が残る。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
-<tr><td class="num">15</td><td>Windowsのディスプレイ設定で拡大率を125%にし、選択・入力・反映・ページ送りを試す。</td><td>操作行が重ならず、狙った要素を選択・反映できる。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
+<tr><td class="num">15</td><td>Windowsのディスプレイ設定で拡大率を125%にし、選択・入力・反映・ページ送りを試す。</td><td>右下のページ送りと倍率欄が重ならず、選択・反映できる。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">16</td><td>組織管理下の閉域端末で、ZIPの展開、起動、編集、別名保存と再読込を行う。</td><td>追加取得やインストールなしで、端末の運用ルールの範囲内で操作できる。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 </tbody></table>
 <h2>不具合・未実施の記録</h2>
 <p class="small">項目番号、資料名、操作手順、実際の結果、未実施の理由を記入してください。</p>
 <div class="line"></div><div class="line"></div><div class="line"></div>
-<footer class="footer"><span>実環境テストチェックシート ｜ 0.2</span><span>2 / 2</span></footer>
+<footer class="footer"><span>実環境テストチェックシート ｜ 0.2.1</span><span>2 / 2</span></footer>
 </section>
 </body>
 </html>
