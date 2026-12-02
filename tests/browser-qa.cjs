@@ -4011,7 +4011,7 @@ test('93 後続静的ページの文章・画像・箱・表・区切り線・�
   await field(page,'imageSize').fill('60');await click(page,'imageApply');await status(page,'imageStatus',/画像を反映しました/);
   const afterImage=afterTable.replace('width:40px;height:auto"','width:40px;height:auto; width: 60px; height: auto; aspect-ratio: auto;"');
   assert.equal(await source(page),afterImage);
-  await preview(page).locator('#box').click();await status(page,'selKindText',/箱/);
+  await preview(page).locator('#box').click();await status(page,'selKindText',/ブロック/);
   await fillDesign(page,{boxWidth:'160'});await click(page,'styleApply');await status(page,'styleStatus',/デザインを反映しました/);
   const final=afterImage.replace('width:120px;height:40px;background:#eef"','width:120px;height:40px;background:#eef; width: 160px;"');
   assert.equal(await source(page),final);await history(page,6,0);
