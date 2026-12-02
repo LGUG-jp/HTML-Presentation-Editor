@@ -106,7 +106,9 @@ body[data-trusted] #stage{box-shadow:inset 0 0 0 3px var(--run-line)}
 .banner .ic{margin-top:1px;color:var(--pending)}
 body[data-notice] .banner{display:flex}
 #notice{white-space:pre-wrap;overflow-wrap:anywhere}
-.zoom{position:absolute;right:14px;bottom:12px;z-index:4;display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-pop)}
+/* Issue #21: reserve a host-only row below the iframe, never overlay document controls. */
+.zoomBar{flex:none;display:flex;align-items:center;gap:8px;min-width:0;padding:2px 12px;background:var(--surface-2);border-top:1px solid var(--line)}
+.zoom{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:2px;padding:1px 3px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
 .zoom button.sm{--ctl:28px;height:28px;width:28px;border:0;border-radius:999px;background:transparent}
 .zoom button.sm:hover:not(:disabled){background:var(--sunk)}
 .zoom button.sm .ic{width:15px;height:15px}
@@ -315,9 +317,9 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,48%)}
  body[data-panel-closed] main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 0}
  aside{border-left:0;border-top:1px solid var(--line-strong);box-shadow:0 -8px 24px rgb(20 30 45 / .12)}
- #panelTab{top:auto;bottom:0;right:50%;transform:translateX(50%);flex-direction:row;writing-mode:horizontal-tb;padding:4px 12px;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0}
+ #panelTab{position:static;transform:none;order:-1;flex-direction:row;writing-mode:horizontal-tb;padding:4px 8px;border:1px solid var(--line);border-radius:6px;white-space:nowrap;flex:none;box-shadow:none}
  #panelTab .ic{transform:rotate(180deg)}
- .zoom{bottom:8px;right:8px}
+ .zoomBar{padding-inline:8px;flex-wrap:wrap}
  /* The open code drawer shrinks and scrolls on its own, so it neither spills under the bottom sheet nor
     pushes the preview (with its JS-running band and zoom controls) out of the preview row. */
  #stageWrap{flex:1 0 auto;min-height:clamp(120px,46%,180px)}
@@ -394,8 +396,8 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
   <div id="stageWrap">
   <div class="runBand"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span id="runMode" role="status">JS実行中・編集中</span><div class="interactionChoice" role="group" aria-label="JS実行中の操作"><button id="interactionEdit" type="button" aria-pressed="true" title="文章を選択して編集">編集</button><button id="interactionOperate" type="button" aria-pressed="false" title="資料のページ送りやボタンを操作">資料操作</button></div><div class="pageChoice" role="group" aria-label="静的ページの移動" hidden><button id="pagePrev" type="button" disabled>前へ</button><span id="pageNumber" role="status">—</span><button id="pageNext" type="button" disabled>次へ</button></div></div>
   <div id="stage"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe></div>
-  <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
-  <button id="panelTab" type="button" aria-controls="inspector" title="編集パネルを開く"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>編集パネル<span class="pendDot" title="未反映の入力があります"></span></button>
+  <div class="zoomBar"><div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
+  <button id="panelTab" type="button" aria-controls="inspector" title="編集パネルを開く"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>編集パネル<span class="pendDot" title="未反映の入力があります"></span></button></div>
   </div>
   <details id="codePanel"><summary><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソース<span class="badge" data-for="code">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-up"/></svg></summary><div class="codeBody">
    <div class="codeTools"><label class="search" title="検索（Enterで次、Shift+Enterで前）"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">検索</span><input id="codeSearch" type="search" placeholder="検索"></label><button id="findPrev" class="icon" title="前を検索" aria-label="前へ"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button id="findNext" class="icon" title="次を検索" aria-label="次へ"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button><span class="grow"></span><button id="copyCode" title="確定済みHTMLをコピー"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>コピー</button></div>
