@@ -89,7 +89,9 @@ body[data-panel-closed] aside{display:none}
 body[data-trusted] #stage{box-shadow:inset 0 0 0 3px var(--run-line)}
 /* Floats over the preview so switching JS never shifts the document under the pointer. */
 .runBand{display:none;position:absolute;left:12px;bottom:12px;z-index:4;max-width:calc(100% - 230px);align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:repeating-linear-gradient(135deg,var(--run-fill) 0 10px,#fbdcbc 10px 20px);color:var(--run);font-size:12px;font-weight:600;border:1px solid var(--run-line);box-shadow:var(--shadow-pop);pointer-events:none}
-body[data-trusted] .runBand{display:flex;flex-wrap:wrap;gap:4px 8px}
+body[data-trusted] .runBand{display:flex;flex-wrap:wrap;gap:4px 8px;border-radius:12px}
+ #preview[inert]{pointer-events:none}
+ .runBand #runMode{min-width:0;overflow-wrap:anywhere}
  .runBand .interactionChoice{pointer-events:auto;display:flex;gap:2px;white-space:nowrap}
  .interactionChoice button{padding:3px 7px;font-size:12px;min-height:25px;border:1px solid var(--run-line);border-radius:5px;background:#fff;color:var(--run)}
  .interactionChoice button[aria-pressed="true"]{background:#8b2525;color:#fff}
@@ -674,7 +676,7 @@ function discardDraftOK(){return !draftDirty()||confirm('まだ反映してい�
 function refreshEditState(){const h=editHistory.state(),busy=!!pending,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
- $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy;$('trusted').disabled=busy;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
+ $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
   const switching=!!modeRequest&&modeRequest.timer!==null,modeLocked=!ready||busy||textComposing||codeComposing||tableComposing||!!imageReading||switching;
   for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){$(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);$(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode))}
   $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();syncChrome();}
@@ -2224,7 +2226,7 @@ function validScrollSnapshot(v){
   return tableMarkup;
  }
 function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
-function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?'JS実行中・切替中':interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending;refreshEditState();}
+function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending;refreshEditState();}
 function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
  function acceptSelection(d){
   if(editingBlocked()||trusted&&d.revision!==interactionRevision)return;
@@ -2398,11 +2400,11 @@ function setInteractionMode(mode){
   ++loadEpoch;cancelText();cancelCode();textGroup=codeGroup=null;syncCode(true);emptyNote='';
   const revision=++interactionRevision;
   modeRequest={mode,revision,timer:setTimeout(()=>{if(modeRequest?.revision!==revision)return;modeRequest.timer=null;$('status').textContent='操作モードの応答がありません。再試行するかJSを停止してください。';refresh()},2500)};
-  frame.inert=true;clearSelection('操作モードを切替中…');highlighted='';refresh();
+  frame.inert=true;frame.blur();clearSelection('操作モードを切替中…');highlighted='';refresh();
   frame.contentWindow.postMessage({key:session,kind:'interaction-mode',mode,revision},'*');
  }
  $('interactionEdit').onclick=()=>setInteractionMode('edit');$('interactionOperate').onclick=()=>setInteractionMode('operate');
- $('safe').onclick=()=>{if(pending||textComposing||codeComposing||tableComposing||!trusted||!discardDraftOK())return;trusted=false;render()};$('trusted').onclick=()=>{if(!pending&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){trusted=true;render()}};
+ $('safe').onclick=()=>{if(pending||textComposing||codeComposing||tableComposing||!trusted||!discardDraftOK())return;trusted=false;render()};$('trusted').onclick=()=>{if(!pending&&!textComposing&&!codeComposing&&!tableComposing&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){trusted=true;render()}};
 $('reset').onclick=()=>{if(pending||editingBlocked())return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original);trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending)return;if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
 function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()}
@@ -2480,7 +2482,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
  const block=selected?.kind==='block',fragment=selected?.kind==='fragment';
  set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',fragment);set('boxSelected',selected?.kind==='box');set('blockSelected',block);
  $('blockHint').hidden=!block;$('fragmentHint').hidden=!fragment;
- set('busy',!!pending);set('trusted',trusted);set('interaction-blocked',editingBlocked());
+ set('busy',!!pending);set('trusted',trusted);set('interactionBlocked',editingBlocked());
   $('runMode').textContent=modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集（文章）';set('diff',source!==saved);set('notice',!!$('notice').textContent);
  set('textDirty',textDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());set('imageDirty',imageDirty());$('imagePanel').hidden=selected?.kind!=='image';
  set('tableDirty',tableDirty());set('tableSizeDirty',tableSizeDirty());
