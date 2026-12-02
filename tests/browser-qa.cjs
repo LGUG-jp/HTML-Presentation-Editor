@@ -3573,6 +3573,7 @@ test('85 タグ省略HTMLの入力経路・非HTML拒否', async (page) => {
   const variants = [
     html('<h1>通常</h1>'),
     optionalFixture,
+    '<title>復習スライド</title><meta charset="utf-8"><style>details{padding:1rem}</style><details open><summary>確認問題</summary>本文</details>',
     html('<h1>DOCTYPEなし</h1>').replace(/^<!doctype html>\n/i,''),
     '<!doctype html><title>省略</title><p>本文</p>',
     '<head><meta charset="UTF-8"></head><p>本文</p>',
@@ -3599,6 +3600,7 @@ test('85 タグ省略HTMLの入力経路・非HTML拒否', async (page) => {
     ['',/HTMLソースを入力/],
     ['ただの文章',/自己完結したHTML資料/],
     ['<p>断片です</p>',/自己完結したHTML資料/],
+    ['<details><summary>断片です</summary>本文</details>',/自己完結したHTML資料/],
     ['{"data":"<html>"}',/自己完結したHTML資料/],
     ['<?xml version="1.0"?><root><p>XML</p></root>',/自己完結したHTML資料/],
     ['<!-- <html><body>偽タグ</body></html> -->',/自己完結したHTML資料/],

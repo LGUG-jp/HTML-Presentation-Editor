@@ -2309,7 +2309,7 @@ function discardOK(){return (source===saved&&!draftDirty())||confirm('原本と�
   if(!match)return false;
   const tag=match[1].toLowerCase();
   if(tag==='html')return true;
-  const content='h1,h2,h3,h4,h5,h6,p,div,section,article,main,header,footer,aside,figure,ul,ol,dl,table,img,svg,canvas,blockquote,pre';
+  const content='h1,h2,h3,h4,h5,h6,p,div,section,article,main,header,footer,aside,figure,ul,ol,dl,table,img,svg,canvas,blockquote,pre,details';
   if(!doc.body.querySelector(content))return false;
   if(tag==='head'||tag==='body')return true;
   return !!doc.head.querySelector('title,meta,style')&&
