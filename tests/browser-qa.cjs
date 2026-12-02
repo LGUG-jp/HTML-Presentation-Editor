@@ -4055,6 +4055,12 @@ test('94 JS停止時のページ復元・曖昧時の初期表示・切替保護
   await page.evaluate(()=>window.addEventListener('message',function drop(e){if(e.data?.kind==='page-read'){window.removeEventListener('message',drop,true);e.stopImmediatePropagation()}},true));
   await click(page,'safe');await staticPage(page,1,3);
   await status(page,'status',/現在ページを確認できない/);assert.equal(await source(page),expected);
+  // Lost show-page ACK must not expose an editable but mismatched page.
+  await page.evaluate(()=>window.addEventListener('message',function drop(e){if(e.data?.kind==='page-shown'){window.removeEventListener('message',drop,true);e.stopImmediatePropagation()}},true));
+  const blocked=await page.evaluate(()=>{movePage(1);return {inert:document.getElementById('preview').inert,request:!!pageRequest,codeLocked:document.getElementById('code').readOnly}});
+  assert.deepEqual(blocked,{inert:true,request:true,codeLocked:true});
+  await staticPage(page,1,3);await status(page,'status',/ページ切替の応答がない/);
+  assert.equal(await source(page),expected);await history(page,1,0);
 });
 
 async function main() {
