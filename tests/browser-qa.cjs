@@ -3814,6 +3814,43 @@ test('89 JS実行時の編集と資料操作・同じページとアニメーシ
   assert.equal(await renderSource(page),rendered);
   assert.equal(await source(page),raw);
   await history(page,0,0);
+
+  // PR #19 P2: the old floating mode switch intercepted a document's fixed bottom-left Next button.
+  // Reproduce with synthetic content, actual mouse coordinates and both desktop sizes.
+  await preview(page).locator('#prev2').click();await demoPage(page,2);
+  await preview(page).locator('#prev').click();await demoPage(page,1);
+  await f.evaluate(()=>Object.assign(document.querySelector('#next').style,{
+    position:'fixed',bottom:'0',left:'0',width:'330px',height:'48px'
+  }));
+  for(const [width,height] of [[1366,768],[1093,614]]){
+    await page.setViewportSize({width,height});
+    for(const codeOpen of [false,true]){
+      if(await field(page,'codePanel').evaluate(el=>el.open)!==codeOpen)await click(page,'codeToggle');
+      const stageBefore=await field(page,'stage').boundingBox();
+      await interaction(page,'edit');
+      assert.equal(await reachable(page,'interactionOperate'),true);
+      assert.deepEqual(await field(page,'stage').boundingBox(),stageBefore);
+      await interaction(page,'operate');
+      assert.equal(await reachable(page,'interactionEdit'),true);
+      assert.deepEqual(await field(page,'stage').boundingBox(),stageBefore);
+      const band=await page.locator('.runBand').boundingBox();
+      const stage=await field(page,'stage').boundingBox();
+      assert.ok(band.y+band.height<=stage.y+0.5,'mode row overlaps preview');
+      const next=await f.locator('#next').boundingBox();
+      assert.ok(next,'fixed Next button not visible');
+      const x=next.x+next.width/2,y=next.y+next.height/2;
+      assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,{x,y}),'preview',
+        'document Next button is covered by editor chrome');
+      await page.mouse.click(x,y);
+      await demoPage(page,2);
+      assert.equal(await field(page,'interactionOperate').getAttribute('aria-pressed'),'true');
+      await preview(page).locator('#prev').click();await demoPage(page,1);
+    }
+  }
+  await click(page,'codeToggle');
+  assert.equal(await renderSource(page),rendered);
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
   await click(page,'safe');
   await ready(page);
   assert.equal(await field(page,'interactionEdit').isVisible(),false);
