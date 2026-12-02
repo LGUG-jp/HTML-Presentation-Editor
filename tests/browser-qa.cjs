@@ -3885,9 +3885,22 @@ test('91 操作モード切替の未反映保護・古い通知・既存安全�
   await preview(page).locator('#link').click();await demoPage(page,2);
   await preview(page).locator('#submit').click();await demoPage(page,2);
   assert.equal(await source(page),raw);await history(page,0,0);
+  await interaction(page,'edit');
+  await pick(page,'#second','第2ページの文章');
+  await field(page,'value').fill('反映中の文章');
+  // The real partial update is asynchronous; check the gate within the initiating task.
+  const gate=await page.evaluate(()=>{
+    document.getElementById('apply').click();
+    const busy=!!pending,disabled=document.getElementById('interactionOperate').disabled;
+    setInteractionMode('operate');
+    return {busy,disabled,mode:interactionMode,request:modeRequest};
+  });
+  assert.deepEqual(gate,{busy:true,disabled:true,mode:'edit',request:null});
+  await status(page,'status',/^反映しました。/);
   await click(page,'safe');await ready(page);
   assert.equal(await code.evaluate(el=>el.readOnly),false);
-  assert.equal(await source(page),raw);
+  assert.equal(await source(page),raw.replace('第2ページの文章','反映中の文章'));
+  await history(page,1,0);
 });
 
 async function main() {
