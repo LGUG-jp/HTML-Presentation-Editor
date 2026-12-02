@@ -3986,6 +3986,19 @@ test('92 静的ページ認識・前次移動・CSSOMと非対応資料',async p
   await status(page,'status',/自動切替に対応していません/);
   assert.equal(await preview(page).locator('section.slide:visible').count(),0);
   assert.equal(await source(page),conflict);
+  // PR #20 P2: selectors observing the original class must not be mistaken
+  // for a supported active-rule-only deck.
+  for(const selector of ['[class~="on"] #p2','[CLASS="slide on"] #p2','[class] #p2',String.raw`.\6f n #p2`]){
+    const attributeDeck=staticDeck('<p id="p2">2枚目</p>',pageCss+'<style>'+selector+'{visibility:hidden}</style>')
+      .replace('<section class="slide"><p id="p1">','<section class="slide on"><p id="p1">');
+    await paste(page,attributeDeck);
+    assert.equal(await field(page,'pageNext').isVisible(),false);
+    await status(page,'status',/自動切替に対応していません/);
+    assert.equal(await preview(page).locator('section.slide:visible').count(),1);
+    assert.equal(await preview(page).locator('.slide.on #p1').count(),1);
+    assert.equal(await source(page),attributeDeck);
+    await history(page,0,0);
+  }
 });
 
 test('93 後続静的ページの文章・画像・箱・表・区切り線・履歴・保存',async page=>{
@@ -4052,14 +4065,16 @@ test('94 JS停止時のページ復元・曖昧時の初期表示・切替保護
   await trusted(page);await interaction(page,'operate');
   await preview(page).locator('#next').click();await demoPage(page,2);
   // Suppress the real response; stopping JS must still finish after the deadline.
-  await page.evaluate(()=>window.addEventListener('message',function drop(e){if(e.data?.kind==='page-read'){window.removeEventListener('message',drop,true);e.stopImmediatePropagation()}},true));
+  await page.evaluate(()=>{window.qaDropPageResponse='page-read'});
   await click(page,'safe');await staticPage(page,1,3);
   await status(page,'status',/現在ページを確認できない/);assert.equal(await source(page),expected);
   // Lost show-page ACK must not expose an editable but mismatched page.
-  await page.evaluate(()=>window.addEventListener('message',function drop(e){if(e.data?.kind==='page-shown'){window.removeEventListener('message',drop,true);e.stopImmediatePropagation()}},true));
+  assert.deepEqual(await page.evaluate(()=>window.qaDroppedPageResponses),['page-read']);
+  await page.evaluate(()=>{window.qaDropPageResponse='page-shown'});
   const blocked=await page.evaluate(()=>{movePage(1);return {inert:document.getElementById('preview').inert,request:!!pageRequest,codeLocked:document.getElementById('code').readOnly}});
   assert.deepEqual(blocked,{inert:true,request:true,codeLocked:true});
   await staticPage(page,1,3);await status(page,'status',/ページ切替の応答がない/);
+  assert.deepEqual(await page.evaluate(()=>window.qaDroppedPageResponses),['page-read','page-shown']);
   assert.equal(await source(page),expected);await history(page,1,0);
 });
 
@@ -4083,6 +4098,15 @@ async function main() {
         if (/^https?:/i.test(request.url())) network.push(request.url());
       });
       try {
+        // Case 94 alone needs a capture listener registered before product JS.
+        if(name.startsWith('94 '))await page.addInitScript(()=>{
+          window.qaDroppedPageResponses=[];
+          window.addEventListener('message',e=>{
+            const req=typeof pageRequest==='undefined'?null:pageRequest;
+            if(!req||!window.qaDropPageResponse||e.source!==document.getElementById('preview')?.contentWindow||e.data?.key!==session||e.data?.seq!==req.seq||e.data?.kind!==window.qaDropPageResponse)return;
+            window.qaDroppedPageResponses.push(e.data.kind);window.qaDropPageResponse=null;e.stopImmediatePropagation();
+          },true);
+        });
         await page.goto(pathToFileURL(app).href);
         await ready(page);
         await run(page, tmp);
