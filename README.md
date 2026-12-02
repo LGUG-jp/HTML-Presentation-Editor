@@ -4,7 +4,7 @@ AIが生成したHTML資料の文章や体裁を、元の構造や演出をで�
 
 ## ダウンロードと起動
 
-1. [GitHub Releases](https://github.com/rmatsuoka-jpn/HTML-Presentation-Editor/releases)から製品本体 `html-presentation-editor.html` をダウンロードします。
+1. [正式リリース v0.2](https://github.com/rmatsuoka-jpn/HTML-Presentation-Editor/releases/tag/v0.2)から製品本体 `html-presentation-editor.html` をダウンロードします。
 2. 保存した本体を Windows の Chrome または Edge で開きます。［開く］で資料を選ぶか、［貼り付け］でHTML全体を入力します。
 3. プレビューで編集対象を選び、右の編集パネルで変更します。［差分］で確認し、［別名保存］で別ファイルとして保存します。印刷や発表の前には、保存した資料をブラウザーで直接開いて確認します。
 
