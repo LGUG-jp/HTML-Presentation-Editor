@@ -2162,7 +2162,7 @@ function validScrollSnapshot(v){
   });
 }
  function previewModel(s,attribute){
-  const doc=parse(s),elements=all(doc),notice=warnings(doc);
+  const doc=parse(s),elements=all(doc),notice=[warnings(doc),documentModeNotice(doc)].filter(Boolean).join('\n');
   const candidates=[];
   for(let i=0;i<elements.length;i++){
    const slots=fragmentIndexes(elements[i]),kind=targetKind(elements[i],slots)||(slots.length?'fragmentHost':null);
@@ -2288,8 +2288,41 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
  });
 function applyText(group=null){cancelText();if(tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;checkHtmlSize(next,editSizeError);const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
 function discardOK(){return (source===saved&&!draftDirty())||confirm('原本との差分や未反映の入力を破棄しますか？')}
-// Both file and clipboard-text input share the same compatibility checks.
-function validateInput(s){checkHtmlSize(s);if(!s.trim())throw Error('HTMLソースを入力してください。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!/<!doctype\s+html\b|<html\b/i.test(s))throw Error('完全なHTML文書を対象とします。');}
+// Document evidence must come from real markup, not a tag-like string in a comment or script.
+ // DOMParser always creates html/head/body, even for plain text; their presence alone proves nothing.
+ function isHtmlDocument(s,doc){
+  let start=0;
+  if(s.charCodeAt(0)===0xfeff)start++;
+  const space=/[\t\n\f\r ]*/y;
+  for(;;){
+   space.lastIndex=start;space.exec(s);start=space.lastIndex;
+   if(!s.startsWith('<!--',start))break;
+   const end=s.indexOf('-->',start+4);
+   if(end<0)return false;
+   start=end+3;
+  }
+  if(doc.doctype?.name.toLowerCase()==='html'&&/^<!doctype[\t\n\f\r ]+html(?=[\t\n\f\r >])/i.test(s.slice(start)))return true;
+  // Require a complete leading start tag. Quoted attributes may contain a literal >.
+  const first=/<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />])(?:[^"'<>]|"[^"]*"|'[^']*')*>/iy;
+  first.lastIndex=start;
+  const match=first.exec(s);
+  if(!match)return false;
+  const tag=match[1].toLowerCase();
+  if(tag==='html')return true;
+  const content='h1,h2,h3,h4,h5,h6,p,div,section,article,main,header,footer,aside,figure,ul,ol,dl,table,img,svg,canvas,blockquote,pre';
+  if(!doc.body.querySelector(content))return false;
+  if(tag==='head'||tag==='body')return true;
+  return !!doc.head.querySelector('title,meta,style')&&
+   (['title','meta','style','script'].includes(tag)||doc.body.firstElementChild?.localName===tag);
+ }
+ function documentModeNotice(doc){
+  if(doc.compatMode==='BackCompat')return '原資料は互換モードですが、プレビューは標準モードのため、表示が異なる場合があります。保存したHTMLで確認してください。';
+  const d=doc.doctype;
+  if(d&&(d.publicId||d.systemId&&d.systemId!=='about:legacy-compat'))return '原資料は旧式のDOCTYPEを使用しています。プレビューと表示が異なる場合があります。保存したHTMLで確認してください。';
+  return '';
+ }
+ // File, clipboard text and code input share the same compatibility checks.
+function validateInput(s){checkHtmlSize(s);if(!s.trim())throw Error('HTMLソースを入力してください。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!isHtmlDocument(s,doc))throw Error('自己完結したHTML資料を入力してください。文書構造を確認してください。');}
 function acceptInput(s,inputName){editHistory.clear();source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;render();armAutoFit()}
 async function loadFile(file){
  if(!file||pending)return;
