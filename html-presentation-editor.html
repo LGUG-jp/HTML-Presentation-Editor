@@ -365,7 +365,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 </defs></svg>
 <header>
  <div class="brand"><span class="logo" title="HTMLプレゼンテーションエディター 0.1a10（技術検証版）"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.1a10 技術検証版">0.1a10</span></div>
- <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML（2MiBまで）。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="sampleBadge" id="sampleBadge" title="起動時のサンプル資料です" hidden>サンプル</span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
+ <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="sampleBadge" id="sampleBadge" title="起動時のサンプル資料です" hidden>サンプル</span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden></div>
   <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
@@ -569,7 +569,13 @@ const fixture=`<!doctype html>
 const allowed=new Set('H1 H2 H3 H4 H5 H6 P SPAN DIV LI DT DD TD TH STRONG B EM I U SMALL LABEL BLOCKQUOTE FIGCAPTION CAPTION SECTION ARTICLE HEADER FOOTER MAIN'.split(' '));
  const containers=new Set('DIV SECTION ARTICLE MAIN HEADER FOOTER ASIDE FIGURE'.split(' '));
  const excluded='noscript,template,textarea,select,button,a,form,script,style';
-const MAX=2*1024*1024, parser=new DOMParser();
+const MIB=1024*1024, MAX=3*MIB, parser=new DOMParser(), utf8=new TextEncoder();
+const maxLabel=(MAX/MIB)+'MiB';
+function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）。'){
+ if(s.length>MAX||utf8.encode(s).length>MAX)throw Error(message);
+}
+const editSizeError='変更後のHTMLが'+maxLabel+'を超えるため中止しました。';
+document.querySelector('.file').title='編集中の資料。自己完結型のUTF-8 HTML（'+maxLabel+'まで）。信頼できる資料だけを開いてください。';
 let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted=false, session='', attr='', pending=null, selected=null, ready=false, loadEpoch=0, rendered=null, baseNotice='', readyMessage='';
 // Editing history and source difference: independent of UI / preview.
 function makeHistory(maxEntries=40,maxBytes=8*1024*1024){
@@ -604,7 +610,7 @@ function diffRange(before,after){
  return {start,endA,endB}
 }
 const editHistory=makeHistory();
-function commitChange(next,group=null,tablePath=null){if(next===source)return false;if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');editHistory.commit(source,next,group,tablePath);source=next;return true}
+function commitChange(next,group=null,tablePath=null){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath);source=next;return true}
 // UI drafts are separate from the committed source. Textarea normalizes CRLF/CR to LF.
 const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let textTimer=null,codeTimer=null,textComposing=false,codeComposing=false,tableComposing=false,textGroup=null,codeGroup=null,groupCounter=0,lastTextInput=0,lastCodeInput=0,codeBase=null;
@@ -672,11 +678,186 @@ function showDiff(){if(pending)return;const d=diffRange(original,source),same=or
  }
  $('diffDialog').showModal();
 }
-// Inspect in inert template before full document parsing. This is a conservative compatibility gate, not a security sandbox.
-function preflight(s){const t=document.createElement('template');t.innerHTML=s;const nodes=Array.from(t.content.querySelectorAll('*'));for(const el of nodes){const tag=el.localName.toLowerCase();if(['base','iframe','frame','frameset','object','embed','portal','link','noscript','template'].includes(tag)||tag==='meta'&&el.hasAttribute('http-equiv')&&el.getAttribute('http-equiv').toLowerCase()!=='content-type')throw Error('外部参照または特殊要素（'+tag+'）は検証対象外です。');for(const a of Array.from(el.attributes)){const key=a.localName.toLowerCase(),v=a.value.trim();if(['srcset','srcdoc','ping'].includes(key)&&v)throw Error('特殊な参照属性は検証対象外です。');if(['src','href','poster','background','data','action','formaction','manifest'].includes(key)&&v&&!/^data:|^#/i.test(v))throw Error('外部・相対URLを含む資料は検証対象外です。');if(key==='style'&&/url\s*\(|@import/i.test(v))throw Error('CSSのURL参照は検証対象外です。')}if(tag==='style'&&/url\s*\(|@import/i.test(el.textContent))throw Error('CSSのURL参照は検証対象外です。')}
- // Parsing modes differ for noscript and document structure; do not permit the former even if the fragment parser concealed it.
- if(/<\s*noscript\b/i.test(s))throw Error('noscript は検証対象外です。');}
-const parse=s=>{preflight(s);return parser.parseFromString(s.replace(/^\uFEFF/,''),'text/html')};
+/* Scan CSS tokens without interpreting declarations or rewriting their spelling.
+   Chromium parses url() differently from ordinary functions and strings. */
+function checkCssReferences(css, location, fragments){
+ const word=/[-_a-z0-9\u0080-\uFFFF]+/iy, space=/[\t\n\f\r ]+/y, escape=/[0-9a-f]{1,6}(?:\r\n|[\t\n\f\r ])?|[\s\S]/iy;
+ const quoted={"'":/[^'\\\n\f\r]+/y,'"':/[^"\\\n\f\r]+/y};
+ const bare=/[^\t\n\f\r "'()\\\u0000-\u0008\u000b\u000e-\u001f\u007f]+/y;
+ const imageSet=/^(?:-webkit-)?image-set$/;
+ const referenceFunctions=['url','src','image','image-set','-webkit-image-set'];
+ let i=0, depth=0, imageSetDepth=0;
+ function take(pattern){
+  pattern.lastIndex=i;
+  const match=pattern.exec(css);
+  if(match)i=pattern.lastIndex;
+  return match?.[0]||'';
+ }
+ function fail(at,reason='参照構文を判定できません。'){
+  throw Error('CSSのURL参照（'+location+'、'+(at+1)+'文字目）：'+reason);
+ }
+ function comment(){
+  const end=css.indexOf('*/',i+2);
+  i=end<0?css.length:end+2;
+ }
+ function trivia(){
+  while(true){
+   take(space);
+   if(!css.startsWith('/*',i))return;
+   comment();
+  }
+ }
+ function name(){
+  let value=take(word), escaped=false;
+  while(css[i]==='\\'&&css[i+1]&&!/[\n\r\f]/.test(css[i+1])){
+   i++;
+   const part=take(escape), hex=/^[0-9a-f]{1,6}/i.exec(part);
+   const code=hex?parseInt(hex[0],16):0;
+   value+=(hex?(code>0&&code<=0x10ffff?String.fromCodePoint(code):'\ufffd'):part)+take(word);
+   escaped=true;
+  }
+  return {value:value.toLowerCase(),escaped};
+ }
+ function string(quote,at,isUrl=false){
+  const start=++i;
+  while(i<css.length){
+   take(quoted[quote]);
+   if(css[i]===quote)return css.slice(start,i++);
+   if(css[i]!=='\\'||!css[i+1])break;
+   if(isUrl)fail(at);
+   i++;
+   if(css.startsWith('\r\n',i))i+=2;
+   else take(escape);
+  }
+  fail(at,'引用符の終わりを判定できません。');
+ }
+ function url(at,namespace=false){
+  i++; // opening parenthesis
+  take(space);
+  const quote=css[i], isQuoted=quote==='"'||quote==="'";
+  const value=isQuoted?string(quote,at,true):take(bare);
+  if(isQuoted)trivia();
+  else{
+   if(value.includes('/*'))fail(at);
+   take(space);
+  }
+  if(css[i++]!==')'||!value)fail(at);
+  if(namespace)return;
+  if(/^#[a-z0-9_.:-]+$/i.test(value)){
+   const id=value.slice(1);
+   if(!fragments.has(id))fragments.set(id,{location,at});
+  }else if(/^data:/i.test(value)){
+   // CSS image contexts load SVG through the browser's restricted image mode.
+   const comma=value.indexOf(',');
+   const mime=/^data:([^;,\s]+)/i.exec(value)?.[1].toLowerCase();
+   if(comma<0||comma===value.length-1||!(/^(?:image\/(?:png|gif|jpeg|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|svg\+xml)|font\/(?:woff2?|ttf|otf|sfnt)|application\/(?:font-woff|x-font-woff|x-font-ttf|x-font-opentype|vnd\.ms-fontobject|font-sfnt))$/.test(mime||'')))
+    fail(at,'埋め込み画像・フォントのdata: URLを指定してください。');
+  }else fail(at,'外部・相対URLや、判定できないフラグメントは指定できません。');
+ }
+ function namespace(at){
+  // Namespace URIs identify selector namespaces and are not fetched.
+  trivia();
+  if(css[i]!=='"'&&css[i]!=="'"){
+   const first=name().value;
+   if(first!=='url'||css[i]!=='('){
+    if(!first)fail(at);
+    trivia();
+    if(css[i]!=='"'&&css[i]!=="'"&&name().value!=='url')fail(at);
+   }
+   if(css[i]==='(')url(at,true);
+   else if(css[i]==='"'||css[i]==="'")string(css[i],at);
+   else fail(at);
+  }else string(css[i],at);
+  trivia();
+  if(css[i++]!==';')fail(at);
+ }
+ while(i<css.length){
+  trivia();
+  const at=i,c=css[i];
+  if(c===undefined)break;
+  if(c==='"'||c==="'"){
+   if(imageSetDepth&&depth===imageSetDepth)fail(at,'image-set()の参照には明示的なurl()を指定してください。');
+   string(c,at);
+  }else if(c==='@'||c==='\\'||/[-_\w\u0080-\uFFFF]/.test(c)){
+   const atRule=c==='@';
+   if(atRule)i++;
+   const {value,escaped}=name();
+   // Reject split spellings as ambiguous even when this browser would ignore them.
+   const end=i, sensitive=atRule?['import']:referenceFunctions;
+   let joined=value;
+   while(joined&&css.startsWith('/*',i)&&sensitive.some(item=>item.startsWith(joined))){
+    do{comment()}while(css.startsWith('/*',i));
+    const part=name().value;
+    if(!part)break;
+    joined+=part;
+   }
+   if(atRule&&(value==='import'||joined==='import'))fail(at,'@importは利用できません。');
+   if(atRule&&value==='namespace'){i=end;namespace(at);continue}
+   if(!atRule&&referenceFunctions.includes(joined)&&value!==joined)fail(at);
+   i=end;
+   if(!atRule&&referenceFunctions.includes(value)){
+    trivia();
+    if(css[i]==='('){
+     if(escaped||i!==end)fail(at);
+     if(value==='url'){url(at);continue}
+     if(!imageSet.test(value)||imageSetDepth)fail(at);
+     imageSetDepth=depth+1;
+    }
+    i=end;
+   }
+   if(imageSetDepth&&depth===imageSetDepth&&value!=='type'&&css[i]==='(')fail(at,'image-set()の参照には明示的なurl()を指定してください。');
+   if(i===at)i++;
+  }else{
+   if(c==='(')depth++;
+   if(c===')'&&depth){if(depth===imageSetDepth)imageSetDepth=0;depth--}
+   i++;
+  }
+ }
+}
+const unsupportedTags=new Set(['base','iframe','frame','frameset','object','embed','portal','link','noscript','template']);
+const directReferenceAttrs=new Set(['src','href','poster','background','data','action','formaction','manifest']);
+const specialReferenceAttrs=new Set(['srcset','srcdoc','ping']);
+const svgReferenceAttrs=new Set(['clip-path','color-profile','cursor','fill','filter','marker','marker-start','marker-mid','marker-end','mask','stroke']);
+function inspectInputNodes(nodes,fragments){
+ const counts=new Map();
+ for(const el of nodes){
+  const tag=el.localName.toLowerCase();
+  const index=(counts.get(tag)||0)+1;
+  counts.set(tag,index);
+  if(unsupportedTags.has(tag)||tag==='meta'&&el.hasAttribute('http-equiv')&&!/^content-type$/i.test(el.getAttribute('http-equiv')))
+   throw Error('外部参照または特殊要素（'+tag+'）は検証対象外です。');
+  const location=(tag.length<=32?'<'+tag+'>':'要素')+' の'+index+'個目';
+  const svg=el.namespaceURI==='http://www.w3.org/2000/svg';
+  for(const a of el.attributes){
+   if(a.namespaceURI==='http://www.w3.org/2000/xmlns/')continue;
+   const key=a.localName.toLowerCase();
+   if(key==='style'||svg&&svgReferenceAttrs.has(key))checkCssReferences(a.value,location+' '+key+'属性',fragments);
+   if(specialReferenceAttrs.has(key)&&a.value.trim())throw Error('特殊な参照属性（'+location+' '+key+'属性）は検証対象外です。');
+   if(directReferenceAttrs.has(key)&&a.value.trim()&&!/^(?:data:|#)/i.test(a.value.trim()))
+    throw Error('外部・相対URL（'+location+' '+key+'属性）は検証対象外です。');
+  }
+  if(tag==='style')checkCssReferences(el.textContent,'<style> の'+index+'個目',fragments);
+ }
+}
+// The template is inert. Inspect before DOMParser, which may try to load resources.
+// Inspect the document wrappers separately because fragment parsing strips them.
+function parse(s){
+ const template=document.createElement('template');
+ template.innerHTML=s;
+ const fragments=new Map();
+ inspectInputNodes(template.content.querySelectorAll('*'),fragments);
+ const doc=parser.parseFromString(s.replace(/^\uFEFF/,''),'text/html');
+ inspectInputNodes([doc.documentElement,doc.head,doc.body],fragments);
+ if(doc.querySelector('noscript'))throw Error('noscript は検証対象外です。');
+ if(fragments.size){
+  const ids=new Map();
+  for(const el of doc.querySelectorAll('[id]'))if(fragments.has(el.id))ids.set(el.id,(ids.get(el.id)||0)+1);
+  for(const [id,{location,at}] of fragments){
+   if(ids.get(id)!==1)throw Error('CSSのURL参照（'+location+'、'+(at+1)+'文字目）：対応する同一資料内のIDが一意に見つかりません。');
+  }
+ }
+ return doc;
+}
 const all=d=>Array.from(d.querySelectorAll('*'));
  function eligible(el){return !!el&&el.namespaceURI==='http://www.w3.org/1999/xhtml'&&allowed.has(el.tagName)&&el.closest('body')&&!el.closest(excluded)&&el.childNodes.length===1&&el.firstChild.nodeType===3&&el.textContent.trim().length>0}
  function selectionKind(el){
@@ -1478,7 +1659,7 @@ function patchDesign(s,index,oldText,pairs){
   let next='',offset=0;
   for(const {from,to,replacement} of edits){next+=s.slice(offset,from)+replacement;offset=to}
   next+=s.slice(offset);
-  if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えます。');
+  checkHtmlSize(next,editSizeError);
   const after=parse(next);
   const old=Object.fromEntries(changes.map(([name])=>[name,base.getAttribute(name)]));
   for(const [name,value] of changes)base.setAttribute(name,value);
@@ -1507,7 +1688,7 @@ function patchDesign(s,index,oldText,pairs){
   imageReading=null;$('imageFile').value='';$('imageSize').value='';$('imageAxis').value='width';$('imageStatus').textContent='';
  }
  async function readImageFile(file){
-  if(4*Math.ceil(file.size/3)>=MAX)throw Error('埋め込み後のHTMLが2MiBを超えます。');
+  if(4*Math.ceil(file.size/3)>=MAX)throw Error('埋め込み後のHTMLが'+maxLabel+'を超えます。');
   const bytes=new Uint8Array(await file.arrayBuffer());
   const has=(offset,signature)=>signature.every((value,i)=>bytes[offset+i]===value);
   let mime='';
@@ -1561,7 +1742,7 @@ function applyDesign(){
    const block=selected.kind==='block';
    const patch=block||selected.kind==='box'?patchBoxDesign(source,selected,pairs):patchDesign(source,selected.index,selected.old,pairs);
    const expected=block?previewModel(source,attr).elements[selected.index].outerHTML:null;
-  if(new TextEncoder().encode(patch.next).length>MAX)throw Error('変更後のHTMLが2MiBを超えます。');
+  checkHtmlSize(patch.next,editSizeError);
   const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
    pending={kind:'design',seq,next:patch.next,before:source,id:selected.id,range:patch.range,timer:setTimeout(()=>render('デザイン変更の応答がないため中止しました。',false,previewScroll),2500)};
   refresh();$('styleStatus').textContent='デザイン変更を確認中…';
@@ -1569,7 +1750,7 @@ function applyDesign(){
  }catch(err){$('styleStatus').textContent=err.message;refreshEditState()}
 }
 
-function warnings(doc){const out=[];if(doc.querySelector('script[src],link[href],iframe,object,embed,base,meta[http-equiv]'))out.push('外部参照・特殊な要素が含まれる可能性があります。');if(all(doc).some(e=>Array.from(e.attributes).some(a=>/^(src|srcset|poster|href|xlink:href)$/i.test(a.name)&&a.value&&!/^(data:|#)/i.test(a.value))))out.push('外部または相対URLはプレビューで制限されます。');if(Array.from(doc.querySelectorAll('style,[style]')).some(e=>/url\s*\(|@import/i.test(e.tagName==='STYLE'?e.textContent:e.getAttribute('style')||'')))out.push('CSS内のURL参照は表示できない場合があります。');return out.join('\n')}
+function warnings(doc){const out=[];if(doc.querySelector('script[src],link[href],iframe,object,embed,base,meta[http-equiv]'))out.push('外部参照・特殊な要素が含まれる可能性があります。');if(all(doc).some(e=>Array.from(e.attributes).some(a=>/^(src|srcset|poster|href|xlink:href)$/i.test(a.name)&&a.value&&!/^(data:|#)/i.test(a.value))))out.push('外部または相対URLはプレビューで制限されます。');return out.join('\n')}
 let previewScroll=null;
 function validScrollSnapshot(v){
  const coord=n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=1e9;
@@ -2026,7 +2207,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    const doc=parse(source), elements=all(doc), index=Number(d.id), el=elements[index],baseKind=targetKind(el);
    const isFragment=d.selection==='fragment',kind=isFragment?'fragment':baseKind,isText=kind==='text'||isFragment;
    const node=isFragment?d.node:null;
-   if(!kind||kind!==d.selection||(isText?(typeof d.value!=='string'||d.value.length>=MAX||(isFragment?!Number.isInteger(node)||!fragmentIndexes(el).includes(node)||el.childNodes[node]?.data!==d.value:el.textContent!==d.value)):d.value!==null))throw Error('動的な要素または対応不明な要素です。');
+   if(!kind||kind!==d.selection||(isText?(typeof d.value!=='string'||d.value.length>MAX||(isFragment?!Number.isInteger(node)||!fragmentIndexes(el).includes(node)||el.childNodes[node]?.data!==d.value:el.textContent!==d.value)):d.value!==null))throw Error('動的な要素または対応不明な要素です。');
    const range=isFragment?locateFragment(source,index,node,d.value):isText?null:locateStartTag(source,doc,index,el);
    const parents=[];
    if(!trusted){
@@ -2105,15 +2286,15 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    $('value').disabled=$('apply').disabled=false;$('status').textContent='反映しました。';refresh();if(textDirty())scheduleText();
   }else if(d.kind==='reject'){render('表示要素が変化したため更新を中止しました。',false,previewScroll)}
  });
-function applyText(group=null){cancelText();if(tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;if(new TextEncoder().encode(next).length>MAX)throw Error('変更後のHTMLが2MiBを超えるため中止しました。');const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
+function applyText(group=null){cancelText();if(tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;checkHtmlSize(next,editSizeError);const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
 function discardOK(){return (source===saved&&!draftDirty())||confirm('原本との差分や未反映の入力を破棄しますか？')}
 // Both file and clipboard-text input share the same compatibility checks.
-function validateInput(s){if(!s.trim())throw Error('HTMLソースを入力してください。');if(new TextEncoder().encode(s).length>MAX)throw Error('検証版の上限は2MiBです。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!/<!doctype\s+html\b|<html\b/i.test(s))throw Error('完全なHTML文書を対象とします。');}
+function validateInput(s){checkHtmlSize(s);if(!s.trim())throw Error('HTMLソースを入力してください。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!/<!doctype\s+html\b|<html\b/i.test(s))throw Error('完全なHTML文書を対象とします。');}
 function acceptInput(s,inputName){editHistory.clear();source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;render();armAutoFit()}
 async function loadFile(file){
  if(!file||pending)return;
  if(!/\.html?$/i.test(file.name)){$('status').textContent='HTMLファイルを選択してください。';return}
- if(file.size>MAX){$('status').textContent='検証版の上限は2MiBです。';return}
+ if(file.size>MAX){$('status').textContent='読み込みできません：HTMLの上限は'+maxLabel+'です（UTF-8）。';return}
  if(!discardOK())return;
  const epoch=++loadEpoch,previous=source,previousSession=session,previousSelection=selected,previousImageDraft=imageDraftVersion;
  tableResizeLoading=epoch;
@@ -2136,7 +2317,7 @@ pasteDialog.addEventListener('close',()=>{scheduleText();scheduleCode()});
 $('paste').onclick=()=>{if(pending){$('status').textContent='部分更新の完了後に貼り付けてください。';return}++loadEpoch;cancelText();cancelCode();pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
 $('pasteCancel').onclick=()=>pasteDialog.close();
 pasteSource.oninput=()=>{pasteError.textContent=''};
-$('pasteLoad').onclick=()=>{if(pending){pasteError.textContent='部分更新中です。';return}try{const raw=pasteSource.value;if(new TextEncoder().encode(raw).length>MAX)throw Error('検証版の上限は2MiBです。');const s=unwrapHtmlFence(raw);validateInput(s);if(!discardOK())return;++loadEpoch;acceptInput(s,'pasted.html');pasteDialog.close();pasteSource.value='';pasteError.textContent=''}catch(err){pasteError.textContent='読み込みできません：'+err.message}};
+$('pasteLoad').onclick=()=>{if(pending){pasteError.textContent='部分更新中です。';return}try{const s=unwrapHtmlFence(pasteSource.value);validateInput(s);if(!discardOK())return;++loadEpoch;acceptInput(s,'pasted.html');pasteDialog.close();pasteSource.value='';pasteError.textContent=''}catch(err){pasteError.textContent='読み込みできません：'+err.message}};
 $('open').onclick=()=>$('file').click();$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
 $('safe').onclick=()=>{if(pending||!trusted||!discardDraftOK())return;trusted=false;render()};$('trusted').onclick=()=>{if(!pending&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){trusted=true;render()}};
 $('reset').onclick=()=>{if(pending)return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original);trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending)return;if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});

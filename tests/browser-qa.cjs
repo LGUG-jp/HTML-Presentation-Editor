@@ -5,6 +5,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
+const HTML_LIMIT = 3 * 1024 * 1024;
 const root = path.resolve(__dirname, '..');
 const app = process.env.QA_APP || path.join(root, 'html-presentation-editor.html');
 const fixture = path.join(__dirname, 'fixtures', 'ui-regression.html');
@@ -536,7 +537,7 @@ test('12 コードの自動反映・IME待機・履歴集約・不正コード�
   await code.fill(invalid);
   await status(page, 'codeStatus', /反映できません.*外部/);
   assert.equal(await source(page), edited);
-  assert.equal(await code.inputValue(), invalid);
+  assert.equal(await code.inputValue(), invalid.replace(/\r\n?/g, '\n'));
   await click(page, 'codeDiscard');
   await history(page, 1, 0);
   await click(page, 'undo');
@@ -630,8 +631,8 @@ test('16 無効入力・外部参照拒否・埋め込み画像', async (page) =
   await status(page, 'status', /CSSのURL参照/);
   await loadPayload(page, 'invalid.html', Buffer.from([0xff, 0x00]), false);
   await status(page, 'status', /読み込みできません/);
-  await loadPayload(page, 'too-large.html', Buffer.alloc(2 * 1024 * 1024 + 1, 65), false);
-  await status(page, 'status', /上限は2MiB/);
+  await loadPayload(page, 'too-large.html', Buffer.alloc(HTML_LIMIT + 1, 65), false);
+  await status(page, 'status', /上限は3MiB/);
   assert.equal(await source(page), raw);
   const data = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   await loadPayload(page, 'embedded.html', html('<img src="' + data + '" alt="埋め込み画像">'));
@@ -1189,7 +1190,7 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
   const badFiles = [
     [Buffer.from('<svg/>'), /PNG・JPEG・WebP/],
     [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), /デコードできません/],
-    [Buffer.alloc(1600000), /2MiB/],
+    [Buffer.alloc(Math.ceil(HTML_LIMIT * 3 / 4)), /3MiB/],
   ];
   for (const [buffer, warning] of badFiles) {
     await field(page, 'imageFile').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer });
@@ -1212,13 +1213,13 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
     previous = data;
   }
   await history(page, 2, 0);
-  const nearLimit = raw + '<!--' + 'a'.repeat(2 * 1024 * 1024 - Buffer.byteLength(raw) - 12) + '-->';
+  const nearLimit = raw + '<!--' + 'a'.repeat(HTML_LIMIT - Buffer.byteLength(raw) - 12) + '-->';
   await Promise.all([answer(page, true, /破棄/), openFile(page, {name:'limit.html',mimeType:'text/html',buffer:Buffer.from(nearLimit)})]);
   await target.click();
   await status(page, 'selKindText', /画像/);
   await chooseImage(page, await imageData(page, 'image/jpeg', 500, 500), 'large.jpg');
   await click(page, 'imageApply');
-  await status(page, 'imageStatus', /2MiB/);
+  await status(page, 'imageStatus', /3MiB/);
   assert.equal(await source(page), nearLimit);
   assert.equal(await field(page, 'undo').isDisabled(), true);
 });
@@ -3338,6 +3339,226 @@ test('81 狭い画面のコード欄と編集パネル・メニューの収ま�
   await click(page, 'moreButton');
   assert.equal(await field(page, 'moreMenu').isVisible(), true);
   assert.equal(await source(page), raw);
+});
+
+test('82 CSS埋め込み画像・フォント・文書内参照と保存原本', async (page, tmp) => {
+  const gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const font = (await fs.readFile(path.join(__dirname, 'fixtures', 'Ahem.ttf'))).toString('base64');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">' +
+    '<rect id="tile" width="40" height="40" fill="#145aaa"/>' +
+    '<script>document.querySelector("#tile").setAttribute("fill","red")</script>' +
+    '<image href="https://example.invalid/svg.png" width="2" height="2"/></svg>';
+  const vector = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  const raw = '\uFEFF' + html(
+    '<style>/* url(ignored.png) */ @namespace svg url(http://www.w3.org/2000/svg); @font-face{font-family:QA;src:url(data:font/ttf;base64,' + font + ')}' +
+    '#glyph{font:20px QA;display:inline-block} #picture,#clip,#set{width:40px;height:40px}' +
+    '#clip{background:#145aaa} #clip{clip-path:url( "#keep" )}' +
+    '#picture{background-image:url("' + vector + '")}#set{background-image:image-set(url("' + gif + '") 1x type("image/gif"))}' +
+    '#glyph::after{content:""}</style>' +
+    '<h1 id="heading" style="background-image:URL( DATA:' + gif.slice(5) + ' ),url( \'' + gif + '\' )">編集前</h1>' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"><clipPath id="keep">' +
+    '<rect width="20" height="40"/></clipPath></svg><div id="clip"></div><div id="picture"></div>' +
+    '<div id="set"></div><span id="glyph">xxx</span>' +
+    '<script>const urls="https://example.invalid/library.svg <noscript>";' +
+    'document.body.dataset.presented=String(urls.length>0)</script>'
+  ).replaceAll('\n','\r\n');
+  await loadPayload(page, 'self-contained.html', raw);
+  const doc = preview(page);
+  assert.match(await doc.locator('#heading').evaluate(el => getComputedStyle(el).backgroundImage), /data:image\/gif.*data:image\/gif/i);
+  assert.equal(await doc.locator('#glyph').evaluate(async el => {
+    const fonts = await el.ownerDocument.fonts.load('20px QA', 'xxx');
+    return fonts.length === 1 && fonts[0].status === 'loaded' && el.getBoundingClientRect().width === 60;
+  }), true);
+  assert.equal(await doc.locator('#clip').evaluate(el => {
+    const {left, top} = el.getBoundingClientRect();
+    return el.ownerDocument.elementFromPoint(left + 5, top + 5) === el &&
+      el.ownerDocument.elementFromPoint(left + 35, top + 5) !== el;
+  }), true);
+  assert.match(await doc.locator('#set').evaluate(el => getComputedStyle(el).backgroundImage), /image-set.*data:image\/gif/);
+  const imagePixel = target => target.evaluate(async el => {
+    const css = getComputedStyle(el).backgroundImage;
+    const url = /^url\("(data:image\/svg\+xml,.*)"\)$/.exec(css)?.[1];
+    if (!url) throw Error("Missing SVG background");
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    return Array.from(ctx.getImageData(20, 20, 1, 1).data);
+  });
+  assert.deepEqual(await imagePixel(doc.locator("#picture")), [20, 90, 170, 255]);
+  assert.equal(await field(page,'preview').getAttribute('sandbox'), 'allow-scripts');
+  assert.equal(await doc.locator('body').getAttribute('data-presented'), null);
+  const csp = doc.locator('meta[http-equiv="Content-Security-Policy"]');
+  assert.match(await csp.getAttribute('content'), /script-src 'nonce-.*img-src data:; font-src data:;.*connect-src 'none'/);
+  await trusted(page);
+  assert.match(await csp.getAttribute('content'), /script-src 'unsafe-inline';.*connect-src 'none'/);
+  await until(async () => assert.equal(await doc.locator('body').getAttribute('data-presented'), 'true'));
+  await click(page, 'safe');
+  await ready(page);
+  await until(async () => assert.equal(await doc.locator('body').getAttribute('data-presented'), null));
+  await pick(page, '#heading', '編集前');
+  await field(page, 'value').fill('編集後');
+  await click(page, 'apply');
+  await until(async () => assert.equal(await doc.locator('#heading').innerText(), '編集後'));
+  const saved = await download(page, 'self-contained-edited.html');
+  assert.deepEqual(saved, Buffer.from(raw.replace('編集前', '編集後')));
+  const output = path.join(tmp, 'self-contained-edited.html');
+  await fs.writeFile(output, saved);
+  const directlyOpened = await page.context().newPage();
+  try {
+    await directlyOpened.goto(pathToFileURL(output).href);
+    assert.equal(await directlyOpened.locator('body').getAttribute('data-presented'), 'true');
+    assert.deepEqual(await imagePixel(directlyOpened.locator("#picture")), [20, 90, 170, 255]);
+  } finally {
+    await directlyOpened.close();
+  }
+});
+
+test('83 CSS参照の拒否・箇所とファイル／貼り付け／コード反映の共通判定', async (page) => {
+  const raw = html('<h1 id="heading">原本</h1>');
+  await paste(page, raw);
+  await pick(page, '#heading', '原本');
+  await field(page, 'value').fill('履歴あり');
+  await click(page, 'apply');
+  await history(page, 1, 0);
+  const before = await source(page);
+  const embedded = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const privateUrl = 'https://example.invalid/private?token=hidden-test-value';
+  const mixed = html('<style>p {background: url(' + embedded + '), url("' + privateUrl + '")}</style><p>本文</p>');
+  await click(page, 'paste');
+  const rejected = [
+    [mixed, /<style> の1個目.*外部・相対URL/],
+    [html('<p style="background:url(./asset.png)">本文</p>'), /<p> の1個目 style属性.*外部・相対URL/],
+    [html('<style>p{background:url(file:///C:/hidden-test-value.png)}</style>'), /外部・相対URL/],
+    [html('<style>p{background:url(blob:invalid)}</style>'), /外部・相対URL/],
+    [html('<style>p{background:url(javascript:example)}</style>'), /外部・相対URL/],
+    [html('<style>@import "data:text/css,p%7Bcolor:red%7D";</style>'), /@import/],
+    [html('<style>p{background:\\75 rl(./asset.png)}</style>'), /参照構文/],
+    [html('<style>p{background:u/**/rl(./asset.png)}</style>'), /参照構文/],
+    [html('<style>p{background:image-set("asset.png" 1x)}</style>'), /明示的なurl/],
+    [html('<style>p{background:image-set(var(--file) 1x)}</style>'), /明示的なurl/],
+    [html('<style>p{background:url("data:text/html,' + 'x'.repeat(4096) + '")}</style>'), /画像・フォント/],
+    [html('<style>p{clip-path:url(#missing)}</style>'), /IDが一意に見つかりません/],
+    [raw.replace('<body>', '<body style="background:url(./asset.png)">'), /<body> の1個目 style属性/],
+  ];
+  let mixedError;
+  for (const [input, pattern] of rejected) {
+    await field(page,'pasteSource').fill(input);
+    await click(page,'pasteLoad');
+    const error = await status(page, 'pasteError', pattern).then(() => field(page,'pasteError').innerText());
+    assert.ok(error.length < 180);
+    assert.doesNotMatch(error, /example\.invalid|hidden-test-value|data:text\/html|R0lGOD/);
+    if(input===mixed)mixedError=error;
+  }
+  await click(page,'pasteCancel');
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'mixed.html', mixed, false)]);
+  await until(async () => assert.equal(await field(page,'status').innerText(), mixedError));
+  await openDetails(page, 'codePanel');
+  await field(page,'codeLive').uncheck();
+  await field(page,'code').fill(mixed);
+  await click(page,'codeApply');
+  await until(async () => assert.equal(await field(page,'codeStatus').innerText(), mixedError.replace('読み込み','反映')));
+  assert.equal(await source(page), before);
+  await click(page, 'codeDiscard');
+  await history(page, 1, 0);
+});
+
+test('84 大容量画像付き資料・3MiB境界・容量超過時の原本と履歴', async (page, tmp) => {
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800; canvas.height = 800;
+    const ctx = canvas.getContext('2d'), pixels = ctx.createImageData(canvas.width,canvas.height);
+    let random = 123456789;
+    for (let i=0; i<pixels.data.length; i+=4) {
+      random ^= random << 13; random ^= random >>> 17; random ^= random << 5;
+      pixels.data[i] = random & 255; pixels.data[i+1] = (random >>> 8) & 255; pixels.data[i+2] = (random >>> 16) & 255; pixels.data[i+3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return canvas.toDataURL();
+  });
+  const deck = html('<style>#photo{width:60px;height:60px;background-image:url(' + png +
+    ')}</style><h1 id="heading">編集前</h1><div id="photo"></div><table><tr><td id="cell"></td></tr></table>');
+  assert.ok(Buffer.byteLength(deck) > 2 * 1024 * 1024);
+  const padding = HTML_LIMIT - Buffer.byteLength(deck) - 7;
+  const exact = deck + '<!--' + 'あ'.repeat(Math.floor(padding / 3)) + 'a'.repeat(padding % 3) + '-->';
+  const over = exact + 'a';
+  assert.equal(Buffer.byteLength(exact), HTML_LIMIT);
+  const large = path.join(tmp,'boundary.html'), tooLarge = path.join(tmp,'over.html');
+  await fs.writeFile(large,exact);
+  await fs.writeFile(tooLarge,over);
+  const cdp = await page.context().newCDPSession(page);
+  const heap = async () => {
+    await cdp.send('HeapProfiler.collectGarbage');
+    const usage = await cdp.send('Runtime.getHeapUsage');
+    return Math.round((usage.usedSize + (usage.backingStorageSize || 0))/1048576);
+  };
+  const startHeap = await heap();
+  let start = Date.now();
+  await openFile(page,large);
+  const loadMs = Date.now()-start;
+  const loadedHeap = await heap();
+  assert.match(await preview(page).locator('#photo').evaluate(el => getComputedStyle(el).backgroundImage.slice(0,32)), /^url\("data:image\/png;base64,/);
+  await pick(page, '#heading', '編集前');
+  await manualMode(page);
+  await field(page,'value').fill('編集前超過');
+  await click(page,'apply');
+  await status(page,'status', /変更後.*3MiB/);
+  assert.equal(await field(page,'undo').isDisabled(),true);
+  await field(page,'value').fill('済');
+  start = Date.now();
+  await click(page,'apply');
+  await until(async () => assert.equal(await preview(page).locator('#heading').innerText(),'済'));
+  const editMs = Date.now()-start;
+  await history(page,1,0);
+  await click(page,'undo');
+  await ready(page);
+  await history(page,0,1);
+  await click(page,'redo');
+  await ready(page);
+  await history(page,1,0);
+  assert.deepEqual(await download(page,'boundary-edited.html'),Buffer.from(exact.replace('編集前','済')));
+  await preview(page).locator('#cell').click();
+  await status(page,'tablePosition', /1行目・1列目/);
+  await field(page,'tableValue').fill('表');
+  await click(page,'tableApply');
+  await tableApplied(page);
+  await history(page,1,0);
+  assert.deepEqual(await download(page,'boundary-edited.html'),Buffer.from(exact.replace('編集前','済').replace('id="cell"></td>','id="cell">表</td>')));
+  const editedHeap = await heap();
+  const historySize = await page.evaluate(() => editHistory.state().bytes);
+  assert.ok(historySize > 0 && historySize <= 8 * 1024 * 1024);
+  await openFile(page,tooLarge,false);
+  await status(page,'status', /上限は3MiB/);
+  await history(page,1,0);
+  await click(page,'paste');
+  // Assign in-page to avoid timing the automation protocol's large synthetic clipboard operation.
+  const setTextarea = (id,value) => page.evaluate(({id,value}) => {
+    const el = document.getElementById(id);
+    el.value=value;
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  },{id,value});
+  await setTextarea('pasteSource',over);
+  await click(page,'pasteLoad');
+  await status(page,'pasteError', /上限は3MiB/);
+  await setTextarea('pasteSource','\x60\x60\x60'+'html\n'+exact+'\n'+'\x60\x60\x60');
+  await Promise.all([answer(page,true,/破棄/),click(page,'pasteLoad')]);
+  await ready(page);
+  await history(page,0,0);
+  await openDetails(page,'codePanel');
+  await field(page,'codeLive').uncheck();
+  await setTextarea('code',over);
+  await click(page,'codeApply');
+  await status(page,'codeStatus', /上限は3MiB/);
+  assert.equal(await field(page,'undo').isDisabled(),true);
+  const boundaryEdit = exact.replace('編集前','更新済');
+  await setTextarea('code',boundaryEdit);
+  await click(page,'codeApply');
+  await status(page,'codeStatus', /コードを反映しました/);
+  await history(page,1,0);
+  assert.deepEqual(await download(page,'pasted-edited.html'),Buffer.from(boundaryEdit));
+  console.log('  3MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
 });
 
 async function main() {
