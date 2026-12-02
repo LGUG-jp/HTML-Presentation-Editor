@@ -4078,6 +4078,50 @@ test('94 JS停止時のページ復元・曖昧時の初期表示・切替保護
   assert.equal(await source(page),expected);await history(page,1,0);
 });
 
+// Issue #21: document navigation at the lower-right must remain clickable,
+// even when the editor's own zoom controls are visible.
+test('95 資料右下のページ送りと倍率操作の非重複',async page=>{
+  const base=await fs.readFile(interactionFixture,'utf8');
+  const raw=base.replace('</style>','#next,#next2,#prev2{position:fixed;right:8px;bottom:8px}#prev{position:fixed;right:130px;bottom:8px}</style>');
+  assert.notEqual(raw,base);
+  await page.setViewportSize({width:1920,height:1080});
+  await loadPayload(page,'zoom-overlap-demo.html',Buffer.from(raw));
+  await trusted(page);await interaction(page,'operate');
+  const separated=async()=>{
+    await until(async()=>{
+      const stage=await field(page,'stage').boundingBox();
+      const zoom=await page.locator('.zoom').boundingBox();
+      assert.ok(stage&&zoom&&stage.height>0&&zoom.height>0);
+      assert.ok(zoom.y>=stage.y+stage.height-0.5,'zoom covers the document viewport');
+      assert.ok(zoom.x>=stage.x-0.5&&zoom.x+zoom.width<=stage.x+stage.width+0.5,'zoom outside preview column');
+      for(const id of ['zoomOut','zoomLevel','zoomIn','zoomFit'])assert.equal(await reachable(page,id),true,id);
+    });
+  };
+  await field(page,'zoomLevel').selectOption('1.1');await separated();
+  await preview(page).locator('#next').click();await demoPage(page,2);
+  await click(page,'zoomOut');assert.equal(await field(page,'zoomLevel').inputValue(),'1');
+  await click(page,'zoomIn');assert.equal(await field(page,'zoomLevel').inputValue(),'1.1');
+  await page.setViewportSize({width:1366,height:768});await separated();
+  await preview(page).locator('#prev').click();await demoPage(page,1);
+  await click(page,'panelToggle');await separated();
+  await preview(page).locator('#next').click();await demoPage(page,2);
+  await click(page,'zoomFit');await separated();
+  await click(page,'panelTab');await separated();
+  await page.setViewportSize({width:1093,height:614});await separated();
+  await preview(page).locator('#next2').click();await demoPage(page,3);
+  await click(page,'safe');await staticPage(page,3,3);
+  await click(page,'pagePrev');await staticPage(page,2,3);
+  await click(page,'codeToggle');await separated();
+  await click(page,'codeToggle');await separated();
+  await pick(page,'#second','第2ページの文章');
+  await page.setViewportSize({width:760,height:900});
+  await click(page,'panelToggle');await separated();
+  assert.equal(await reachable(page,'panelTab'),true);
+  await click(page,'panelTab');await separated();
+  assert.equal(await source(page),raw);await history(page,0,0);
+  assert.deepEqual(await download(page,'zoom-overlap-demo-edited.html'),Buffer.from(raw));
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
