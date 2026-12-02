@@ -619,7 +619,7 @@ test('16 無効入力・外部参照拒否・埋め込み画像', async (page) =
   await click(page, 'paste');
   await field(page, 'pasteSource').fill('<p>断片です</p>');
   await click(page, 'pasteLoad');
-  await status(page, 'pasteError', /完全なHTML文書/);
+  await status(page, 'pasteError', /自己完結したHTML資料/);
   await field(page, 'pasteSource').fill(html('<script src="https://example.invalid/slide.js"></script>'));
   await click(page, 'pasteLoad');
   await status(page, 'pasteError', /外部・相対URL/);
@@ -3559,6 +3559,208 @@ test('84 大容量画像付き資料・3MiB境界・容量超過時の原本と�
   await history(page,1,0);
   assert.deepEqual(await download(page,'pasted-edited.html'),Buffer.from(boundaryEdit));
   console.log('  3MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
+});
+
+// Issue #17: deliberately omit document wrappers; never use an actual business document.
+const optionalFixture = '<title>合成資料</title>\n<meta charset="UTF-8">\n<style>p{margin:8px}td{min-width:80px;height:30px}img{display:block}</style>\n' +
+  '<section id="deck"><h1 id="heading">同じ文章</h1><p id="other">同じ文章</p>' +
+  '<p id="mixed">前の文章<strong>強調</strong>後の文章</p>' +
+  '<table id="table"><tr><td id="cell">表</td></tr></table>' +
+  '<img id="photo" style="width:40px;height:auto" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></section>\n<p id="outside">区切り対象</p>\n' +
+  '<script>document.body.dataset.presented="yes";</script>';
+
+test('85 タグ省略HTMLの入力経路・非HTML拒否', async (page) => {
+  const variants = [
+    html('<h1>通常</h1>'),
+    optionalFixture,
+    '<title>復習スライド</title><meta charset="utf-8"><style>details{padding:1rem}</style><details open><summary>確認問題</summary>本文</details>',
+    html('<h1>DOCTYPEなし</h1>').replace(/^<!doctype html>\n/i,''),
+    '<!doctype html><title>省略</title><p>本文</p>',
+    '<head><meta charset="UTF-8"></head><p>本文</p>',
+    '<body><p>本文</p></body>',
+    '\uFEFF<!-- 合成 --><TITLE>省略</TITLE><P>本文</P>',
+    '<!-- leading --><html><body><p>本文</p></body></html>',
+  ];
+  for (const [i,raw] of variants.entries()) {
+    await loadPayload(page,'optional-'+i+'.html',raw);
+    assert.equal(await source(page),raw);
+    assert.deepEqual(await download(page,'optional-'+i+'-edited.html'),Buffer.from(raw));
+  }
+  await paste(page,'\x60\x60\x60html\n'+optionalFixture+'\n\x60\x60\x60');
+  assert.equal(await source(page),optionalFixture);
+  await openDetails(page,'codePanel');
+  const code = field(page,'code');
+  const changed = optionalFixture.replace('合成資料','更新資料');
+  await code.fill(changed);
+  await click(page,'codeApply');
+  await status(page,'codeStatus',/コードを反映しました/);
+  await history(page,1,0);
+  assert.equal(await source(page),changed);
+  const rejected = [
+    ['',/HTMLソースを入力/],
+    ['ただの文章',/自己完結したHTML資料/],
+    ['<p>断片です</p>',/自己完結したHTML資料/],
+    ['<details><summary>断片です</summary>本文</details>',/自己完結したHTML資料/],
+    ['{"data":"<html>"}',/自己完結したHTML資料/],
+    ['<?xml version="1.0"?><root><p>XML</p></root>',/自己完結したHTML資料/],
+    ['<!-- <html><body>偽タグ</body></html> -->',/自己完結したHTML資料/],
+    ['<script>const text="<html><p>偽タグ</p>";</script>',/自己完結したHTML資料/],
+    ['<style>p::before{content:"<html>"}</style>',/自己完結したHTML資料/],
+  ];
+  await click(page,'paste');
+  for(const [input,pattern] of rejected){
+    await field(page,'pasteSource').fill(input);
+    await click(page,'pasteLoad');
+    await status(page,'pasteError',pattern);
+  }
+  await click(page,'pasteCancel');
+  await code.fill(rejected[2][0]);
+  await click(page,'codeApply');
+  await status(page,'codeStatus',rejected[2][1]);
+  await click(page,'codeDiscard');
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'fragment.html',rejected[2][0],false)]);
+  await status(page,'status',rejected[2][1]);
+  assert.equal(await source(page),changed);
+  await history(page,1,0);
+});
+
+test('86 省略HTMLの編集・保存バイト・履歴', async (page) => {
+  const raw = '\uFEFF'+optionalFixture.replace(/\n/g,'\r\n');
+  await loadPayload(page,'optional-edit.html',raw);
+  assert.deepEqual(await download(page,'optional-edit-edited.html'),Buffer.from(raw));
+  await pick(page,'#heading','同じ文章');
+  await manualMode(page);
+  await manualText(page,'更新した文章');
+  let expected=raw.replace('<h1 id="heading">同じ文章','<h1 id="heading">更新した文章');
+  assert.equal(await source(page),expected);
+  assert.equal(await preview(page).locator('#other').innerText(),'同じ文章');
+  await pickFragment(page,'#mixed',0,'前の文章');
+  await manualText(page,'更新前半');
+  expected=expected.replace('前の文章<strong>','更新前半<strong>');
+  assert.equal(await source(page),expected);
+  await pick(page,'#heading','更新した文章');
+  await fillDesign(page,{fontSize:'26'});
+  await click(page,'styleApply');
+  await status(page,'styleStatus',/デザインを反映しました/);
+  expected=expected.replace('<h1 id="heading">','<h1 id="heading" style="font-size: 26px;">');
+  assert.equal(await source(page),expected);
+  await pick(page,'#cell','表');
+  await tableAction(page,'row-after').click();
+  await tableApplied(page);
+  expected=expected.replace('</tr></table>','</tr><tr><td></td></tr></table>');
+  assert.equal(await source(page),expected);
+  // The implicit body must not become a source-level wrapper when inserting a separator.
+  await pick(page,'#outside','区切り対象');
+  await click(page,'lineBefore');
+  await status(page,'status',/区切り線を反映しました/);
+  expected=expected.replace('<p id="outside">','<hr><p id="outside">');
+  assert.equal(await source(page),expected);
+  await preview(page).locator('#photo').click();
+  await status(page,'selKindText',/画像/);
+  await field(page,'imageSize').fill('60');
+  await click(page,'imageApply');
+  await status(page,'imageStatus',/画像を反映しました/);
+  const afterImage=expected.replace('width:40px;height:auto"','width:40px;height:auto; width: 60px; height: auto; aspect-ratio: auto;"');
+  assert.equal(await source(page),afterImage);
+  await click(page,'undo');
+  await ready(page);
+  assert.equal(await source(page),expected);
+  await click(page,'redo');
+  await ready(page);
+  assert.equal(await source(page),afterImage);
+  await click(page,'diff');
+  assert.match(await field(page,'diffAfter').innerText(),/更新した文章/);
+  await click(page,'diffClose');
+  const saved=await download(page,'optional-edit-edited.html');
+  assert.deepEqual(saved,Buffer.from(afterImage));
+  assert.doesNotMatch(afterImage,/<(?:!doctype|html|head|body|tbody)(?:\s|>)/i);
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'optional-saved.html',saved)]);
+  assert.equal(await source(page),afterImage);
+  await pick(page,'#other','同じ文章');
+  await manualText(page,'もう一つ');
+  await Promise.all([answer(page,true,/原本に戻しますか/),clickReset(page)]);
+  await ready(page);
+  assert.equal(await source(page),afterImage);
+});
+
+test('87 文書モード・注意表示・別名保存後の直接表示', async (page,tmp) => {
+  const body='<title>文書モード</title><style>p{width:100;height:50%;background:red}</style><p id="probe">test</p>';
+  const modes=[
+    ['<!doctype html>'+body,'CSS1Compat',false],
+    [body,'BackCompat',true],
+    ['<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">'+body,'BackCompat',true],
+    ['<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">'+body,'CSS1Compat',true],
+  ];
+  for(const [i,[raw,mode,warning]] of modes.entries()){
+    await loadPayload(page,'mode-'+i+'.html',raw);
+    assert.equal(await (await frame(page)).evaluate(()=>document.compatMode),'CSS1Compat');
+    assert.equal(/互換モード|旧式のDOCTYPE/.test(await field(page,'notice').textContent()),warning);
+    const width=await preview(page).locator('#probe').evaluate(el=>el.getBoundingClientRect().width);
+    const saved=await download(page,'mode-'+i+'-edited.html');
+    assert.deepEqual(saved,Buffer.from(raw));
+    const target=path.join(tmp,'mode-'+i+'.html');
+    await fs.writeFile(target,saved);
+    const direct=await page.context().newPage();
+    try{
+      await direct.goto(pathToFileURL(target).href);
+      assert.equal(await direct.evaluate(()=>document.compatMode),mode);
+      if(mode==='BackCompat'){
+        assert.equal(await direct.locator('#probe').evaluate(el=>el.getBoundingClientRect().width),100);
+        assert.notEqual(width,100);
+      }
+    }finally{await direct.close()}
+  }
+});
+
+test('88 省略HTMLの安全性・JS切替・境界', async (page) => {
+  await loadPayload(page,'safe-optional.html',optionalFixture);
+  const doc=preview(page);
+  assert.equal(await field(page,'preview').getAttribute('sandbox'),'allow-scripts');
+  const csp=doc.locator('meta[http-equiv="Content-Security-Policy"]');
+  assert.match(await csp.getAttribute('content'),/script-src 'nonce-.*connect-src 'none'/);
+  assert.equal(await doc.locator('body').getAttribute('data-presented'),null);
+  await trusted(page);
+  await until(async()=>assert.equal(await doc.locator('body').getAttribute('data-presented'),'yes'));
+  assert.match(await csp.getAttribute('content'),/script-src 'unsafe-inline';.*connect-src 'none'/);
+  await status(page,'notice',/互換モード/);
+  await click(page,'safe');
+  await ready(page);
+  assert.equal(await doc.locator('body').getAttribute('data-presented'),null);
+  const prefix='<title>拒否</title><meta charset="UTF-8"><p>本文</p>';
+  const rejected=[
+    [prefix+'<img src="./asset.png">',/外部・相対URL/],
+    [prefix+'<style>p{background:url(https://example.invalid/test.png)}</style>',/外部・相対URL/],
+    [prefix+'<iframe></iframe>',/特殊要素/],
+    [prefix.replace('UTF-8','Shift_JIS'),/UTF-8以外/],
+    [prefix+'\0',/NUL/],
+  ];
+  for(const [i,[input,pattern]] of rejected.entries()){
+    await loadPayload(page,'reject-'+i+'.html',input,false);
+    await status(page,'status',pattern);
+    assert.equal(await source(page),optionalFixture);
+  }
+  // Exercise the same existing reference guard on the other two input paths.
+  await click(page,'paste');
+  await field(page,'pasteSource').fill(rejected[1][0]);
+  await click(page,'pasteLoad');
+  await status(page,'pasteError',rejected[1][1]);
+  await click(page,'pasteCancel');
+  await openDetails(page,'codePanel');
+  await field(page,'code').fill(rejected[1][0]);
+  await click(page,'codeApply');
+  await status(page,'codeStatus',rejected[1][1]);
+  await click(page,'codeDiscard');
+  assert.equal(await source(page),optionalFixture);
+  await loadPayload(page,'bad-utf8.html',Buffer.from([0xff]),false);
+  await status(page,'status',/読み込みできません/);
+  const large=prefix+'<!--'+'a'.repeat(HTML_LIMIT-Buffer.byteLength(prefix)-7)+'-->';
+  assert.equal(Buffer.byteLength(large),HTML_LIMIT);
+  await loadPayload(page,'optional-limit.html',large);
+  assert.equal((await source(page)).length,large.length);
+  await loadPayload(page,'optional-over.html',large+'a',false);
+  await status(page,'status',/上限は3MiB/);
+  assert.equal(await source(page),large);
+  await history(page,0,0);
 });
 
 async function main() {
