@@ -3851,11 +3851,13 @@ test('89 JS実行時の編集と資料操作・同じページとアニメーシ
   assert.equal(await renderSource(page),rendered);
   assert.equal(await source(page),raw);
   await history(page,0,0);
+  await preview(page).locator('#next').click();await demoPage(page,2);
   await click(page,'safe');
-  await ready(page);
+  await staticPage(page,2,3);
   assert.equal(await field(page,'interactionEdit').isVisible(),false);
   assert.equal(await preview(page).locator('.slide.on').count(),0);
   assert.equal(await source(page),raw);
+  await history(page,0,0);
 });
 
 test('90 JS実行時の原本照合・後続ページ編集と保存',async page=>{
@@ -3940,6 +3942,142 @@ test('91 操作モード切替の未反映保護・古い通知・既存安全�
   await history(page,1,0);
 });
 
+// Issue #15 stage 2: wait for the actual ready/ACK and the matching visible page.
+async function staticPage(page,index,count) {
+  await until(async()=>{
+    assert.equal(await page.evaluate(()=>!trusted&&ready&&!pageRequest),true);
+    assert.equal(await field(page,'pageNumber').innerText(),index+' / '+count);
+    const f=await frame(page);
+    assert.deepEqual(await f.evaluate(()=>Array.from(document.querySelectorAll('section.slide'),p=>getComputedStyle(p).display!=='none')),
+      Array.from({length:count},(_,i)=>i===index-1));
+  });
+}
+const pageCss='<style>.slide{display:none;min-height:320px;padding:16px}.slide.on{display:flex;flex-direction:column;gap:8px}@media print{.slide{display:block}}</style>';
+const staticDeck=(second,css=pageCss)=>html(css+'<main id="deck"><section class="slide"><p id="p1">1枚目</p></section><section class="slide">'+second+'</section><section class="slide"><p id="p3">3枚目</p></section></main>');
+
+test('92 静的ページ認識・前次移動・CSSOMと非対応資料',async page=>{
+  const raw=staticDeck('<p id="p2">2枚目</p>');
+  await paste(page,raw);await staticPage(page,1,3);
+  assert.equal(await field(page,'pagePrev').isDisabled(),true);
+  const f=await frame(page),markup=await f.evaluate(()=>document.body.outerHTML),rendered=await renderSource(page);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  assert.equal(await f.locator('.slide').nth(1).evaluate(el=>getComputedStyle(el).flexDirection),'column');
+  assert.equal(await f.evaluate(()=>document.body.outerHTML),markup);
+  assert.equal(await renderSource(page),rendered);
+  await click(page,'pageNext');await staticPage(page,3,3);
+  assert.equal(await field(page,'pageNext').isDisabled(),true);
+  await click(page,'pagePrev');await staticPage(page,2,3);
+  assert.equal(await source(page),raw);await history(page,0,0);
+  assert.deepEqual(await download(page,'pasted-edited.html'),Buffer.from(raw));
+  // A source-defined initial active page is respected; no class is rewritten.
+  const active=raw.replace('<section class="slide"><p id="p2">','<section class="slide on"><p id="p2">');
+  await paste(page,active);await staticPage(page,2,3);
+  await click(page,'pagePrev');await staticPage(page,1,3);
+  assert.equal(await preview(page).locator('.slide.on #p2').count(),1);
+  assert.equal(await source(page),active);
+  // A scroll document and a conflicting active rule do not get navigation.
+  const scroll=staticDeck('<p id="p2">2枚目</p>','<style>.slide{display:block}</style>');
+  await paste(page,scroll);
+  assert.equal(await field(page,'pageNext').isVisible(),false);
+  assert.equal(await preview(page).locator('section.slide:visible').count(),3);
+  const conflict=staticDeck('<p id="p2">2枚目</p>',pageCss+'<style>.slide.on p{display:none}</style>');
+  await paste(page,conflict);
+  assert.equal(await field(page,'pageNext').isVisible(),false);
+  await status(page,'status',/自動切替に対応していません/);
+  assert.equal(await preview(page).locator('section.slide:visible').count(),0);
+  assert.equal(await source(page),conflict);
+  // PR #20 P2: selectors observing the original class must not be mistaken
+  // for a supported active-rule-only deck.
+  for(const selector of ['[class~="on"] #p2','[CLASS="slide on"] #p2','[class] #p2',String.raw`.\6f n #p2`]){
+    const attributeDeck=staticDeck('<p id="p2">2枚目</p>',pageCss+'<style>'+selector+'{visibility:hidden}</style>')
+      .replace('<section class="slide"><p id="p1">','<section class="slide on"><p id="p1">');
+    await paste(page,attributeDeck);
+    assert.equal(await field(page,'pageNext').isVisible(),false);
+    await status(page,'status',/自動切替に対応していません/);
+    assert.equal(await preview(page).locator('section.slide:visible').count(),1);
+    assert.equal(await preview(page).locator('.slide.on #p1').count(),1);
+    assert.equal(await source(page),attributeDeck);
+    await history(page,0,0);
+  }
+});
+
+test('93 後続静的ページの文章・画像・箱・表・区切り線・履歴・保存',async page=>{
+  const png=await imageData(page,'image/png',20,20);
+  const raw=staticDeck('<p id="p2">2枚目</p><img id="photo" alt="デモ" src="'+png+'" style="width:40px;height:auto"><div id="box" style="width:120px;height:40px;background:#eef"></div><table id="target" style="width:180px;height:80px"><tbody><tr><td id="cell">表</td></tr></tbody></table>');
+  await paste(page,raw);await staticPage(page,1,3);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await pick(page,'#p2','2枚目');await manualMode(page);await manualText(page,'2枚目の修正');
+  let expected=raw.replace('2枚目</p>','2枚目の修正</p>');
+  assert.equal(await source(page),expected);
+  await click(page,'lineBefore');await status(page,'status',/区切り線を反映しました/);
+  expected=expected.replace('<p id="p2">','<hr><p id="p2">');
+  assert.equal(await source(page),expected);await staticPage(page,2,3);
+  await pick(page,'#cell','表');await tableAction(page,'row-after').click();await tableApplied(page);
+  expected=expected.replace('</tr></tbody>','</tr><tr><td></td></tr></tbody>');
+  assert.equal(await source(page),expected);await staticPage(page,2,3);
+  await pick(page,'#cell','表');await tableSelection(page,'表').click();
+  await field(page,'tableWidth').fill('260');await click(page,'tableSizeApply');
+  await status(page,'status',/表のサイズを反映しました/);
+  const afterTable=expected.replace('width:180px;height:80px"','width:180px;height:80px; width: 260px;"');
+  assert.equal(await source(page),afterTable);await staticPage(page,2,3);
+  await preview(page).locator('#photo').click();await status(page,'selKindText',/画像/);
+  await field(page,'imageSize').fill('60');await click(page,'imageApply');await status(page,'imageStatus',/画像を反映しました/);
+  const afterImage=afterTable.replace('width:40px;height:auto"','width:40px;height:auto; width: 60px; height: auto; aspect-ratio: auto;"');
+  assert.equal(await source(page),afterImage);
+  await preview(page).locator('#box').click();await status(page,'selKindText',/ブロック/);
+  await fillDesign(page,{boxWidth:'160'});await click(page,'styleApply');await status(page,'styleStatus',/デザインを反映しました/);
+  const final=afterImage.replace('width:120px;height:40px;background:#eef"','width:120px;height:40px;background:#eef; width: 160px;"');
+  assert.equal(await source(page),final);await history(page,6,0);
+  await click(page,'undo');await staticPage(page,2,3);assert.equal(await source(page),afterImage);
+  await click(page,'redo');await staticPage(page,2,3);assert.equal(await source(page),final);
+  await click(page,'pageNext');await staticPage(page,3,3);
+  await click(page,'pagePrev');await staticPage(page,2,3);await history(page,6,0);
+  assert.deepEqual(await download(page,'pasted-edited.html'),Buffer.from(final));
+  assert.doesNotMatch(final,/data-hpe-/);
+});
+
+test('94 JS停止時のページ復元・曖昧時の初期表示・切替保護',async page=>{
+  const raw=await openInteractionDemo(page);
+  await interaction(page,'operate');await preview(page).locator('#next').click();await demoPage(page,2);
+  await click(page,'safe');await staticPage(page,2,3);
+  await pick(page,'#second','第2ページの文章');await manualMode(page);
+  await field(page,'value').fill('未反映');
+  await field(page,'value').dispatchEvent('compositionstart');
+  assert.equal(await field(page,'pageNext').isDisabled(),true);
+  await field(page,'value').dispatchEvent('compositionend');
+  await Promise.all([answer(page,false,/まだ反映していない/),click(page,'pageNext')]);
+  await staticPage(page,2,3);assert.equal(await field(page,'value').inputValue(),'未反映');
+  const f=await frame(page),old=await f.evaluate(()=>{const el=document.querySelector('#second'),a=Array.from(el.attributes).find(v=>v.name.startsWith('data-hpe-'));return {key:a.name.slice('data-hpe-'.length),kind:'selected',id:a.value,selection:'text',value:el.textContent,revision:0}});
+  await Promise.all([answer(page,true,/まだ反映していない/),click(page,'pageNext')]);
+  await staticPage(page,3,3);
+  await f.evaluate(d=>parent.postMessage(d,'*'),old);await delay(80);
+  assert.equal(await field(page,'value').isDisabled(),true);assert.equal(await source(page),raw);await history(page,0,0);
+  await pick(page,'#third','第3ページの文章');await field(page,'value').fill('確定');
+  const gate=await page.evaluate(()=>{document.getElementById('apply').click();movePage(-1);return {pending:!!pending,request:!!pageRequest,disabled:document.getElementById('pagePrev').disabled}});
+  assert.deepEqual(gate,{pending:true,request:false,disabled:true});await status(page,'status',/^反映しました。/);
+  const expected=raw.replace('第3ページの文章','確定');assert.equal(await source(page),expected);
+  await trusted(page);await demoPage(page,1);await interaction(page,'operate');
+  await preview(page).locator('#next').click();await demoPage(page,2);
+  // A cloned marked page makes restoration ambiguous. The original source stays unchanged.
+  await (await frame(page)).evaluate(()=>{const p=document.querySelector('.slide.on');p.after(p.cloneNode(true))});
+  await click(page,'safe');await staticPage(page,1,3);await status(page,'status',/現在ページを確認できない/);
+  assert.equal(await source(page),expected);await history(page,1,0);
+  await trusted(page);await interaction(page,'operate');
+  await preview(page).locator('#next').click();await demoPage(page,2);
+  // Suppress the real response; stopping JS must still finish after the deadline.
+  await page.evaluate(()=>{window.qaDropPageResponse='page-read'});
+  await click(page,'safe');await staticPage(page,1,3);
+  await status(page,'status',/現在ページを確認できない/);assert.equal(await source(page),expected);
+  // Lost show-page ACK must not expose an editable but mismatched page.
+  assert.deepEqual(await page.evaluate(()=>window.qaDroppedPageResponses),['page-read']);
+  await page.evaluate(()=>{window.qaDropPageResponse='page-shown'});
+  const blocked=await page.evaluate(()=>{movePage(1);return {inert:document.getElementById('preview').inert,request:!!pageRequest,codeLocked:document.getElementById('code').readOnly}});
+  assert.deepEqual(blocked,{inert:true,request:true,codeLocked:true});
+  await staticPage(page,1,3);await status(page,'status',/ページ切替の応答がない/);
+  assert.deepEqual(await page.evaluate(()=>window.qaDroppedPageResponses),['page-read','page-shown']);
+  assert.equal(await source(page),expected);await history(page,1,0);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
@@ -3960,6 +4098,15 @@ async function main() {
         if (/^https?:/i.test(request.url())) network.push(request.url());
       });
       try {
+        // Case 94 alone needs a capture listener registered before product JS.
+        if(name.startsWith('94 '))await page.addInitScript(()=>{
+          window.qaDroppedPageResponses=[];
+          window.addEventListener('message',e=>{
+            const req=typeof pageRequest==='undefined'?null:pageRequest;
+            if(!req||!window.qaDropPageResponse||e.source!==document.getElementById('preview')?.contentWindow||e.data?.key!==session||e.data?.seq!==req.seq||e.data?.kind!==window.qaDropPageResponse)return;
+            window.qaDroppedPageResponses.push(e.data.kind);window.qaDropPageResponse=null;e.stopImmediatePropagation();
+          },true);
+        });
         await page.goto(pathToFileURL(app).href);
         await ready(page);
         await run(page, tmp);
