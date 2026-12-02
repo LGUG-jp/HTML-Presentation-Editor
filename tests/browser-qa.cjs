@@ -3281,7 +3281,7 @@ test('81 狭い画面のコード欄と編集パネル・メニューの収ま�
     const r = document.querySelector(s).getBoundingClientRect(), c = document.getElementById('previewColumn').getBoundingClientRect();
     return r.height > 0 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5;
   }, selector);
-  for (const [width, height] of [[390, 844], [760, 900], [390, 664]]) {
+  for (const [width, height] of [[390, 844], [760, 900], [390, 664], [800, 614]]) {
     await page.setViewportSize({ width, height });
     if (!(await field(page, 'codePanel').evaluate((el) => el.open))) await click(page, 'codeToggle');
     // The code drawer stays above the bottom sheet; its textarea takes the click; the JS-running band and the
@@ -3292,6 +3292,7 @@ test('81 狭い画面のコード欄と編集パネル・メニューの収ま�
       assert.equal(await reachable(page, 'code'), true, 'code box not reachable at ' + width + 'x' + height);
       assert.equal(await shown('.runBand'), true, 'JS band hidden at ' + width + 'x' + height);
       assert.equal(await shown('.zoom'), true, 'zoom hidden at ' + width + 'x' + height);
+      if(width===800)assert.ok((await boxOf(page,'stage')).h>=100,'preview too short with both panels open');
       assert.equal(await field(page, 'previewColumn').evaluate((el) => el.scrollTop), 0);
     });
     await field(page, 'code').click();
@@ -4097,18 +4098,33 @@ test('95 資料右下のページ送りと倍率操作の非重複',async page=>
       for(const id of ['zoomOut','zoomLevel','zoomIn','zoomFit'])assert.equal(await reachable(page,id),true,id);
     });
   };
+  const navClick=async selector=>{
+    let point;
+    await until(async()=>{
+      const scale=Number(await field(page,'zoomLevel').inputValue());
+      point=await framePoint(page,selector,scale);
+      assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,point),'preview');
+      await page.mouse.move(point.x,point.y);
+      assert.ok(await preview(page).locator(selector).evaluate(el=>el.matches(':hover')),'pointer did not reach document navigation');
+    });
+    await page.mouse.click(point.x,point.y);
+  };
   await field(page,'zoomLevel').selectOption('1.1');await separated();
-  await preview(page).locator('#next').click();await demoPage(page,2);
+  await navClick('#next');await demoPage(page,2);
   await click(page,'zoomOut');assert.equal(await field(page,'zoomLevel').inputValue(),'1');
   await click(page,'zoomIn');assert.equal(await field(page,'zoomLevel').inputValue(),'1.1');
   await page.setViewportSize({width:1366,height:768});await separated();
-  await preview(page).locator('#prev').click();await demoPage(page,1);
+  await navClick('#prev');await demoPage(page,1);
   await click(page,'panelToggle');await separated();
-  await preview(page).locator('#next').click();await demoPage(page,2);
+  await navClick('#next');await demoPage(page,2);
+  await until(async()=>{
+    assert.equal(await page.evaluate(()=>!!docMetrics&&docMetrics.session===session&&docMetrics.sw<=docMetrics.cw+1),true);
+  });
   await click(page,'zoomFit');await separated();
+  assert.equal(await field(page,'zoomLevel').inputValue(),'1');
   await click(page,'panelTab');await separated();
   await page.setViewportSize({width:1093,height:614});await separated();
-  await preview(page).locator('#next2').click();await demoPage(page,3);
+  await navClick('#next2');await demoPage(page,3);
   await click(page,'safe');await staticPage(page,3,3);
   await click(page,'pagePrev');await staticPage(page,2,3);
   await click(page,'codeToggle');await separated();
