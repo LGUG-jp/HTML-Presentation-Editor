@@ -569,7 +569,7 @@ const fixture=`<!doctype html>
 const allowed=new Set('H1 H2 H3 H4 H5 H6 P SPAN DIV LI DT DD TD TH STRONG B EM I U SMALL LABEL BLOCKQUOTE FIGCAPTION CAPTION SECTION ARTICLE HEADER FOOTER MAIN'.split(' '));
  const containers=new Set('DIV SECTION ARTICLE MAIN HEADER FOOTER ASIDE FIGURE'.split(' '));
  const excluded='noscript,template,textarea,select,button,a,form,script,style';
-const MIB=1024*1024, MAX=7*MIB, parser=new DOMParser(), utf8=new TextEncoder();
+const MIB=1024*1024, MAX=3*MIB, parser=new DOMParser(), utf8=new TextEncoder();
 const maxLabel=(MAX/MIB)+'MiB';
 function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）。'){
  if(s.length>MAX||utf8.encode(s).length>MAX)throw Error(message);
@@ -581,8 +581,7 @@ let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted
 function makeHistory(maxEntries=40,maxBytes=8*1024*1024){
  const past=[],future=[];let bytes=0,lastGroup=null;
  const cost=v=>2*v.source.length+64+(v.tablePath?.length||0)*8;
- // Keep the immediate Undo/Redo even if one large document exceeds the history budget.
- function trim(){while(past.length+future.length>maxEntries||bytes>maxBytes&&past.length+future.length>1){const list=past.length?past:future;if(!list.length)break;bytes-=cost(list.shift())}}
+ function trim(){while(past.length+future.length>maxEntries||bytes>maxBytes){const list=past.length?past:future;if(!list.length)break;bytes-=cost(list.shift())}}
  function push(list,v){list.push(v);bytes+=cost(v);trim()}
  function pop(list){const v=list.pop();bytes-=cost(v);return v}
  function move(from,to,current,transition){

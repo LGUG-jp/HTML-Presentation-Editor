@@ -5,7 +5,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-const HTML_LIMIT = 7 * 1024 * 1024;
+const HTML_LIMIT = 3 * 1024 * 1024;
 const root = path.resolve(__dirname, '..');
 const app = process.env.QA_APP || path.join(root, 'html-presentation-editor.html');
 const fixture = path.join(__dirname, 'fixtures', 'ui-regression.html');
@@ -632,7 +632,7 @@ test('16 無効入力・外部参照拒否・埋め込み画像', async (page) =
   await loadPayload(page, 'invalid.html', Buffer.from([0xff, 0x00]), false);
   await status(page, 'status', /読み込みできません/);
   await loadPayload(page, 'too-large.html', Buffer.alloc(HTML_LIMIT + 1, 65), false);
-  await status(page, 'status', /上限は7MiB/);
+  await status(page, 'status', /上限は3MiB/);
   assert.equal(await source(page), raw);
   const data = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   await loadPayload(page, 'embedded.html', html('<img src="' + data + '" alt="埋め込み画像">'));
@@ -764,11 +764,8 @@ test('21 履歴の件数・容量上限と差分区間', async (page) => {
     limited.commit('a'.repeat(50), 'b'.repeat(50));
     limited.commit('b'.repeat(50), 'c'.repeat(50));
     const capacity = limited.state();
-    const large = 'c'.repeat(100);
-    limited.commit(large, 'd');
+    limited.commit('c'.repeat(100), 'd');
     const oversized = limited.state();
-    const restored = limited.undo('d');
-    const largeRoundTrip = restored === large && limited.redo(restored) === 'd';
     const samples = [
       ['', 'a'], ['abc', 'ac'], ['abc', 'axc'], ['abc', 'abc'],
       ['\uFEFFa😀\r\nb', '\uFEFFa😀x\r\nb'], ['abcdefgh', 'abXdefYh'],
@@ -777,13 +774,12 @@ test('21 履歴の件数・容量上限と差分区間', async (page) => {
       const delta = diffRange(before, after);
       return before.slice(0, delta.start) + after.slice(delta.start, delta.endB) + before.slice(delta.endA) === after;
     });
-    return { full, earliest, capacity, oversized, largeRoundTrip, ranges };
+    return { full, earliest, capacity, oversized, ranges };
   });
   assert.equal(result.full.undo, 40);
   assert.equal(result.earliest, '5');
   assert.equal(result.capacity.undo, 1);
-  assert.equal(result.oversized.undo, 1);
-  assert.equal(result.largeRoundTrip, true);
+  assert.equal(result.oversized.undo, 0);
   assert.equal(result.ranges, true);
 });
 
@@ -1194,7 +1190,7 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
   const badFiles = [
     [Buffer.from('<svg/>'), /PNG・JPEG・WebP/],
     [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), /デコードできません/],
-    [Buffer.alloc(Math.ceil(HTML_LIMIT * 3 / 4)), /7MiB/],
+    [Buffer.alloc(Math.ceil(HTML_LIMIT * 3 / 4)), /3MiB/],
   ];
   for (const [buffer, warning] of badFiles) {
     await field(page, 'imageFile').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer });
@@ -1223,7 +1219,7 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
   await status(page, 'selKindText', /画像/);
   await chooseImage(page, await imageData(page, 'image/jpeg', 500, 500), 'large.jpg');
   await click(page, 'imageApply');
-  await status(page, 'imageStatus', /7MiB/);
+  await status(page, 'imageStatus', /3MiB/);
   assert.equal(await source(page), nearLimit);
   assert.equal(await field(page, 'undo').isDisabled(), true);
 });
@@ -3469,10 +3465,10 @@ test('83 CSS参照の拒否・箇所とファイル／貼り付け／コード�
   await history(page, 1, 0);
 });
 
-test('84 大容量画像付き資料・7MiB境界・容量超過時の原本と履歴', async (page, tmp) => {
+test('84 大容量画像付き資料・3MiB境界・容量超過時の原本と履歴', async (page, tmp) => {
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1100; canvas.height = 1100;
+    canvas.width = 800; canvas.height = 800;
     const ctx = canvas.getContext('2d'), pixels = ctx.createImageData(canvas.width,canvas.height);
     let random = 123456789;
     for (let i=0; i<pixels.data.length; i+=4) {
@@ -3484,7 +3480,7 @@ test('84 大容量画像付き資料・7MiB境界・容量超過時の原本と�
   });
   const deck = html('<style>#photo{width:60px;height:60px;background-image:url(' + png +
     ')}</style><h1 id="heading">編集前</h1><div id="photo"></div><table><tr><td id="cell"></td></tr></table>');
-  assert.ok(Buffer.byteLength(deck) > 4 * 1024 * 1024);
+  assert.ok(Buffer.byteLength(deck) > 2 * 1024 * 1024);
   const padding = HTML_LIMIT - Buffer.byteLength(deck) - 7;
   const exact = deck + '<!--' + 'あ'.repeat(Math.floor(padding / 3)) + 'a'.repeat(padding % 3) + '-->';
   const over = exact + 'a';
@@ -3508,7 +3504,7 @@ test('84 大容量画像付き資料・7MiB境界・容量超過時の原本と�
   await manualMode(page);
   await field(page,'value').fill('編集前超過');
   await click(page,'apply');
-  await status(page,'status', /変更後.*7MiB/);
+  await status(page,'status', /変更後.*3MiB/);
   assert.equal(await field(page,'undo').isDisabled(),true);
   await field(page,'value').fill('済');
   start = Date.now();
@@ -3532,9 +3528,9 @@ test('84 大容量画像付き資料・7MiB境界・容量超過時の原本と�
   assert.deepEqual(await download(page,'boundary-edited.html'),Buffer.from(exact.replace('編集前','済').replace('id="cell"></td>','id="cell">表</td>')));
   const editedHeap = await heap();
   const historySize = await page.evaluate(() => editHistory.state().bytes);
-  assert.ok(historySize > 8 * 1024 * 1024 && historySize <= 2 * HTML_LIMIT + 64);
+  assert.ok(historySize > 0 && historySize <= 8 * 1024 * 1024);
   await openFile(page,tooLarge,false);
-  await status(page,'status', /上限は7MiB/);
+  await status(page,'status', /上限は3MiB/);
   await history(page,1,0);
   await click(page,'paste');
   // Assign in-page to avoid timing the automation protocol's large synthetic clipboard operation.
@@ -3545,7 +3541,7 @@ test('84 大容量画像付き資料・7MiB境界・容量超過時の原本と�
   },{id,value});
   await setTextarea('pasteSource',over);
   await click(page,'pasteLoad');
-  await status(page,'pasteError', /上限は7MiB/);
+  await status(page,'pasteError', /上限は3MiB/);
   await setTextarea('pasteSource','\x60\x60\x60'+'html\n'+exact+'\n'+'\x60\x60\x60');
   await Promise.all([answer(page,true,/破棄/),click(page,'pasteLoad')]);
   await ready(page);
@@ -3554,7 +3550,7 @@ test('84 大容量画像付き資料・7MiB境界・容量超過時の原本と�
   await field(page,'codeLive').uncheck();
   await setTextarea('code',over);
   await click(page,'codeApply');
-  await status(page,'codeStatus', /上限は7MiB/);
+  await status(page,'codeStatus', /上限は3MiB/);
   assert.equal(await field(page,'undo').isDisabled(),true);
   const boundaryEdit = exact.replace('編集前','更新済');
   await setTextarea('code',boundaryEdit);
@@ -3562,7 +3558,7 @@ test('84 大容量画像付き資料・7MiB境界・容量超過時の原本と�
   await status(page,'codeStatus', /コードを反映しました/);
   await history(page,1,0);
   assert.deepEqual(await download(page,'pasted-edited.html'),Buffer.from(boundaryEdit));
-  console.log('  7MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
+  console.log('  3MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
 });
 
 async function main() {
