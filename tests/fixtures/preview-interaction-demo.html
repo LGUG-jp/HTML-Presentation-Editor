@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>操作モード検証用の架空資料</title>
+<style>
+body{margin:0;padding:20px;font:20px sans-serif;background:#eef2f6;color:#182b40}
+.slide{display:none;background:white;padding:24px;min-height:330px}
+.slide.on{display:block}
+#spin{display:inline-block;animation:spin 30s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+button{font:inherit;padding:6px 16px}
+</style></head><body>
+<main id="deck">
+<section class="slide"><h1>デモ：改善計画</h1><p id="first">第1ページの文章</p><button id="next">次へ</button></section>
+<section class="slide"><h1>デモ：実施結果</h1><p id="second">第2ページの文章</p><p id="early">押下で進む文章</p><p id="changed">変更前の動的文章</p><div id="generated"></div><span id="spin">★</span><p><a id="link" href="#first">文書内リンク</a></p><form><button id="submit">送信</button></form><button id="prev">前へ</button><button id="next2">次へ</button></section>
+<section class="slide"><h1>デモ：まとめ</h1><p id="third">第3ページの文章</p><button id="prev2">前へ</button></section>
+</main>
+<script>
+let nav=0;const pages=Array.from(document.querySelectorAll('.slide')),deck=document.getElementById('deck');
+function show(n){nav=(n+pages.length)%pages.length;pages.forEach((p,i)=>p.classList.toggle('on',i===nav));deck.dataset.page=String(nav+1)}
+show(0);
+window.demoStats={windowClick:0,click:0,pointerdown:0,mousedown:0,keydown:0};
+window.addEventListener('click',()=>demoStats.windowClick++,true);
+deck.addEventListener('click',e=>{demoStats.click++;if(!e.target.closest('button,input,label,a,form'))show(nav+1)});
+deck.addEventListener('pointerdown',e=>{demoStats.pointerdown++;if(e.target.id==='early')show(nav+1)});
+deck.addEventListener('mousedown',()=>demoStats.mousedown++);
+window.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){demoStats.keydown++;show(nav+(e.key==='ArrowRight'?1:-1))}});
+for(const [id,d] of [['next',1],['next2',1],['prev',-1],['prev2',-1]])document.getElementById(id).onclick=()=>show(nav+d);
+document.getElementById('changed').textContent='JSで変更済み';
+document.getElementById('generated').innerHTML='<p id="new">JSによる新規生成</p>';
+</script></body></html>
