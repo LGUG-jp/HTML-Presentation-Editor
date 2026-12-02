@@ -1819,6 +1819,8 @@ function validScrollSnapshot(v){
     // or competing display declarations are intentionally not generalized.
     function visit(rules,top){
      for(const rule of rules){
+      // Pure print rules cannot affect the editor's screen preview.
+      if(rule instanceof CSSMediaRule&&rule.conditionText.trim()==='print')continue;
       if(rule instanceof CSSStyleRule){
        const sel=rule.selectorText,display=rule.style.getPropertyValue('display');
        if(top&&sel==='.slide'&&display==='none'){if(base)invalid=true;else base=rule}
@@ -1828,7 +1830,7 @@ function validScrollSnapshot(v){
       }else if(rule.cssRules)visit(rule.cssRules,false);
      }
     }
-    try{for(const sheet of document.styleSheets){if(!sheet.disabled)visit(sheet.cssRules,!sheet.media?.mediaText||sheet.media.mediaText==='all')}}catch{return null}
+    try{for(const sheet of document.styleSheets){if(!sheet.disabled&&sheet.media?.mediaText!=='print')visit(sheet.cssRules,!sheet.media?.mediaText||sheet.media.mediaText==='all')}}catch{return null}
     return !invalid&&base&&active?active:null;
    }
    function displayPage(index){
@@ -1850,6 +1852,7 @@ function validScrollSnapshot(v){
     activeSelector=activeRule.selectorText;
     const initial=pageConfig.wanted??pageConfig.initial;
     if(displayPage(initial))return activeIndex;
+    if(initial!==pageConfig.initial&&displayPage(pageConfig.initial))return activeIndex;
     // Restore the original rule and continue with the ordinary preview.
     activeRule.selectorText=activeSelector;activeRule=null;activeIndex=null;return null;
    }
@@ -1902,7 +1905,7 @@ function validScrollSnapshot(v){
    }
    if(window.scrollX!==position.x||window.scrollY!==position.y)window.scrollTo({left:position.x,top:position.y,behavior:'instant'});
   }
-  function restore(){if(!restorePosition||interacted)return;restoreScroll(restorePosition);snapshot()}
+  function restore(){if(!restorePosition||interacted||pageConfig?.wanted!=null&&activeIndex!==pageConfig.wanted)return;restoreScroll(restorePosition);snapshot()}
   document.addEventListener('DOMContentLoaded',()=>{
    for(const el of document.querySelectorAll(marked)){
     const id=el.getAttribute(attribute);
@@ -1910,7 +1913,8 @@ function validScrollSnapshot(v){
    }
    for(const [id,slots] of fragmentSlots){const el=originals.get(id);if(el&&slots.every(i=>el.childNodes[i]?.nodeType===3))fragmentOriginals.set(id,Array.from(el.childNodes))}
    const pageIndex=initPages();
-    restore();send('ready',{pageIndex,...(checkOnReady===null?{}:{table:tableMarkup(checkOnReady),size:tableDimensions(originals.get(checkOnReady))})});snapshot();metrics();
+    const pageUnsupported=pageConfig&&pageIndex===null&&(pageConfig.wanted!==null||Array.from(document.querySelectorAll('.slide')).some(p=>getComputedStyle(p).display==='none'));
+    restore();send('ready',{pageIndex,pageUnsupported,...(checkOnReady===null?{}:{table:tableMarkup(checkOnReady),size:tableDimensions(originals.get(checkOnReady))})});snapshot();metrics();
   },{once:true});
  window.addEventListener('load',()=>{restore();snapshot();metrics()},{once:true});
  // Read-only report of the rendered style of the selected element and of the document width. Display only in the editor.
@@ -2232,7 +2236,7 @@ function validScrollSnapshot(v){
       if(trustedPreview||typeof d.seq!=='string'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
       revision=d.revision;targets.hover=targets.sel=targets.ctx=null;finishTableResize();placeMarks();
       const ok=displayPage(d.index);
-      if(ok){scrolled.clear();window.scrollTo({left:0,top:0,behavior:'instant'});snapshot();metrics()}
+      if(ok){interacted=true;for(const el of scrolled.keys())if(el.isConnected)el.scrollTo({left:0,top:0,behavior:'instant'});scrolled.clear();window.scrollTo({left:0,top:0,behavior:'instant'});snapshot();metrics()}
       send('page-shown',{seq:d.seq,ok,index:activeIndex});return;
      }
      if(d.kind==='interaction-mode'){
@@ -2314,12 +2318,12 @@ function validScrollSnapshot(v){
    const slots=fragmentIndexes(elements[i]),kind=targetKind(elements[i],slots)||(slots.length?'fragmentHost':null);
    if(kind){const id=String(i);elements[i].setAttribute(attribute,id);candidates.push(slots.length?[id,kind,slots]:[id,kind])}
   }
+  const pages=staticPagePlan(doc,attribute);
  // Strip active elements/redirects in preview only. Original source is untouched. Trusted mode still restricts network and navigation.
  for(const e of doc.querySelectorAll('base,iframe,frame,frameset,object,embed,portal,link,meta[http-equiv],noscript'))e.remove();
  if(!trusted){for(const e of doc.querySelectorAll('script'))e.remove();for(const el of all(doc))for(const a of Array.from(el.attributes))if(/^on/i.test(a.name)||a.name==='srcdoc')el.removeAttribute(a.name)}
  for(const e of doc.querySelectorAll('a,area')){e.removeAttribute('href');e.removeAttributeNS('http://www.w3.org/1999/xlink','href');e.removeAttribute('ping')}
-  const pages=staticPagePlan(doc,attribute);
-   return {doc,elements,candidates,notice,pages};
+  return {doc,elements,candidates,notice,pages};
  }
  function startPreview(s,msg,position,tableIndex=null){
   cancelTableResize();
@@ -2331,8 +2335,8 @@ function validScrollSnapshot(v){
    const previousPage=pageState;pagePlan=pages;
    pageWanted=!trusted&&pages&&previousPage?.signature===pages.signature?previousPage.index:null;
    if(pageWanted===null)pageState=null;
-  position=validScrollSnapshot(position)?position:null;
-  const tableMarkup=tableIndex===null?null:tableIndex==='body'?doc.body.outerHTML:elements[tableIndex].outerHTML;
+  position=validScrollSnapshot(position)&&(!previousPage||pageWanted!==null)?position:null;
+   const tableMarkup=tableIndex===null?null:tableIndex==='body'?doc.body.outerHTML:elements[tableIndex].outerHTML;
   session=nextSession;attr=nextAttribute;baseNotice=notice;ready=false;previewScroll=position;
   readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
    if(!trusted&&previousPage&&pageWanted===null)readyMessage+=' ページ構造が変わったため初期表示に戻しました。';
@@ -2344,7 +2348,7 @@ function validScrollSnapshot(v){
   return tableMarkup;
  }
 function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
-function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending;refreshEditState();}
+function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending||!!pageRequest;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending||!!pageRequest;refreshEditState();}
 function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
  function acceptSelection(d){
   if(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision))return;
@@ -2406,7 +2410,8 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
      rejectTableChange('変更後のページを復元できないため中止しました。');return;
     }
     pageState=valid?{signature:pagePlan.signature,count:pagePlan.count,index:d.pageIndex}:null;
-    if(pagePlan&&!valid)readyMessage+=' 静的ページの自動切替に対応していません。';
+    if(pagePlan&&d.pageUnsupported===true)readyMessage+=' 静的ページの自動切替に対応していません。';
+     else if(pageWanted!==null&&(!valid||d.pageIndex!==pageWanted))readyMessage+=' 現在ページを復元できないため初期表示に戻しました。';
    }
    if(pending?.kind==='table'){handleTablePreview(d);return}
   if(d.kind==='ready'){ready=true;$('status').textContent=readyMessage;refreshEditState();return}
@@ -2494,7 +2499,7 @@ function discardOK(){return (source===saved&&!draftDirty())||confirm('原本と�
 function validateInput(s){checkHtmlSize(s);if(!s.trim())throw Error('HTMLソースを入力してください。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!isHtmlDocument(s,doc))throw Error('自己完結したHTML資料を入力してください。文書構造を確認してください。');}
 function acceptInput(s,inputName){editHistory.clear();pageState=null;source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;render();armAutoFit()}
 async function loadFile(file){
- if(!file||pending)return;
+ if(!file||pending||pageRequest)return;
  if(!/\.html?$/i.test(file.name)){$('status').textContent='HTMLファイルを選択してください。';return}
  if(file.size>MAX){$('status').textContent='読み込みできません：HTMLの上限は'+maxLabel+'です（UTF-8）。';return}
  if(!discardOK())return;
@@ -2516,11 +2521,11 @@ async function loadFile(file){
 function unwrapHtmlFence(s){const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);return match?match[1]:s}
 const pasteDialog=$('pasteDialog'),pasteSource=$('pasteSource'),pasteError=$('pasteError');
 pasteDialog.addEventListener('close',()=>{scheduleText();scheduleCode()});
-$('paste').onclick=()=>{if(pending){$('status').textContent='部分更新の完了後に貼り付けてください。';return}++loadEpoch;cancelText();cancelCode();pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
+$('paste').onclick=()=>{if(pending||pageRequest){$('status').textContent='処理の完了後に貼り付けてください。';return}++loadEpoch;cancelText();cancelCode();pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
 $('pasteCancel').onclick=()=>pasteDialog.close();
 pasteSource.oninput=()=>{pasteError.textContent=''};
-$('pasteLoad').onclick=()=>{if(pending){pasteError.textContent='部分更新中です。';return}try{const s=unwrapHtmlFence(pasteSource.value);validateInput(s);if(!discardOK())return;++loadEpoch;acceptInput(s,'pasted.html');pasteDialog.close();pasteSource.value='';pasteError.textContent=''}catch(err){pasteError.textContent='読み込みできません：'+err.message}};
-$('open').onclick=()=>$('file').click();$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
+$('pasteLoad').onclick=()=>{if(pending||pageRequest){pasteError.textContent='処理中です。';return}try{const s=unwrapHtmlFence(pasteSource.value);validateInput(s);if(!discardOK())return;++loadEpoch;acceptInput(s,'pasted.html');pasteDialog.close();pasteSource.value='';pasteError.textContent=''}catch(err){pasteError.textContent='読み込みできません：'+err.message}};
+$('open').onclick=()=>{if(!pageRequest)$('file').click()};$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
 function setInteractionMode(mode){
   if(!trusted||!ready||pending||pageRequest||textComposing||codeComposing||tableComposing||imageReading||!['edit','operate'].includes(mode)||modeRequest&&modeRequest.timer!==null||!modeRequest&&mode===interactionMode)return;
   if(!discardDraftOK())return;
@@ -2548,7 +2553,7 @@ function setInteractionMode(mode){
    pageRequest={kind:'read',seq,timer:setTimeout(()=>{
     if(pageRequest?.seq===seq)stopDocumentJS(null,'資料のJSを停止しました。現在ページを確認できないため初期表示に戻しました。');
    },600)};
-   preparePageRequest('資料のJSを停止するため現在ページを確認中…');
+   preparePageRequest('プレビュー準備中');
    frame.contentWindow.postMessage({key:session,kind:'read-page',seq},'*');
  }
  function movePage(delta){
@@ -2577,7 +2582,7 @@ function setInteractionMode(mode){
  $('pagePrev').onclick=()=>movePage(-1);$('pageNext').onclick=()=>movePage(1);
  $('safe').onclick=requestStopJS;
  $('trusted').onclick=()=>{if(!pending&&!pageRequest&&!textComposing&&!codeComposing&&!tableComposing&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){pageState=null;trusted=true;render()}};
-$('reset').onclick=()=>{if(pending||editingBlocked())return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original,null,null,true);pageState=null;trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending)return;if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
+$('reset').onclick=()=>{if(pending||editingBlocked())return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original,null,null,true);pageState=null;trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending||pageRequest)return;if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
 function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()}
 for(const id of [...borderIds,'borderKind','borderWidth','borderColor'])$(id).addEventListener('input',borderChanged);
