@@ -12,6 +12,7 @@ const fixture = path.join(__dirname, 'fixtures', 'ui-regression.html');
 // The editor's former start-up sample. Cases that were written against it open it first (same bytes, same name).
 const legacySample = path.join(__dirname, 'fixtures', 'startup-legacy.html');
 const scrollFixture = path.join(__dirname, 'fixtures', 'scroll-regression.html');
+const interactionFixture = path.join(__dirname, 'fixtures', 'preview-interaction-demo.html');
 const channel = process.argv[2] || 'chrome';
 const captures = process.env.QA_SCREENSHOTS;
 const cases = [];
@@ -154,6 +155,12 @@ async function trusted(page) {
   await Promise.all([answer(page, true, /信頼できる資料/), click(page, 'trusted')]);
   await ready(page);
   await status(page, 'mode', /実行中/);
+}
+
+async function interaction(page, mode) {
+  const id=mode==='operate'?'interactionOperate':'interactionEdit';
+  await click(page,id);
+  await until(async()=>assert.equal(await field(page,id).getAttribute('aria-pressed'),'true'));
 }
 
 async function download(page, name) {
@@ -454,8 +461,10 @@ test('10 CSSアニメーション・資料JS・再読み込みなしの部分編
   await preview(page).locator('#tick').click();
   assert.match(await preview(page).locator('#tick').innerText(), /: 0$/);
   await trusted(page);
+  await interaction(page,'operate');
   await preview(page).locator('#tick').click();
   await preview(page).locator('#next').click();
+  await interaction(page,'edit');
   assert.match(await preview(page).locator('#tick').innerText(), /: 1$/);
   assert.equal(await preview(page).locator('#slide2').isVisible(), true);
   await pick(page, '#slide2 p', '第2ページ');
@@ -3761,6 +3770,124 @@ test('88 省略HTMLの安全性・JS切替・境界', async (page) => {
   await status(page,'status',/上限は3MiB/);
   assert.equal(await source(page),large);
   await history(page,0,0);
+});
+
+// Issue #15 stage 1: reuse one synthetic document; stage 2 can use the same static slide structure.
+async function openInteractionDemo(page) {
+  const raw=await fs.readFile(interactionFixture,'utf8');
+  await loadPayload(page,'preview-interaction-demo.html',Buffer.from(raw));
+  await trusted(page);
+  return raw;
+}
+async function demoPage(page,number) {
+  await until(async()=>assert.equal(await preview(page).locator('#deck').getAttribute('data-page'),String(number)));
+}
+test('89 JS実行時の編集と資料操作・同じページとアニメーション',async page=>{
+  const raw=await openInteractionDemo(page);
+  const rendered=await renderSource(page),f=await frame(page);
+  await demoPage(page,1);
+  await pick(page,'#first','第1ページの文章');
+  await f.locator('#first').press('ArrowRight');
+  await demoPage(page,1);
+  assert.deepEqual(await f.evaluate(()=>demoStats),{windowClick:0,click:0,pointerdown:0,mousedown:0,keydown:0});
+  await interaction(page,'operate');
+  await preview(page).locator('#first').click();
+  await demoPage(page,2);
+  assert.equal(await field(page,'value').isDisabled(),true);
+  await f.evaluate(()=>window.qaAnimation=document.querySelector('#spin').getAnimations()[0]);
+  await interaction(page,'edit');
+  await demoPage(page,2);
+  const counts=await f.evaluate(()=>({...demoStats}));
+  await pick(page,'#early','押下で進む文章');
+  await preview(page).locator('#next2').click();
+  await status(page,'status',/直接編集できません/);
+  await demoPage(page,2);
+  assert.deepEqual(await f.evaluate(()=>demoStats),counts);
+  assert.equal(await f.evaluate(()=>qaAnimation===document.querySelector('#spin').getAnimations()[0]),true);
+  await interaction(page,'operate');
+  await preview(page).locator('#next2').click();
+  await demoPage(page,3);
+  await preview(page).locator('#prev2').click();
+  await demoPage(page,2);
+  await f.locator('#second').press('ArrowRight');
+  await demoPage(page,3);
+  assert.equal(await renderSource(page),rendered);
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+  await click(page,'safe');
+  await ready(page);
+  assert.equal(await field(page,'interactionEdit').isVisible(),false);
+  assert.equal(await preview(page).locator('.slide.on').count(),0);
+  assert.equal(await source(page),raw);
+});
+
+test('90 JS実行時の原本照合・後続ページ編集と保存',async page=>{
+  const raw=await openInteractionDemo(page);
+  await interaction(page,'operate');
+  await preview(page).locator('#next').click();await demoPage(page,2);
+  await interaction(page,'edit');
+  await preview(page).locator('#changed').click();await status(page,'status',/動的な要素|対応不明/);
+  await preview(page).locator('#new').click();await status(page,'status',/直接編集できません/);
+  const f=await frame(page);
+  await f.evaluate(()=>{const el=document.getElementById('second'),copy=el.cloneNode(true);copy.id='duplicate';el.after(copy)});
+  await preview(page).locator('#duplicate').click();await status(page,'status',/直接編集できません/);
+  await f.evaluate(()=>document.getElementById('duplicate').remove());
+  await pick(page,'#second','第2ページの文章');
+  await manualMode(page);
+  const rendered=await renderSource(page);
+  await manualText(page,'第2ページを修正');
+  await demoPage(page,2);
+  assert.equal(await renderSource(page),rendered);
+  assert.equal(await preview(page).locator('#second').innerText(),'第2ページを修正');
+  const expected=raw.replace('第2ページの文章','第2ページを修正');
+  assert.equal(await source(page),expected);
+  await history(page,1,0);
+  await interaction(page,'operate');
+  assert.deepEqual(await download(page,'preview-interaction-demo-edited.html'),Buffer.from(expected));
+  assert.equal(await source(page),expected);await history(page,1,0);
+  await interaction(page,'edit');
+  assert.equal(await field(page,'value').isDisabled(),true);
+});
+
+test('91 操作モード切替の未反映保護・古い通知・既存安全制約',async page=>{
+  const raw=await openInteractionDemo(page);
+  await pick(page,'#first','第1ページの文章');await manualMode(page);
+  await field(page,'value').fill('未反映の文章');
+  await field(page,'value').dispatchEvent('compositionstart');
+  assert.equal(await field(page,'interactionOperate').isDisabled(),true);
+  await field(page,'value').dispatchEvent('compositionend');
+  await Promise.all([answer(page,false,/まだ反映していない/),click(page,'interactionOperate')]);
+  assert.equal(await field(page,'value').inputValue(),'未反映の文章');
+  assert.equal(await field(page,'interactionEdit').getAttribute('aria-pressed'),'true');
+  await Promise.all([answer(page,true,/まだ反映していない/),interaction(page,'operate')]);
+  assert.equal(await field(page,'value').isDisabled(),true);
+  assert.equal(await field(page,'code').evaluate(el=>el.readOnly),true);
+  assert.equal(await field(page,'undo').isDisabled(),true);
+  const f=await frame(page);
+  const old=await f.evaluate(()=>{const el=document.querySelector('#first'),attr=Array.from(el.attributes).find(a=>a.name.startsWith('data-hpe-'));return {key:attr.name.slice('data-hpe-'.length),id:attr.value,kind:'selected',selection:'text',value:el.textContent,revision:0}});
+  await f.evaluate(d=>parent.postMessage(d,'*'),old);
+  await interaction(page,'edit');
+  await f.evaluate(d=>parent.postMessage(d,'*'),old);
+  await delay(80);
+  assert.equal(await field(page,'value').isDisabled(),true);
+  await openDetails(page,'codePanel');
+  const code=field(page,'code');
+  await code.fill(raw.replace('第1ページの文章','未反映コード'));
+  await Promise.all([answer(page,false,/まだ反映していない/),click(page,'interactionOperate')]);
+  assert.match(await code.inputValue(),/未反映コード/);
+  await Promise.all([answer(page,true,/まだ反映していない/),interaction(page,'operate')]);
+  assert.equal(await code.inputValue(),raw);
+  assert.equal(await code.evaluate(el=>el.readOnly),true);
+  assert.equal(await field(page,'preview').getAttribute('sandbox'),'allow-scripts');
+  assert.match(await preview(page).locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'),/script-src 'unsafe-inline';.*connect-src 'none';.*form-action 'none'/);
+  await preview(page).locator('#next').click();await demoPage(page,2);
+  assert.equal(await preview(page).locator('#link').getAttribute('href'),null);
+  await preview(page).locator('#link').click();await demoPage(page,2);
+  await preview(page).locator('#submit').click();await demoPage(page,2);
+  assert.equal(await source(page),raw);await history(page,0,0);
+  await click(page,'safe');await ready(page);
+  assert.equal(await code.evaluate(el=>el.readOnly),false);
+  assert.equal(await source(page),raw);
 });
 
 async function main() {
