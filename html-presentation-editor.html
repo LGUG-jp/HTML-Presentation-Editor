@@ -1825,7 +1825,10 @@ function validScrollSnapshot(v){
        const sel=rule.selectorText,display=rule.style.getPropertyValue('display');
        if(top&&sel==='.slide'&&display==='none'){if(base)invalid=true;else base=rule}
        else if(top&&sel==='.slide.on'&&['block','flex','grid'].includes(display)){if(active)invalid=true;else active=rule}
-       else if(/\.on\b/.test(sel)||/\.slide\b/.test(sel)&&display)invalid=true;
+       // Class attribute selectors can observe the unchanged source class, even
+       // without a literal ".on". Reject them conservatively, including
+       // escaped selectors (rather than attempting to decode arbitrary CSS).
+       else if(/\.on\b/i.test(sel)||/\.slide\b/.test(sel)&&display||/\[\s*(?:(?:\*|[-\w]+)?\|\s*)?class(?=\s|[~|^$*=\]])/i.test(sel)||sel.includes('\\'))invalid=true;
        if(rule.cssRules?.length)visit(rule.cssRules,false);
       }else if(rule.cssRules)visit(rule.cssRules,false);
      }
