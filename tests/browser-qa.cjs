@@ -3566,7 +3566,7 @@ const optionalFixture = '<title>合成資料</title>\n<meta charset="UTF-8">\n<s
   '<section id="deck"><h1 id="heading">同じ文章</h1><p id="other">同じ文章</p>' +
   '<p id="mixed">前の文章<strong>強調</strong>後の文章</p>' +
   '<table id="table"><tr><td id="cell">表</td></tr></table>' +
-  '<img id="photo" style="width:40px;height:auto" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></section>\n' +
+  '<img id="photo" style="width:40px;height:auto" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></section>\n<p id="outside">区切り対象</p>\n' +
   '<script>document.body.dataset.presented="yes";</script>';
 
 test('85 タグ省略HTMLの入力経路・非HTML拒否', async (page) => {
@@ -3646,6 +3646,12 @@ test('86 省略HTMLの編集・保存バイト・履歴', async (page) => {
   await tableAction(page,'row-after').click();
   await tableApplied(page);
   expected=expected.replace('</tr></table>','</tr><tr><td></td></tr></table>');
+  assert.equal(await source(page),expected);
+  // The implicit body must not become a source-level wrapper when inserting a separator.
+  await pick(page,'#outside','区切り対象');
+  await click(page,'lineBefore');
+  await status(page,'status',/区切り線を反映しました/);
+  expected=expected.replace('<p id="outside">','<hr><p id="outside">');
   assert.equal(await source(page),expected);
   await preview(page).locator('#photo').click();
   await status(page,'selKindText',/画像/);
@@ -3731,6 +3737,18 @@ test('88 省略HTMLの安全性・JS切替・境界', async (page) => {
     await status(page,'status',pattern);
     assert.equal(await source(page),optionalFixture);
   }
+  // Exercise the same existing reference guard on the other two input paths.
+  await click(page,'paste');
+  await field(page,'pasteSource').fill(rejected[1][0]);
+  await click(page,'pasteLoad');
+  await status(page,'pasteError',rejected[1][1]);
+  await click(page,'pasteCancel');
+  await openDetails(page,'codePanel');
+  await field(page,'code').fill(rejected[1][0]);
+  await click(page,'codeApply');
+  await status(page,'codeStatus',rejected[1][1]);
+  await click(page,'codeDiscard');
+  assert.equal(await source(page),optionalFixture);
   await loadPayload(page,'bad-utf8.html',Buffer.from([0xff]),false);
   await status(page,'status',/読み込みできません/);
   const large=prefix+'<!--'+'a'.repeat(HTML_LIMIT-Buffer.byteLength(prefix)-7)+'-->';
