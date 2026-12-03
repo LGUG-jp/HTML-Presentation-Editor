@@ -2707,9 +2707,10 @@ async function selectResizeTable(page, zoom = 1, cell = '#resizeCell', expected 
   await status(page, 'selKindText', /表（table）/);
 }
 
-async function beginResize(page, axis, zoom = 1) {
-  await resizeHandle(page, axis).waitFor({ state: 'visible' });
-  const { x, y } = await framePoint(page, 'hpe-table-resize [data-axis="' + axis + '"]', zoom);
+async function beginResize(page, axis, zoom = 1, overlay = 'hpe-table-resize') {
+  const selector = overlay + ' [data-axis="' + axis + '"]';
+  await preview(page).locator(selector).waitFor({ state: 'visible' });
+  const { x, y } = await framePoint(page, selector, zoom);
   await page.mouse.move(x, y);
   await page.mouse.down();
   return { x, y };
@@ -3003,7 +3004,7 @@ test('74 古いセッション・許可・操作と不正な軸、型、範囲�
   await selectResizeTable(page);
   await page.evaluate(() => {
     window.addEventListener('message', e => {
-      if (e.data?.kind === 'table-resize-start') window.qaResizeStart = e.data;
+      if (e.data?.kind === 'resize-start') window.qaResizeStart = e.data;
     });
   });
   await exerciseResizeCancellation(page, () => page.keyboard.press('Escape'));
@@ -3013,7 +3014,7 @@ test('74 古いセッション・許可・操作と不正な軸、型、範囲�
   await moveResize(page, point, 32, 24);
   await until(async () => assert.notEqual(await page.evaluate(() => window.qaResizeStart.permit), old.permit));
   await page.evaluate(old => {
-    const data = { ...window.qaResizeStart, kind: 'table-resize-end', width: 420, height: null };
+    const data = { ...window.qaResizeStart, kind: 'resize-end', width: 420, height: null };
     const source = document.querySelector('#preview').contentWindow;
     const send = (message, from = source) => window.dispatchEvent(new MessageEvent('message', { data: message, source: from }));
     send(data, window);
@@ -3035,7 +3036,7 @@ test('74 古いセッション・許可・操作と不正な軸、型、範囲�
   await moveResize(page, point, 0, 20);
   await page.evaluate(old => {
     const current = window.qaResizeStart;
-    const end = { ...current, key: old.key, kind: 'table-resize-end', width: null, height: 300 };
+    const end = { ...current, key: old.key, kind: 'resize-end', width: null, height: 300 };
     window.dispatchEvent(new MessageEvent('message', { data: end, source: document.querySelector('#preview').contentWindow }));
   }, old);
   await page.keyboard.press('Escape');
@@ -4243,10 +4244,113 @@ test('97 画像挿入のキャンセル・無効画像・容量超過・選択�
   await history(page, 0, 0);
 });
 
+const imageResizeOverlay = 'hpe-image-resize';
+
+async function selectResizeImage(page, zoom) {
+  await field(page, 'zoomLevel').selectOption(String(zoom));
+  const image = preview(page).locator('#resizeImage');
+  await until(async () => {
+    const { x, y } = await framePoint(page, '#resizeImage', zoom);
+    await page.mouse.move(x, y);
+    assert.ok(await image.evaluate(el => el.matches(':hover')));
+  });
+  await page.mouse.down();
+  await page.mouse.up();
+  await status(page, 'selKindText', /画像/);
+}
+
+async function previewImageResize(page, zoom, dx, dy, dimensions) {
+  const point = await beginResize(page, 'both', zoom, imageResizeOverlay);
+  await page.mouse.move(point.x + dx * zoom, point.y + dy * zoom);
+  await preview(page).locator(imageResizeOverlay + ' [data-ghost]').waitFor({ state: 'visible' });
+  assert.equal(await preview(page).locator(imageResizeOverlay + ' [data-dimensions]').textContent(), dimensions);
+}
+
+test('98 画像の角から縦横比を保って拡大・縮小し、履歴と別名保存に反映する', async page => {
+  const png = await imageData(page, 'image/png', 120, 60);
+  const tag = '<img id="resizeImage" alt="見本" src="' + png + '">';
+  const raw = html('<div id="scroller" style="width:420px;height:320px;overflow:auto">' +
+    '<div style="height:210px"></div>' + tag + '<div style="height:400px"></div></div>');
+  const image = preview(page).locator('#resizeImage');
+  const scroller = preview(page).locator('#scroller');
+  const size = () => image.evaluate(el => [el.width, el.height]);
+  await loadPayload(page, 'resize-image.html', raw);
+  await scroller.evaluate(el => { el.scrollTop = 150; });
+  await selectResizeImage(page, .5);
+  await previewImageResize(page, .5, 60, 30, '180 × 90 px');
+  assert.equal(await source(page), raw);
+  assert.deepEqual(await size(), [120, 60]);
+  await history(page, 0, 0);
+  await page.mouse.up();
+  await status(page, 'imageStatus', /画像を反映しました/);
+  const first = raw.replace(tag, tag.slice(0, -1) + ' style="width: 180px; height: auto; aspect-ratio: auto;">');
+  assert.equal(await source(page), first);
+  assert.deepEqual(await size(), [180, 90]);
+  assert.equal(await scroller.evaluate(el => el.scrollTop), 150);
+  await history(page, 1, 0);
+
+  await field(page, 'zoomLevel').selectOption('1.5');
+  await previewImageResize(page, 1.5, -40, -20, '140 × 70 px');
+  await page.mouse.up();
+  const second = first.replace('aspect-ratio: auto;', 'aspect-ratio: auto; width: 140px; height: auto; aspect-ratio: auto;');
+  await until(async () => assert.equal(await source(page), second));
+  await status(page, 'imageStatus', /画像を反映しました/);
+  assert.deepEqual(await size(), [140, 70]);
+  await history(page, 2, 0);
+  for (const [action, expected, dimensions] of [
+    ['undo', first, [180, 90]], ['undo', raw, [120, 60]],
+    ['redo', first, [180, 90]], ['redo', second, [140, 70]],
+  ]) {
+    await click(page, action);
+    await ready(page);
+    assert.equal(await source(page), expected);
+    assert.deepEqual(await size(), dimensions);
+  }
+  const saved = await download(page, 'resize-image-edited.html');
+  assert.deepEqual(saved, Buffer.from(second));
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'resize-image-edited.html', saved)]);
+  assert.deepEqual(await size(), [140, 70]);
+});
+
+test('99 画像ドラッグの中止・未反映入力の保護・枠付き画像の寸法', async page => {
+  const png = await imageData(page, 'image/png', 120, 60);
+  const raw = html('<img id="resizeImage" src="' + png +
+    '" style="display:block;box-sizing:border-box;padding:2px;border:2px solid">');
+  const handle = preview(page).locator(imageResizeOverlay + ' button');
+  const ghost = preview(page).locator(imageResizeOverlay + ' [data-ghost]');
+  await paste(page, raw);
+  await selectResizeImage(page, 1);
+  await field(page, 'imageSize').fill('240');
+  await handle.waitFor({ state: 'hidden' });
+  await click(page, 'imageClear');
+  await beginResize(page, 'both', 1, imageResizeOverlay);
+  await page.mouse.up();
+  await history(page, 0, 0);
+  await previewImageResize(page, 1, 40, 20, '168 × 88 px');
+  await page.keyboard.press('Escape');
+  await ghost.waitFor({ state: 'hidden' });
+  await page.mouse.up();
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  await previewImageResize(page, 1, 40, 20, '168 × 88 px');
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await ghost.waitFor({ state: 'hidden' });
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+
+  await previewImageResize(page, 1, 40, 20, '168 × 88 px');
+  await page.mouse.up();
+  await status(page, 'imageStatus', /画像を反映しました/);
+  const rect = await preview(page).locator('#resizeImage').boundingBox();
+  assert.deepEqual([rect.width, rect.height], [168, 88]);
+  await history(page, 1, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '31', '32', '93', '96', '97']);
+  const smokeCaseNumbers = new Set(['01', '03', '31', '32', '66', '93', '96', '97', '98', '99']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
