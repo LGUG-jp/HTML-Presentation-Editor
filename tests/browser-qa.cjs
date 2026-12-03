@@ -5055,10 +5055,41 @@ test('110 画像の範囲指定の取消・配置できない場合のHTMLと履
   await history(page, 0, 0);
 });
 
+test('111 画像の範囲指定と他の編集操作の競合を取り消す', async page => {
+  const css = '<style>.slide{display:none;width:640px;height:400px}.slide.on{display:block}</style>';
+  const raw = staticDeck('<p id="anchor">既存の段落</p>', css);
+  await paste(page, raw);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  const slide = preview(page).locator('.slide').nth(1);
+  await choosePlacementImage(page, 40, 20);
+  await click(page, 'diff');
+  await field(page, 'diffDialog').waitFor({state:'visible'});
+  await until(async () => assert.equal(await preview(page).locator('hpe-image-placement').count(), 0));
+  assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
+  await click(page, 'diffClose');
+  await slide.locator('#anchor').click();
+  await until(async () => assert.equal(await field(page, 'addParagraph').isEnabled(), true));
+  await choosePlacementImage(page, 40, 20);
+  await click(page, 'addParagraph');
+  await field(page, 'paragraphDialog').waitFor({state:'visible'});
+  await until(async () => assert.equal(await preview(page).locator('hpe-image-placement').count(), 0));
+  assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
+  await click(page, 'paragraphCancel');
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  await choosePlacementImage(page, 40, 20);
+  await dragPlacement(page, slide, 1, [120, 100], [320, 260]);
+  await page.mouse.up();
+  await insertedImage(page);
+  await history(page, 1, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

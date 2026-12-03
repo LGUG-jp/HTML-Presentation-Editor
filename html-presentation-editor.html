@@ -864,7 +864,7 @@ function refreshEditState(){const h=editHistory.state(),busy=!!pending||!!pageRe
    syncSlideList(pageLocked);
    $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshInsertionControls();syncChrome();}
 function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK())return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
-function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
+function showDiff(){if(pending)return;endImagePlacement();const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
  for(const [id,v,end] of [['diffBefore',original,d.endA],['diffAfter',source,d.endB]]){
   const el=$(id);el.replaceChildren();if(same){el.textContent='変更なし';continue}
@@ -2253,7 +2253,7 @@ function patchDesign(s,index,oldText,pairs){
  const placementPrompt='画像を置く範囲をスライド上でドラッグしてください。Escで取消。';
  const placementRetry='スライド内で画像を置く範囲をドラッグしてください。Escで取消。';
  function imagePlacementBlocked(){
-  return trusted||!!imageReading||insertionBlocked()||!!document.querySelector('dialog[open]');
+  return trusted||!!imageReading||!!resizeLoading||document.hidden||insertionBlocked()||!!document.querySelector('dialog[open]');
  }
  function syncImagePlacementButton(){
   const button=$('imagePlacementPick');
@@ -2276,6 +2276,7 @@ function patchDesign(s,index,oldText,pairs){
   queueMicrotask(syncResize);
  }
  function armImagePlacement(request){
+  request.dragging=false;
   request.permit=crypto.getRandomValues(new Uint32Array(4)).join('-');
   $('status').textContent=placementPrompt;
   frame.contentWindow.postMessage({key:session,kind:'placement-config',permit:request.permit,zoom},'*');
@@ -2294,7 +2295,8 @@ function patchDesign(s,index,oldText,pairs){
  function handleImagePlacement(d){
   const request=imagePlacement;
   if(!request?.permit||d.permit!==request.permit||d.revision!==request.revision||!currentImagePlacement(request))return;
-  if(d.result==='retry'){$('status').textContent=placementRetry;return}
+  if(d.result==='start'){request.dragging=true;return}
+  if(d.result==='retry'){request.dragging=false;$('status').textContent=placementRetry;return}
   if(d.result==='cancel'||d.result==='layout'){
    endImagePlacement(d.result==='cancel'?'画像の範囲指定を取り消しました。':'画像を配置できるスライドの表示範囲を確認できません。');
    return;
@@ -2599,6 +2601,7 @@ function validScrollSnapshot(v){
  function releasePlacementDrag(){
   if(!placement?.drag)return;
   const {pointer}=placement.drag;
+  placementClick=pointer;
   placement.drag=null;
   placement.ghost.style.display='none';
   if(document.documentElement.hasPointerCapture(pointer))document.documentElement.releasePointerCapture(pointer);
@@ -2646,18 +2649,21 @@ function validScrollSnapshot(v){
   return [Math.min(x,cx),Math.min(y,cy),Math.abs(cx-x),Math.abs(cy-y)];
  }
  window.addEventListener('pointerdown',e=>{
-  if(!e.isTrusted)return;
+  if(!e.isTrusted||!e.isPrimary||e.button!==0)return;
+  if(placement?.drag)releasePlacementDrag();
   placementClick=null;
-  if(!placement||!e.isPrimary||e.button!==0)return;
+  if(!placement)return;
   e.preventDefault();
   const bounds=placementBounds(),x=e.clientX,y=e.clientY;
   if(!bounds){reportPlacement('layout');return}
   if(x<bounds.left||x>=bounds.right||y<bounds.top||y>=bounds.bottom){reportPlacement('retry');return}
   placement.drag={bounds,x,y,pointer:e.pointerId};
-  document.documentElement.setPointerCapture(e.pointerId);
+  try{document.documentElement.setPointerCapture(e.pointerId)}catch{reportPlacement('retry');return}
+  send('placement-result',{permit:placement.permit,result:'start'});
  },true);
  window.addEventListener('pointermove',e=>{
   if(!e.isTrusted||placement?.drag?.pointer!==e.pointerId)return;
+  if(!(e.buttons&1)){reportPlacement('retry');return}
   const [left,top,width,height]=placementRectangle(e);
   Object.assign(placement.ghost.style,{display:'block',left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
  },true);
@@ -2673,9 +2679,10 @@ function validScrollSnapshot(v){
  for(const type of ['pointercancel','lostpointercapture'])window.addEventListener(type,e=>{
   if(e.isTrusted&&placement?.drag?.pointer===e.pointerId)reportPlacement('retry');
  },true);
- for(const type of ['scroll','resize'])window.addEventListener(type,()=>{
+ for(const type of ['scroll','resize','blur'])window.addEventListener(type,()=>{
   if(placement?.drag)reportPlacement('retry');
  },true);
+ window.addEventListener('pagehide',stopPlacement);
  window.addEventListener('keydown',e=>{
   if(placement&&e.isTrusted&&e.key==='Escape'){
    e.preventDefault();reportPlacement('cancel');
@@ -3564,6 +3571,7 @@ async function loadFile(file){
  endImagePlacement();
  const epoch=++loadEpoch,previous=source,previousSession=session,previousSelection=selected,previousImageDraft=imageDraftVersion;
  resizeLoading=epoch;
+ syncImagePlacementButton();
  cancelResize();
  const snapshot=()=>JSON.stringify([$('value').value,$('code').value,$('tableValue').value,tableComposing,...styleSpec.map(spec=>$(spec[0]).value),...borderDraft(),...tableBorderDraft(),...tableSizeDraft()]);
  const previousDraft=snapshot();
@@ -3575,7 +3583,7 @@ async function loadFile(file){
   }
   validateInput(s);acceptInput(s,file.name);
  }catch(err){$('status').textContent='読み込みできません：'+err.message}
- finally{if(resizeLoading===epoch){resizeLoading=null;syncResize()}}
+ finally{if(resizeLoading===epoch){resizeLoading=null;syncImagePlacementButton();syncResize()}}
 }
 function unwrapHtmlFence(s){const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);return match?match[1]:s}
 const pasteDialog=$('pasteDialog'),pasteSource=$('pasteSource'),pasteError=$('pasteError');
@@ -3584,7 +3592,7 @@ $('paste').onclick=()=>{if(pending||pageRequest){$('status').textContent='処理
 $('pasteCancel').onclick=()=>pasteDialog.close();
 pasteSource.oninput=()=>{pasteError.textContent=''};
 $('pasteLoad').onclick=()=>{if(pending||pageRequest){pasteError.textContent='処理中です。';return}try{const s=unwrapHtmlFence(pasteSource.value);validateInput(s);if(!discardOK())return;++loadEpoch;acceptInput(s,'pasted.html');pasteDialog.close();pasteSource.value='';pasteError.textContent=''}catch(err){pasteError.textContent='読み込みできません：'+err.message}};
-$('open').onclick=()=>{if(!pageRequest)$('file').click()};$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
+$('open').onclick=()=>{if(!pageRequest){endImagePlacement();$('file').click()}};$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
 function setInteractionMode(mode){
   if(!trusted||!ready||pending||pageRequest||textComposing||codeComposing||tableComposing||imageReading||!['edit','operate'].includes(mode)||modeRequest&&modeRequest.timer!==null||!modeRequest&&mode===interactionMode)return;
   if(!discardDraftOK())return;
@@ -3826,7 +3834,7 @@ function setInteractionMode(mode){
  $('slidesClose').onclick=()=>setSlides(false);
  $('safe').onclick=requestStopJS;
  $('trusted').onclick=()=>{if(!pending&&!pageRequest&&!textComposing&&!codeComposing&&!tableComposing&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){pageState=null;trusted=true;render()}};
-$('reset').onclick=()=>{if(pending||editingBlocked())return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original,null,null,true);pageState=null;trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending||pageRequest)return;if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
+$('reset').onclick=()=>{if(pending||editingBlocked())return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original,null,null,true);pageState=null;trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending||pageRequest)return;endImagePlacement();if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
 function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()}
 for(const id of [...borderIds,'borderKind','borderWidth','borderColor'])$(id).addEventListener('input',borderChanged);
@@ -3887,6 +3895,7 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
  let paragraphTarget=null;
  function openParagraphDialog(fromGuide){
   if(paragraphInsertBlocked())return;
+  endImagePlacement();
   paragraphTarget={target:selected,before:source,session,loadEpoch};
   paragraphValue.value='';
   paragraphError.hidden=true;
@@ -4158,7 +4167,15 @@ document.addEventListener('pointermove',()=>{if(resizePermit?.operation!=null)ca
 window.addEventListener('resize',cancelResizeForHostAction);
 window.addEventListener('blur',()=>{if(document.activeElement!==frame)cancelResizeForHostAction()});
 window.addEventListener('pagehide',cancelResize);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelResize();else syncResize()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){endImagePlacement();cancelResize()}
+ else {syncImagePlacementButton();syncResize()}
+});
+// A captured pointer can still be routed to the host when it leaves the iframe.
+for(const type of ['pointermove','pointerup','pointercancel','pointerdown'])document.addEventListener(type,()=>{
+ if(imagePlacement?.dragging)endImagePlacement('画像の範囲指定を取り消しました。');
+},true);
+window.addEventListener('pagehide',()=>endImagePlacement());
 for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('close',syncResize);
 window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.contentWindow||!d||d.key!==session)return;
  if(d.kind==='metrics'){const ok=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<1e7;if(ok(d.sw)&&ok(d.cw)){docMetrics={session,sw:d.sw,cw:d.cw};autoFitMetrics()}return}
