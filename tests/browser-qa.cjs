@@ -4512,7 +4512,7 @@ test('102 コメント・スクリプト中の開始タグ候補と大容量時�
     const tag='<div class="same">';
     const fake='<!-- '+tag.repeat(30)+' -->';
     const script='<script>const example = \''+tag.repeat(30)+'\';</script>';
-    const literal='<span title=\''+tag+'\'></span>';
+    const literal='<span title=\''+tag+'\' data-example="<div class=\'same\'>"></span>';
     const raw='<!doctype html><html><head></head><body>'+fake+script+literal+tag+'<p>先頭</p></div>'+tag+'<p>対象</p></div></body></html>';
     const doc=parse(raw),elements=all(doc);
     const target=elements.find(el=>el.localName==='div'&&el.textContent==='対象');

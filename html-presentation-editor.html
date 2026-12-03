@@ -1093,7 +1093,8 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   };
   if(ranges.length>1){
    let probe=null;
-   try{probe=parse(applySourceRanges(s,ranges.map((r,i)=>({start:r.insert,end:r.insert,value:' '+marker+'="'+i+'" '}))))}catch{}
+   // Numeric values need no quotes, so probes cannot close a surrounding quoted attribute.
+   try{probe=parse(applySourceRanges(s,ranges.map((r,i)=>({start:r.insert,end:r.insert,value:' '+marker+'='+i+' '}))))}catch{}
    if(probe){
     const target=all(probe)[index],id=target?.getAttribute(marker),chosen=Number(id);
     const seen=new Set();
@@ -1105,7 +1106,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     };
     // A tag-shaped string inside a comment, script or quoted attribute can
     // look like a candidate. Account for its exact literal probe too.
-    const literal=new RegExp(' '+marker+'="([0-9]+)" ','g');
+    const literal=new RegExp(' '+marker+'=([0-9]+) ','g');
     const strip=value=>value.includes(marker)?value.replace(literal,(_,id)=>{record(id);return ''}):value;
     const walker=document.createTreeWalker(probe,NodeFilter.SHOW_ALL);
     for(let n=walker.nextNode();n;n=walker.nextNode()){
