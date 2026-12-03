@@ -1675,10 +1675,11 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   }else if(change.phase==='render'&&change.imageIndex!==null&&d.kind==='image-fit'&&d.seq===change.seq&&d.phase===frame.dataset.imageFit){
    if(d.error){
     rejectTableChange(d.error==='space'?'スライド内に画像を挿入できる余白がありません。':
-     '挿入位置の寸法や画像の収まりを確認できないため中止しました。');
+     d.error==='viewport'?'プレビューの寸法を確認できないため画像挿入を中止しました。':
+      '挿入位置の寸法や画像の収まりを確認できないため中止しました。');
     return;
    }
-   if(d.viewportWidth!==frame.clientWidth||d.viewportHeight!==frame.clientHeight){
+   if(frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
     rejectTableChange('プレビューの寸法が変わったため画像挿入を中止しました。');return;
    }
    if(d.phase==='size'){
@@ -1703,7 +1704,8 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   $(change.statusId).textContent='スライド内に画像が収まるか確認しています。';
   clearTimeout(change.timer);
   change.timer=setTimeout(()=>rejectTableChange('画像の収まりを確認できないため中止しました。'),5000);
-  frame.contentWindow.postMessage({key:session,kind:'image-fit',seq:change.seq,id:String(change.imageIndex),phase},'*');
+  change.fitViewport={width:frame.clientWidth,height:frame.clientHeight};
+  frame.contentWindow.postMessage({key:session,kind:'image-fit',seq:change.seq,id:String(change.imageIndex),phase,viewport:change.fitViewport},'*');
  }
  function matchesTableChange(markup,change){
   if(markup===change.expected&&typeof markup==='string'&&source===change.before&&selected===change.target)return true;
@@ -2629,7 +2631,7 @@ function validScrollSnapshot(v){
     }
    }
    async function checkImageFit(d){
-    const reply=result=>send('image-fit',{seq:d.seq,phase:d.phase,viewportWidth:innerWidth,viewportHeight:innerHeight,...result});
+    const reply=result=>send('image-fit',{seq:d.seq,phase:d.phase,...result});
     const image=originals.get(d.id);
     if(trustedPreview||kinds.get(d.id)!=='image'||unique(d.id)!==image)return reply({error:'layout'});
     try{
@@ -2638,7 +2640,12 @@ function validScrollSnapshot(v){
      if(document.readyState!=='complete')await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
      if(!image.complete||!image.naturalWidth||!image.naturalHeight){reply({error:'layout'});return}
      await document.fonts.ready;
-     reply(imageFitLayout(image,d.phase));
+     // Resizing the iframe at a zoom change updates its viewport asynchronously.
+     // Measure only after the child has received the requested layout size.
+     const viewportMatches=()=>Math.abs(innerWidth-d.viewport.width)<=1&&Math.abs(innerHeight-d.viewport.height)<=1;
+     const deadline=performance.now()+1000;
+     while(!viewportMatches()&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
+     reply(viewportMatches()?imageFitLayout(image,d.phase):{error:'viewport'});
     }catch{reply({error:'layout'})}
    }
    async function applyPreviewImage(d){
