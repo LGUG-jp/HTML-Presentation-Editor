@@ -4365,10 +4365,58 @@ test('99 画像ドラッグの中止・未反映入力の保護・枠付き画�
   await history(page, 2, 0);
 });
 
+test('100 角丸画像とCSSトランジションのドラッグ調整・制約時の復元', async page => {
+  const png = await imageData(page, 'image/png', 120, 60);
+  const raw = html('<style>#resizeImage{border-radius:50%;transition:width 2s,opacity 10s;max-width:200px}</style>' +
+    '<img id="resizeImage" src="' + png + '" style="display:block;width:120px">');
+  const image = preview(page).locator('#resizeImage');
+  const dimensions = () => image.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return [r.width, r.height];
+  });
+  await paste(page, raw);
+  await selectResizeImage(page, 1);
+  const handle = preview(page).locator(imageResizeOverlay + ' button');
+  await handle.waitFor({ state: 'visible' });
+  const anchors = await image.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const b = document.querySelector('hpe-image-resize').shadowRoot.querySelector('button').getBoundingClientRect();
+    const x = b.left + b.width / 2, y = b.top + b.height / 2;
+    const hit = (px,py) => document.elementsFromPoint(px,py).find(node => node.localName !== 'hpe-image-resize');
+    return {corner:hit(r.right-1,r.bottom-1)===el,handle:hit(x,y)===el};
+  });
+  assert.deepEqual(anchors, {corner:false,handle:true});
+  await previewImageResize(page, 1, 60, 30, '180 × 90 px');
+  await page.mouse.up();
+  await status(page, 'imageStatus', /画像を反映しました/);
+  assert.deepEqual(await dimensions(), [180, 90]);
+  const first = raw.replace('width:120px"', 'width:120px; width: 180px; height: auto; aspect-ratio: auto;"');
+  assert.equal(await source(page), first);
+  await history(page, 1, 0);
+
+  await previewImageResize(page, 1, 80, 40, '260 × 130 px');
+  await page.mouse.up();
+  await status(page, 'imageStatus', /指定寸法にできないため.*中止/);
+  assert.equal(await source(page), first);
+  assert.deepEqual(await dimensions(), [180, 90]);
+  assert.equal(await image.evaluate(el => getComputedStyle(el).transitionProperty), 'width, opacity');
+  await history(page, 1, 0);
+
+  await previewImageResize(page, 1, -40, -20, '140 × 70 px');
+  await page.mouse.up();
+  await status(page, 'imageStatus', /画像を反映しました/);
+  assert.deepEqual(await dimensions(), [140, 70]);
+  await history(page, 2, 0);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), first);
+  assert.deepEqual(await dimensions(), [180, 90]);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '31', '32', '66', '93', '96', '97', '98', '99']);
+  const smokeCaseNumbers = new Set(['01', '03', '31', '32', '66', '93', '96', '97', '98', '99', '100']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

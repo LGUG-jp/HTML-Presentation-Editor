@@ -2135,21 +2135,37 @@ function validScrollSnapshot(v){
    const inset=c.boxSizing==='border-box'?horizontal:0;
    const ratio=element.naturalWidth/element.naturalHeight;
    if(width<=inset||inset+1>10000)return null;
-   image={horizontal,vertical,inset,ratio};
-   signature.push(horizontal,vertical,inset,ratio);
+   // Rounded corners are not hit-testable at the rectangular bounding-box corner.
+   const radii=c.borderBottomRightRadius.split(/\s+/);
+   const radiusLength=(value,base)=>/^\d+(?:\.\d+)?(?:px|%)$/.test(value)?
+    parseFloat(value)*(value.endsWith('%')?base/100:1):0;
+   const corner=[radiusLength(radii[0],rect.width),radiusLength(radii[1]||radii[0],rect.height)];
+   image={horizontal,vertical,inset,ratio,corner};
+   signature.push(horizontal,vertical,inset,ratio,...corner);
   }
   return {element,rect,width,height,w,h,image,signature};
  }
  function sameResizeGeometry(before,now){
   return now&&before.signature.length===now.signature.length&&before.signature.every((value,i)=>value===now.signature[i]);
  }
- function resizeAnchor({rect:r,w,h,element},axis){
+ function resizeAnchor({rect:r,w,h,element,image},axis){
   const right=axis!=='height',bottom=axis!=='width';
   const x=right?r.right:r.left+r.width/2,y=bottom?r.bottom:r.top+r.height/2;
   if(x<=0||y<=0||x>=w||y>=h)return null;
   const insideX=right?x-Math.min(1,r.width/2):x,insideY=bottom?y-Math.min(1,r.height/2):y;
-  const hit=document.elementsFromPoint(insideX,insideY).find(el=>el!==resizeOverlay);
-  return hit&&element.contains(hit)?{x,y}:null;
+  const hitsTarget=(px,py)=>{
+   const hit=document.elementsFromPoint(px,py).find(el=>el!==resizeOverlay);
+   return !!hit&&element.contains(hit);
+  };
+  if(hitsTarget(insideX,insideY))return {x,y};
+  if(image&&axis==='both'&&image.corner.every(n=>n>0)){
+   // Move the handle slightly inside the curve, and require that this point
+   // itself is visible and not covered or clipped.
+   const px=x-Math.min(r.width/2,image.corner[0]*.35);
+   const py=y-Math.min(r.height/2,image.corner[1]*.35);
+   if(px>0&&py>0&&hitsTarget(px,py))return {x:px,y:py};
+  }
+  return null;
  }
  function placeResize(){
   if(!resizeOverlay)return;
@@ -2310,6 +2326,17 @@ function validScrollSnapshot(v){
    }
    document.addEventListener('click',e=>{if(!e.isTrusted)return;if(e.target===resizeOverlay||resizeClick!==null&&e.pointerId===resizeClick){resizeClick=null;e.preventDefault();return}const link=e.target.closest?.('a,area');if(link)e.preventDefault();if(!trustedPreview)pickClick(e)},true);
  document.addEventListener('submit',e=>e.preventDefault(),true);
+   function finishImageSizeTransitions(el){
+    // Only settle size transitions in the editor preview; keep the original
+    // CSS declarations and unrelated transitions/animations intact.
+    const properties=['width','height','min-width','max-width','min-height','max-height',
+     'inline-size','block-size','min-inline-size','max-inline-size','min-block-size','max-block-size','aspect-ratio'];
+    for(const animation of el.getAnimations()){
+     if(animation instanceof CSSTransition&&properties.includes(animation.transitionProperty)){
+      try{animation.finish()}catch{/* A transition that cannot be finished is checked by the normal size verification. */}
+     }
+    }
+   }
    async function applyPreviewImage(d){
     const el=originals.get(d.id);
     const matchesOld=()=>kinds.get(d.id)==='image'&&selectable(el)&&unique(d.id)===el&&el.getAttribute('src')===d.old?.src&&el.getAttribute('style')===d.old?.style;
@@ -2330,6 +2357,7 @@ function validScrollSnapshot(v){
      if(!selectable(el)||unique(d.id)!==el||el.getAttribute('src')!==d.src||el.getAttribute('style')!==d.old.style){reject();return}
     }
     if(d.style!==null)el.setAttribute('style',d.style);
+    if(d.dragResize===true)finishImageSizeTransitions(el);
     let matches=true;
     if(d.value){
      const c=getComputedStyle(el), w=parseFloat(c.width), h=parseFloat(c.height);
@@ -2343,6 +2371,7 @@ function validScrollSnapshot(v){
     if(d.dragResize===true&&!matches){
      if(d.old.style===null)el.removeAttribute('style');
      else el.setAttribute('style',d.old.style);
+     finishImageSizeTransitions(el);
     }
     restoreScroll(position);snapshot();metrics();
     send('image-patched',{seq:d.seq,id:d.id,matches});
