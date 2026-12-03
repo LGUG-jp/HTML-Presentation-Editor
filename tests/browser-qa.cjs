@@ -4958,13 +4958,20 @@ test('109 後続スライドで画像を範囲指定・倍率・縦横比・履�
     const r = el.getBoundingClientRect(), root = el.parentElement, box = root.getBoundingClientRect(), css = getComputedStyle(root);
     return [r.x - box.x - parseFloat(css.borderLeftWidth), r.y - box.y - parseFloat(css.borderTopWidth), r.width, r.height];
   });
+  const assertPlacement = async (expected, zoom) => {
+    const actual = await imageBounds();
+    // Pointer delivery can round a fractional screen coordinate to a pixel.
+    assert.ok(actual.every((n, i) => Math.abs(n - expected[i]) <= 1 / zoom), JSON.stringify({ actual, expected, zoom }));
+    assert.ok(Math.abs(actual[2] - actual[3] * expected[2] / expected[3]) <= 1 / 16, JSON.stringify(actual));
+    return actual;
+  };
   const baseline = await layout();
   assert.equal(await field(page, 'imageInsertPick').isDisabled(), true);
   await choosePlacementImage(page, 40, 20);
   await dragPlacement(page, slide, 1, [360, 280], [200, 80]);
   await page.mouse.up();
   await insertedImage(page);
-  assert.deepEqual(await imageBounds(), [200, 140, 160, 80]);
+  const firstBounds = await assertPlacement([200, 140, 160, 80], 1);
   assert.deepEqual(await layout(), baseline);
   assert.equal(await p.locator('.slide img').count(), 1);
   assert.equal(await field(page, 'imagePanel').isVisible(), true);
@@ -4978,7 +4985,7 @@ test('109 後続スライドで画像を範囲指定・倍率・縦横比・履�
   await click(page, 'redo');
   await staticPage(page, 2, 3);
   assert.equal(await source(page), inserted);
-  assert.deepEqual(await imageBounds(), [200, 140, 160, 80]);
+  assert.deepEqual(await imageBounds(), firstBounds);
 
   await click(page, 'undo');
   await staticPage(page, 2, 3);
@@ -4988,7 +4995,7 @@ test('109 後続スライドで画像を範囲指定・倍率・縦横比・履�
   await dragPlacement(page, slide, 0.5, [160, 100], [440, 260]);
   await page.mouse.up();
   await insertedImage(page);
-  assert.deepEqual(await imageBounds(), [280, 100, 40, 160]);
+  const secondBounds = await assertPlacement([280, 100, 40, 160], 0.5);
   assert.deepEqual(await layout(), baseline);
   assert.equal(await field(page, 'zoomLevel').inputValue(), '0.5');
   await history(page, 1, 0);
@@ -4998,7 +5005,7 @@ test('109 後続スライドで画像を範囲指定・倍率・縦横比・履�
   await staticPage(page, 1, 3);
   await click(page, 'pageNext');
   await staticPage(page, 2, 3);
-  assert.deepEqual(await imageBounds(), [280, 100, 40, 160]);
+  assert.deepEqual(await imageBounds(), secondBounds);
   assert.deepEqual(await layout(), baseline);
 });
 
@@ -5081,7 +5088,7 @@ async function main() {
             window.qaDroppedPageResponses.push(e.data.kind);window.qaDropPageResponse=null;e.stopImmediatePropagation();
           },true);
         });
-        await page.goto(pathToFileURL(app).href);
+        await page.goto(pathToFileURL(app).href, { timeout: 15000 });
         await ready(page);
         await run(page, tmp);
         assert.deepEqual(errors, [], 'Uncaught page errors');
