@@ -4913,10 +4913,145 @@ test('108 スライド一覧の開閉後に挿入ガイドの幅を再計算す�
   await history(page, 0, 0);
 });
 
+async function choosePlacementImage(page, width, height) {
+  const data = await imageData(page, 'image/png', width, height);
+  const chooser = page.waitForEvent('filechooser');
+  await click(page, 'imagePlacementPick');
+  await (await chooser).setFiles({ name: 'placement.png', mimeType: 'image/png', buffer: Buffer.from(data.split(',')[1], 'base64') });
+  await status(page, 'status', /範囲をスライド上でドラッグ/);
+  await preview(page).locator('hpe-image-placement').waitFor({ state: 'attached' });
+}
+
+async function dragPlacement(page, slide, zoom, start, end) {
+  const { x, y } = await field(page, 'preview').boundingBox();
+  const origin = await slide.evaluate(el => {
+    const rect = el.getBoundingClientRect(), style = getComputedStyle(el);
+    return [rect.left + parseFloat(style.borderLeftWidth), rect.top + parseFloat(style.borderTopWidth)];
+  });
+  const move = ([left, top]) => page.mouse.move(x + (origin[0] + left) * zoom, y + (origin[1] + top) * zoom, { steps: 4 });
+  await move(start);
+  await page.mouse.down();
+  await move(end);
+  const ghost = await preview(page).locator('hpe-image-placement').evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return [x, y, width, height];
+  });
+  const expected = [Math.min(start[0], end[0]) + origin[0], Math.min(start[1], end[1]) + origin[1],
+    Math.abs(start[0] - end[0]), Math.abs(start[1] - end[1])];
+  assert.ok(ghost.every((n, i) => Math.abs(n - expected[i]) <= 1 / zoom), JSON.stringify({ ghost, expected }));
+}
+
+test('109 後続スライドで画像を範囲指定・倍率・縦横比・履歴・別名保存', async page => {
+  const css = '<style>.slide{display:none;width:640px;height:400px;box-sizing:border-box;padding:20px;border:4px solid #333;overflow:hidden}' +
+    '.slide.on{display:flex;gap:12px}.slide p{margin:0}</style>';
+  const raw = staticDeck('<p id="anchor">既存の段落</p><!-- </section> --><p>次の段落</p>', css);
+  await loadPayload(page, 'placement-deck.html', raw);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  const p = preview(page), slide = p.locator('.slide').nth(1), image = slide.locator('img');
+  const layout = () => slide.evaluate(el => [el, ...el.querySelectorAll('p')].map(node => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return [x, y, width, height];
+  }));
+  const imageBounds = () => image.evaluate(el => {
+    const r = el.getBoundingClientRect(), root = el.parentElement, box = root.getBoundingClientRect(), css = getComputedStyle(root);
+    return [r.x - box.x - parseFloat(css.borderLeftWidth), r.y - box.y - parseFloat(css.borderTopWidth), r.width, r.height];
+  });
+  const baseline = await layout();
+  assert.equal(await field(page, 'imageInsertPick').isDisabled(), true);
+  await choosePlacementImage(page, 40, 20);
+  await dragPlacement(page, slide, 1, [360, 280], [200, 80]);
+  await page.mouse.up();
+  await insertedImage(page);
+  assert.deepEqual(await imageBounds(), [200, 140, 160, 80]);
+  assert.deepEqual(await layout(), baseline);
+  assert.equal(await p.locator('.slide img').count(), 1);
+  assert.equal(await field(page, 'imagePanel').isVisible(), true);
+  const inserted = await source(page);
+  assert.doesNotMatch(inserted, /data-hpe-|hpe-image-placement/);
+  await history(page, 1, 0);
+  await click(page, 'undo');
+  await staticPage(page, 2, 3);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 1);
+  await click(page, 'redo');
+  await staticPage(page, 2, 3);
+  assert.equal(await source(page), inserted);
+  assert.deepEqual(await imageBounds(), [200, 140, 160, 80]);
+
+  await click(page, 'undo');
+  await staticPage(page, 2, 3);
+  await choosePlacementImage(page, 20, 80);
+  await field(page, 'zoomLevel').selectOption('0.5');
+  await until(async () => assert.ok(await field(page, 'preview').evaluate(el => el.clientWidth) > 1200));
+  await dragPlacement(page, slide, 0.5, [160, 100], [440, 260]);
+  await page.mouse.up();
+  await insertedImage(page);
+  assert.deepEqual(await imageBounds(), [280, 100, 40, 160]);
+  assert.deepEqual(await layout(), baseline);
+  assert.equal(await field(page, 'zoomLevel').inputValue(), '0.5');
+  await history(page, 1, 0);
+  const saved = await download(page, 'placement-deck-edited.html');
+  assert.equal(saved.toString(), await source(page));
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'placement-reopened.html', saved)]);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  assert.deepEqual(await imageBounds(), [280, 100, 40, 160]);
+  assert.deepEqual(await layout(), baseline);
+});
+
+test('110 画像の範囲指定の取消・配置できない場合のHTMLと履歴の保持', async page => {
+  const css = '<style>.slide{display:none;width:640px;height:400px}.slide.on{display:block}' +
+    '.slide>p{transition:margin-left 1s}.slide>p:last-child{margin-left:24px}</style>';
+  const raw = staticDeck('<p id="anchor">画像を置くスライド</p>', css);
+  await paste(page, raw);
+  await staticPage(page, 1, 3);
+  let chooser = page.waitForEvent('filechooser');
+  await click(page, 'imagePlacementPick');
+  await (await chooser).setFiles([]);
+  await field(page, 'imagePlacementFile').dispatchEvent('cancel');
+  assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
+  chooser = page.waitForEvent('filechooser');
+  await click(page, 'imagePlacementPick');
+  await (await chooser).setFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') });
+  await status(page, 'status', /PNG・JPEG・WebP/);
+
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  const slide = preview(page).locator('.slide').nth(1);
+  await choosePlacementImage(page, 40, 20);
+  await dragPlacement(page, slide, 1, [120, 100], [320, 260]);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await status(page, 'status', /範囲指定を取り消しました/);
+  assert.equal(await preview(page).locator('hpe-image-placement').count(), 0);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+
+  await choosePlacementImage(page, 40, 20);
+  await click(page, 'pageNext');
+  await staticPage(page, 3, 3);
+  assert.equal(await preview(page).locator('hpe-image-placement').count(), 0);
+  assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
+  await click(page, 'pagePrev');
+  await staticPage(page, 2, 3);
+
+  await choosePlacementImage(page, 40, 20);
+  await dragPlacement(page, slide, 1, [120, 100], [320, 260]);
+  await page.mouse.up();
+  await status(page, 'status', /既存要素の配置を保ったまま画像を挿入できません/);
+  await staticPage(page, 2, 3);
+  assert.equal(await slide.locator('img').count(), 0);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
