@@ -20,7 +20,22 @@ const test = (name, run) => cases.push({ name, run });
 const html = (body) => '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"></head><body>' + body + '</body></html>';
 const source = (p) => p.locator('#source').textContent();
 const field = (p, id) => p.locator('#' + id);
-const click = (p, id) => field(p, id).click();
+async function click(page, id) {
+  const target = field(page, id);
+  if (id !== 'pagePrev' && id !== 'pageNext') return target.click();
+  // After the page controls appear, the preview frame's pointer routing can
+  // still reflect the previous layout. Confirm the real pointer reaches the button.
+  const point = await until(async () => {
+    assert.equal(await target.isEnabled(), true);
+    const box = await target.boundingBox();
+    assert.ok(box, id + ' is hidden');
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    assert.ok(await target.evaluate(el => el.matches(':hover')), 'Pointer did not reach ' + id);
+    return { x, y };
+  });
+  await page.mouse.click(point.x, point.y);
+}
 // Issue #11: "原本に戻す" moved into the toolbar's "その他" menu. Open the menu first, then press it.
 const clickReset = async (p) => { if (await field(p, 'moreMenu').isHidden()) await click(p, 'moreButton'); await click(p, 'reset'); };
 const preview = (p) => p.frameLocator('#preview');
