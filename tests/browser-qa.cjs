@@ -4802,10 +4802,67 @@ test('106 余白に収まらない段落の追加を取り消す', async page =>
   await history(page, 0, 0);
 });
 
+test('107 通常倍率では収まらない段落の追加を縮小表示中にも拒否する', async page => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const css = '<style>.slide{display:none;width:600px;height:160px;box-sizing:border-box;padding:10px;overflow:hidden}' +
+    '.slide.on{display:block}.slide p{height:30px;margin:0;font:20px/24px system-ui}' +
+    '@media(max-width:1000px){.slide p{height:60px}}</style>';
+  const raw = staticDeck('<p id="anchor">選んだ段落</p><p>残す段落</p>', css);
+  await paste(page, raw);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  await field(page, 'zoomLevel').selectOption('0.5');
+  await until(async () => {
+    assert.ok(await field(page, 'stage').evaluate(el => el.clientWidth) < 1000);
+    assert.ok(await field(page, 'preview').evaluate(el => el.clientWidth) > 1000);
+    assert.equal(await preview(page).locator('#anchor').evaluate(el => getComputedStyle(el).height), '30px');
+  });
+  await clickPreviewPoint(page, '#anchor', 0.5);
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), '選んだ段落'));
+  await click(page, 'addParagraph');
+  await field(page, 'paragraphValue').fill('通常倍率では収まらない段落');
+  await click(page, 'paragraphAdd');
+  await status(page, 'status', /段落を挿入できる余白がありません/);
+  await staticPage(page, 2, 3);
+  assert.equal(await source(page), raw);
+  assert.equal(await preview(page).locator('#anchor + p').textContent(), '残す段落');
+  assert.equal(await field(page, 'zoomLevel').inputValue(), '0.5');
+  await history(page, 0, 0);
+});
+
+test('108 スライド一覧の開閉後に挿入ガイドの幅を再計算する', async page => {
+  await page.setViewportSize({ width: 1672, height: 941 });
+  const css = '<style>.slide{display:none;width:1200px;height:500px;box-sizing:border-box;padding:8px}' +
+    '.slide.on{display:block}.slide p{margin:0 0 40px;font:24px/32px system-ui}</style>';
+  const raw = staticDeck('<p id="anchor">選んだ段落</p><p>次の段落</p>', css);
+  await paste(page, raw);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  await field(page, 'zoomLevel').selectOption('1');
+  await clickPreviewPoint(page, '#anchor');
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), '選んだ段落'));
+  await field(page, 'insertHere').waitFor({ state: 'visible' });
+  const before = await field(page, 'insertMarker').evaluate(el => el.getBoundingClientRect().width);
+  await click(page, 'slidesClose');
+  await until(async () => {
+    const width = await field(page, 'insertMarker').evaluate(el => el.getBoundingClientRect().width);
+    assert.ok(width > before + 100, 'Insertion guide did not expand: ' + before + ' -> ' + width);
+  });
+  await click(page, 'slidesToggle');
+  await until(async () => {
+    const width = await field(page, 'insertMarker').evaluate(el => el.getBoundingClientRect().width);
+    assert.ok(Math.abs(width - before) <= 1, 'Insertion guide did not restore: ' + width);
+  });
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

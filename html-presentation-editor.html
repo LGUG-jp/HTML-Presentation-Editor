@@ -89,7 +89,7 @@ body[data-panel-closed] #inspector{display:none}
 .slideHead{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:6px 12px;border-bottom:1px solid var(--line);gap:8px}
 .slideHead h2,.inspHead h2{font-size:15px;margin:0}
 #slideList{list-style:none;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:6px 0;scroll-padding:6px}
-.slideJump{display:grid;grid-template-columns:2ch minmax(0,1fr);gap:8px;width:100%;height:auto;white-space:normal;text-align:left;align-items:start;padding:7px 10px;border:0;border-radius:0;background:transparent;font-variant-numeric:tabular-nums}
+.slideJump{display:grid;grid-template-columns:3ch minmax(0,1fr);gap:8px;width:100%;height:auto;white-space:normal;text-align:left;align-items:start;padding:7px 10px;border:0;border-radius:0;background:transparent;font-variant-numeric:tabular-nums}
 .slideJump:focus-visible{outline-offset:-2px}
 .slideJump[aria-current="page"]{background:var(--accent-weak);color:var(--accent-strong);font-weight:700}
 .slideJump[aria-disabled="true"]{cursor:default}
@@ -1794,7 +1794,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     change.expected=startPreview(change.next,message,
      tableScrollPosition(change.position,change.path),change.index);
     if(change.insertion){
-     frame.dataset.insertFit=change.insertion.kind==='image'?'size':'paragraph';
+     frame.dataset.insertFit=change.insertion.kind==='image'?'size':'paragraph-base';
      layoutZoom();
     }
    }catch(err){rejectTableChange(err.message)}
@@ -1826,6 +1826,12 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
      change.expected=previewModel(change.next,attr).doc.body.outerHTML;
      requestInsertionFit(change,'verify');
     }catch(err){rejectTableChange(err.message)}
+    return;
+   }
+   // Like image insertion, paragraph insertion must preserve the slide at
+   // 100% as well as in the current zoomed viewport (media queries may differ).
+   if(d.phase==='paragraph-base'){
+    if(matchesTableChange(d.markup,change))requestInsertionFit(change,'paragraph');
     return;
    }
    if(matchesTableChange(d.markup,change))commitTablePreview(d,change);
@@ -2424,7 +2430,9 @@ function validScrollSnapshot(v){
     if(visible)position=[start,end,top];
    }
   }
-  const key=JSON.stringify(position);
+  // A fixed-width paragraph can keep the same coordinates while the
+  // surrounding editor panels change the available viewport.
+  const key=JSON.stringify([position,innerWidth,innerHeight]);
   if(key!==lastGuide){lastGuide=key;send('insert-guide',{target:insertionTarget,position})}
  }
  let markQueued=false;function placeMarks(){if(markQueued)return;markQueued=true;requestAnimationFrame(()=>{markQueued=false;placeResize();place('ctx');place('hover');place('sel');placeLabel();placeInsertionGuide();if(targets.sel||targets.hover)placeMarks()})}
@@ -2695,7 +2703,7 @@ function validScrollSnapshot(v){
     }
    }
    function insertionFitLayout(element,phase){
-    const isImage=phase!=='paragraph';
+    const isImage=phase==='size'||phase==='verify';
     const parent=element.parentElement,paragraph=element.previousElementSibling,next=element.nextSibling;
     const root=parent.closest('['+pageAttribute+']')??parent.closest('.slide,.page')??document.body;
     if(paragraph?.localName!=='p'||!pageVisible(root))return {error:'layout'};
@@ -2829,7 +2837,7 @@ function validScrollSnapshot(v){
        });
       });
      }
-     if(phase==='paragraph'||phase==='verify'){
+     if(!isImage||phase==='verify'){
       restoreScroll(originalPosition);
       return fits(isImage?parseInt(element.style.width,10):null)?{markup:tableMarkup('body')}:{error:'space'};
      }
@@ -2856,7 +2864,7 @@ function validScrollSnapshot(v){
    }
    async function checkInsertionFit(d){
     const reply=result=>send('insertion-fit',{seq:d.seq,phase:d.phase,...result});
-    const element=originals.get(d.id),isImage=d.phase!=='paragraph';
+    const element=originals.get(d.id),isImage=d.phase==='size'||d.phase==='verify';
     if(trustedPreview||kinds.get(d.id)!==(isImage?'image':'text')||unique(d.id)!==element||
      !isImage&&element.localName!=='p')return reply({error:'layout'});
     try{
@@ -2963,7 +2971,7 @@ function validScrollSnapshot(v){
     }
     if(mode!=='edit')return;
     if(d.kind==='resize-config'){configureResize(d);return}
-    if(d.kind==='insertion-fit'&&typeof d.id==='string'&&typeof d.seq==='string'&&['size','verify','paragraph'].includes(d.phase)){
+    if(d.kind==='insertion-fit'&&typeof d.id==='string'&&typeof d.seq==='string'&&['size','verify','paragraph-base','paragraph'].includes(d.phase)){
      void checkInsertionFit(d);return;
     }
    if(d.kind==='check-table'&&typeof d.id==='string'&&typeof d.seq==='string'){
@@ -3784,7 +3792,7 @@ for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=
 // Preview zoom: scale the iframe box like browser zoom. The document lays out for the scaled viewport; source and scroll handling are unchanged.
 const stage=$('stage'),zoomLevels=Array.from($('zoomLevel').options,o=>Number(o.value));let zoom=1;
 let lastPreviewLayout='';
-function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,z=frame.dataset.insertFit==='size'?1:zoom,key=w+'|'+h+'|'+z;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}if(!w||!h)return;if(z===1){frame.style.width=frame.style.height=frame.style.transform='';return}frame.style.width=Math.floor(w/z)+'px';frame.style.height=Math.floor(h/z)+'px';frame.style.transform='scale('+z+')'}
+function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,z=['size','paragraph-base'].includes(frame.dataset.insertFit)?1:zoom,key=w+'|'+h+'|'+z;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}if(!w||!h)return;if(z===1){frame.style.width=frame.style.height=frame.style.transform='';return}frame.style.width=Math.floor(w/z)+'px';frame.style.height=Math.floor(h/z)+'px';frame.style.transform='scale('+z+')'}
 function setZoom(z){zoom=Math.min(2,Math.max(0.25,Math.round(z*100)/100));const sel=$('zoomLevel');let opt=Array.from(sel.options).find(o=>Number(o.value)===zoom);if(!opt){opt=sel.querySelector('option[data-custom]')||document.createElement('option');opt.dataset.custom='';opt.value=String(zoom);opt.textContent=Math.round(zoom*100)+'%';sel.prepend(opt)}sel.value=opt.value;$('zoomOut').disabled=zoom<=0.25;$('zoomIn').disabled=zoom>=2;layoutZoom();syncHighlight()}
 // Auto-fit: only for the preview of a newly loaded document, shrink only, and only until the user zooms or starts editing.
 // Partial updates keep the preview session, so any edit (pending change, changed source or unapplied input) ends it.
