@@ -4194,6 +4194,14 @@ async function chooseInsertedImage(page, buffer, name = 'new.png') {
   await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer });
 }
 
+async function insertedImage(page) {
+  await until(async () => {
+    const message = await field(page, 'status').innerText();
+    const detail = await field(page, 'imageInsertStatus').textContent();
+    assert.match(message, /画像を挿入しました/, 'Status: ' + message + ' / ' + detail);
+  }, 8500);
+}
+
 test('96 後続ページの段落直後への画像挿入・自動選択・履歴・別名保存', async page => {
   const png = await imageData(page, 'image/png', 40, 20);
   const target = '<p><strong id="target">同じ文章</strong></p>';
@@ -4209,7 +4217,7 @@ test('96 後続ページの段落直後への画像挿入・自動選択・履�
   await pick(page, '#target', '同じ文章');
   await status(page, 'imageInsertHint', /選択箇所を含む段落の直後/);
   await chooseInsertedImage(page, Buffer.from(png.split(',')[1], 'base64'));
-  await status(page, 'status', /画像を挿入しました/);
+  await insertedImage(page);
   await status(page, 'selKindText', /画像/);
   await staticPage(page, 2, 3);
   const image = preview(page).locator('p:has(> #target) + img');
@@ -4244,7 +4252,7 @@ test('96 後続ページの段落直後への画像挿入・自動選択・履�
   await paste(page, withComment);
   await pick(page, '#plain', '普通の段落');
   await chooseInsertedImage(page, Buffer.from(png.split(',')[1], 'base64'));
-  await status(page, 'status', /画像を挿入しました/);
+  await insertedImage(page);
   assert.equal(await source(page), withComment.replace(plain, '$&' + tag));
 });
 
@@ -4564,14 +4572,14 @@ test('103 画像の自動縮小・ページ寸法と後続要素の保持・余�
   };
   await pick(page, '#target', '画像の前');
   await chooseInsertedImage(page, bytes(wide));
-  await status(page, 'status', /画像を挿入しました/);
+  await insertedImage(page);
   assert.equal(await assertFit(1000, 250), '228px');
   await history(page, 1, 0);
   await click(page, 'undo');
   await staticPage(page, 2, 3);
   await pick(page, '#target', '画像の前');
   await chooseInsertedImage(page, bytes(tall));
-  await status(page, 'status', /画像を挿入しました/);
+  await insertedImage(page);
   const tallWidth = await assertFit(120, 1000);
   const fitted = await source(page);
   assert.ok(fitted.includes('style="width: ' + tallWidth));
@@ -4587,7 +4595,7 @@ test('103 画像の自動縮小・ページ寸法と後続要素の保持・余�
     assert.equal(await field(page, 'value').inputValue(), '画像の前');
   });
   await chooseInsertedImage(page, bytes(tall));
-  await status(page, 'status', /画像を挿入しました/);
+  await insertedImage(page);
   assert.equal(await assertFit(120, 1000), tallWidth);
   assert.equal(await source(page), fitted);
   await click(page, 'undo');

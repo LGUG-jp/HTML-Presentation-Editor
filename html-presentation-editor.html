@@ -86,7 +86,8 @@ body[data-panel-closed] aside{display:none}
 #stage[data-zoomed]{background:radial-gradient(circle at 1px 1px,var(--canvas-dot) 1px,transparent 0) 0 0/20px 20px,var(--canvas)}
 #stage[data-zoomed] #preview{box-shadow:0 8px 30px rgb(20 30 45 / .14),0 1px 4px rgb(20 30 45 / .08)}
 #preview{position:absolute;top:0;left:0;width:100%;height:100%;border:0;background:#fff;transform-origin:0 0}
-#preview[data-image-fit]{visibility:hidden}
+#preview[data-image-fit]{pointer-events:none}
+#stage:has(#preview[data-image-fit])::after{content:"";position:absolute;inset:0;background:#fff}
 body[data-trusted] #stage{box-shadow:inset 0 0 0 3px var(--run-line)}
 /* Issue #15: host-only, fixed-height row above the iframe. Never cover a document's controls.
     Keep the row size constant when editing/operating/awaiting ACK. JS-off hides the row. */
@@ -1656,6 +1657,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     const message=change.imageIndex!==null?'画像を挿入しました。右の［画像］でサイズを調整できます。':
      change.borders?'罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。':
      (change.sizePairs?'表のサイズ':change.label)+'を反映しました。プレビューを再読み込みしました。';
+    if(change.imageIndex!==null)$(change.statusId).textContent='スライド内に画像が収まるか確認しています。';
     change.expected=startPreview(change.next,message,
      tableScrollPosition(change.position,change.path),change.index);
     if(change.imageIndex!==null){
@@ -2631,8 +2633,10 @@ function validScrollSnapshot(v){
     const image=originals.get(d.id);
     if(trustedPreview||kinds.get(d.id)!=='image'||unique(d.id)!==image)return reply({error:'layout'});
     try{
-     await image.decode();
+     // The host decoded the data before staging this preview. Layout needs the
+     // intrinsic dimensions, which are available once the preview has loaded.
      if(document.readyState!=='complete')await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
+     if(!image.complete||!image.naturalWidth||!image.naturalHeight){reply({error:'layout'});return}
      await document.fonts.ready;
      reply(imageFitLayout(image,d.phase));
     }catch{reply({error:'layout'})}
