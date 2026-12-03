@@ -2709,11 +2709,31 @@ async function selectResizeTable(page, zoom = 1, cell = '#resizeCell', expected 
 
 async function beginResize(page, axis, zoom = 1, overlay = 'hpe-table-resize') {
   const selector = overlay + ' [data-axis="' + axis + '"]';
-  await preview(page).locator(selector).waitFor({ state: 'visible' });
-  const { x, y } = await framePoint(page, selector, zoom);
-  await page.mouse.move(x, y);
+  const handle = preview(page).locator(selector);
+  // The old handle may still be visible while the iframe receives its new
+  // resize permit after a zoom/layout change. Wait for the new 14px screen
+  // size, two rendering frames, and actual pointer hover before pressing.
+  const point = await until(async () => {
+    await handle.waitFor({ state: 'visible', timeout: 500 });
+    const size = () => handle.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return [r.width, r.height];
+    });
+    const checkSize = async () => {
+      const [width, height] = await size();
+      assert.ok(Math.abs(width * zoom - 14) < .05 && Math.abs(height * zoom - 14) < .05,
+        'Resize handle has not reached the requested zoom');
+    };
+    await checkSize();
+    await handle.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await checkSize();
+    const point = await framePoint(page, selector, zoom);
+    await page.mouse.move(point.x, point.y);
+    assert.ok(await handle.evaluate(el => el.matches(':hover')), 'Pointer did not reach the resize handle');
+    return point;
+  });
   await page.mouse.down();
-  return { x, y };
+  return point;
 }
 
 async function moveResize(page, point, dx, dy, zoom = 1) {
