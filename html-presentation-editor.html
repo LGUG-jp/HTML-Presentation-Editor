@@ -86,6 +86,8 @@ body[data-panel-closed] aside{display:none}
 #stage[data-zoomed]{background:radial-gradient(circle at 1px 1px,var(--canvas-dot) 1px,transparent 0) 0 0/20px 20px,var(--canvas)}
 #stage[data-zoomed] #preview{box-shadow:0 8px 30px rgb(20 30 45 / .14),0 1px 4px rgb(20 30 45 / .08)}
 #preview{position:absolute;top:0;left:0;width:100%;height:100%;border:0;background:#fff;transform-origin:0 0}
+#preview[data-image-fit]{pointer-events:none}
+#stage:has(#preview[data-image-fit])::after{content:"";position:absolute;inset:0;background:#fff}
 body[data-trusted] #stage{box-shadow:inset 0 0 0 3px var(--run-line)}
 /* Issue #15: host-only, fixed-height row above the iframe. Never cover a document's controls.
     Keep the row size constant when editing/operating/awaiting ACK. JS-off hides the row. */
@@ -1618,13 +1620,13 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    $('tableStatus').textContent=err.message;refreshEditState();
   }
  }
- function beginTableChange({next,path,index,sizePairs=null,imageIndex=null},target,borders){
+ function beginTableChange({next,path,index,sizePairs=null,imageIndex=null,imageWidthStart=null},target,borders){
    const model=previewModel(source,attr);
    const expected=index==='body'?model.doc.body.outerHTML:model.elements[index].outerHTML;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
    const label=imageIndex!==null?'画像':index==='body'?'区切り線':'表';
    const statusId=imageIndex!==null?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
-   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,imageIndex,
+   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,imageIndex,imageWidthStart,
     timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため変更を中止しました。'),2500)};
    $(statusId).textContent=index==='body'?label+'の位置を照合しています。':'表を照合しています。';
    refresh();
@@ -1655,13 +1657,62 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     const message=change.imageIndex!==null?'画像を挿入しました。右の［画像］でサイズを調整できます。':
      change.borders?'罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。':
      (change.sizePairs?'表のサイズ':change.label)+'を反映しました。プレビューを再読み込みしました。';
+    if(change.imageIndex!==null)$(change.statusId).textContent='スライド内に画像が収まるか確認しています。';
     change.expected=startPreview(change.next,message,
      tableScrollPosition(change.position,change.path),change.index);
+    if(change.imageIndex!==null){
+     frame.dataset.imageFit='size';
+     layoutZoom();
+    }
    }catch(err){rejectTableChange(err.message)}
   }else if(change.phase==='render'&&d.kind==='ready'){
-   if(typeof d.table!=='string'||d.table!==change.expected||source!==change.before||selected!==change.target){
-    rejectTableChange('変更後の'+change.label+'を確認できないため中止しました。');return;
+   if(!matchesTableChange(d.table,change))return;
+   if(change.imageIndex!==null){
+    requestImageFit(change,'size');
+    return;
    }
+   commitTablePreview(d,change);
+  }else if(change.phase==='render'&&change.imageIndex!==null&&d.kind==='image-fit'&&d.seq===change.seq&&d.phase===frame.dataset.imageFit){
+   if(d.error){
+    rejectTableChange(d.error==='space'?'スライド内に画像を挿入できる余白がありません。':
+     d.error==='viewport'?'プレビューの寸法を確認できないため画像挿入を中止しました。':
+      '挿入位置の寸法や画像の収まりを確認できないため中止しました。');
+    return;
+   }
+   if(frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
+    rejectTableChange('プレビューの寸法が変わったため画像挿入を中止しました。');return;
+   }
+   if(d.phase==='size'){
+    if(!Number.isSafeInteger(d.width)||d.width<1||d.width>1e7){
+     rejectTableChange('画像の挿入寸法を確認できないため中止しました。');return;
+    }
+    try{
+     const at=change.imageWidthStart;
+     change.next=change.next.slice(0,at)+d.width+change.next.slice(at+1);
+     checkHtmlSize(change.next,editSizeError);
+     change.expected=previewModel(change.next,attr).doc.body.outerHTML;
+     requestImageFit(change,'verify');
+    }catch(err){rejectTableChange(err.message)}
+    return;
+   }
+   if(matchesTableChange(d.markup,change))commitTablePreview(d,change);
+  }
+ }
+ function requestImageFit(change,phase){
+  frame.dataset.imageFit=phase;
+  layoutZoom();
+  $(change.statusId).textContent='スライド内に画像が収まるか確認しています。';
+  clearTimeout(change.timer);
+  change.timer=setTimeout(()=>rejectTableChange('画像の収まりを確認できないため中止しました。'),5000);
+  change.fitViewport={width:frame.clientWidth,height:frame.clientHeight};
+  frame.contentWindow.postMessage({key:session,kind:'image-fit',seq:change.seq,id:String(change.imageIndex),phase,viewport:change.fitViewport},'*');
+ }
+ function matchesTableChange(markup,change){
+  if(markup===change.expected&&typeof markup==='string'&&source===change.before&&selected===change.target)return true;
+  rejectTableChange('変更後の'+change.label+'を確認できないため中止しました。');
+  return false;
+ }
+ function commitTablePreview(d,change){
    if(change.sizePairs&&!validTableDimensions(d.size)){
     rejectTableChange('変更後の表の寸法を確認できないため中止しました。');return;
    }
@@ -1674,11 +1725,11 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    rendered=source;pending=null;ready=true;
    clearSelection(sizeMessage||readyMessage);
    if(change.imageIndex!==null){
+    delete frame.dataset.imageFit;
     acceptSelection({id:String(change.imageIndex),selection:'image',value:null,revision:pageRevision});
     if(selected?.kind==='image')$('status').textContent=readyMessage;
    }
    refresh();
-  }
  }
 
 // Design edits: append only validated longhand declarations to the source start tag.
@@ -1919,15 +1970,20 @@ function patchDesign(s,index,oldText,pairs){
   // Locate the end of the paragraph without reparsing the image data for each candidate.
   const end=locateParagraphEnd(s,doc,el,target.paragraphIndex,image);
   image.src=src;
+  image.style.cssText='width: 1px; height: auto; aspect-ratio: auto; box-sizing: content-box;';
   if(targetKind(image)!=='image')throw Error('この段落の直後には編集可能な画像を挿入できません。');
-  const next=s.slice(0,end)+image.outerHTML+s.slice(end);
+  const markup=image.outerHTML,widthPrefix=' style="width: ';
+  const styleStart=markup.indexOf(widthPrefix);
+  if(styleStart<0)throw Error('画像の初期寸法を保存できません。');
+  const imageWidthStart=end+styleStart+widthPrefix.length;
+  const next=s.slice(0,end)+markup+s.slice(end);
   checkHtmlSize(next,editSizeError);
   validateInput(next);
   if(!doc.isEqualNode(parse(next)))throw Error('画像以外のHTML構造が変化するため中止しました。');
   const imageIndex=all(doc).indexOf(image);
   // The newly inserted image must also work with the existing start-tag editor.
   locateStartTag(next,doc,imageIndex,image);
-  return {next,path:tableElementPath(el.parentElement),index:'body',imageIndex};
+  return {next,path:tableElementPath(el.parentElement),index:'body',imageIndex,imageWidthStart};
  }
  function currentImageInsert(request){
   return request===imageInsertRequest&&selected===request.target&&source===request.before&&
@@ -2453,6 +2509,175 @@ function validScrollSnapshot(v){
      }
     }
    }
+   function imageFitLayout(image,phase){
+    const parent=image.parentElement,paragraph=image.previousElementSibling,next=image.nextSibling;
+    const root=parent.closest('['+pageAttribute+']')??parent.closest('.slide,.page')??document.body;
+    if(paragraph?.localName!=='p'||!pageVisible(root))return {error:'layout'};
+    const epsilon=1/32;
+    const same=(a,b)=>Math.abs(a-b)<=epsilon;
+    const px=value=>parseFloat(value)||0;
+    const box=(left,top,right,bottom)=>({left,top,right,bottom,width:right-left,height:bottom-top});
+    const inside=(r,b)=>r.left>=b.left-epsilon&&r.right<=b.right+epsilon&&r.top>=b.top-epsilon&&r.bottom<=b.bottom+epsilon;
+    const intersect=(r,b)=>box(Math.max(r.left,b.left),Math.max(r.top,b.top),Math.min(r.right,b.right),Math.min(r.bottom,b.bottom));
+    const positive=r=>r.width>0&&r.height>0;
+    const contentBox=(r,css)=>box(r.left+px(css.borderLeftWidth)+px(css.paddingLeft),r.top+px(css.borderTopWidth)+px(css.paddingTop),
+     r.right-px(css.borderRightWidth)-px(css.paddingRight),r.bottom-px(css.borderBottomWidth)-px(css.paddingBottom));
+
+    // Work in iframe CSS pixels. The frame viewport is used as the minimum
+    // canvas for a plain HTML document with an auto-height body.
+    function layout(){
+     const styles=new Map(),clips=new Map(),opacity=new Map(),rects=new Map();
+     const style=el=>{
+      if(!styles.has(el))styles.set(el,getComputedStyle(el));
+      return styles.get(el);
+     };
+     const rootRect=root.getBoundingClientRect(),css=style(root);
+     const bottom=root===document.body&&root.computedStyleMap().get('height')?.toString()==='auto'
+      ?Math.max(rootRect.bottom,document.documentElement.clientHeight-window.scrollY-px(css.marginBottom)):rootRect.bottom;
+     const bounds=box(rootRect.left,rootRect.top,rootRect.right,bottom),content=contentBox(bounds,css);
+     function clip(el){
+      if(!el)return bounds;
+      if(clips.has(el))return clips.get(el);
+      let area=clip(el.parentElement);
+      const c=style(el);
+      if(el!==document.documentElement&&(c.overflowX!=='visible'||c.overflowY!=='visible')){
+       const r=el.getBoundingClientRect(),left=r.left+el.clientLeft,top=r.top+el.clientTop;
+       area=intersect(area,box(c.overflowX==='visible'?-Infinity:left,c.overflowY==='visible'?-Infinity:top,
+        c.overflowX==='visible'?Infinity:left+el.clientWidth,c.overflowY==='visible'?Infinity:top+el.clientHeight));
+      }
+      clips.set(el,area);
+      return area;
+     }
+     function transparent(el){
+      if(!el)return false;
+      if(!opacity.has(el))opacity.set(el,Number(style(el).opacity)===0||transparent(el.parentElement));
+      return opacity.get(el);
+     }
+     const range=document.createRange();
+     function visibleRects(node){
+      if(rects.has(node))return rects.get(node);
+      const text=node.nodeType===Node.TEXT_NODE,el=text?node.parentElement:node;
+      if(style(el).visibility!=='visible'||transparent(el))return [];
+      if(text)range.selectNodeContents(node);
+      const region=clip(text?el:el.parentElement);
+      const visible=Array.from(text?range.getClientRects():el.getClientRects(),r=>intersect(r,region));
+      rects.set(node,visible);
+      return visible;
+     }
+     return {bounds,content,style,clip,visibleRects};
+    }
+    const originalPosition=scrollState();
+    const reconnect=()=>parent.insertBefore(image,next);
+    try{
+     image.remove();
+     const base=layout(),parentBox=contentBox(parent.getBoundingClientRect(),base.style(parent));
+     if(!positive(base.content)||!positive(parentBox))return {error:'layout'};
+     const nodes=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
+     const visible=[];
+     for(let node=nodes.nextNode();node;node=nodes.nextNode()){
+      if(node.nodeType===Node.TEXT_NODE&&!node.data.trim())continue;
+      const rects=base.visibleRects(node);
+      if(rects.some(positive))visible.push([node,rects]);
+     }
+     const foreground=node=>node.nodeType===Node.TEXT_NODE||node.matches('img,svg,canvas,video');
+     const positioned=new Map();
+     function outOfFlow(el){
+      if(!el||el===root)return false;
+      if(!positioned.has(el))positioned.set(el,['absolute','fixed'].includes(base.style(el).position)||outOfFlow(el.parentElement));
+      return positioned.get(el);
+     }
+     // A fixed or absolutely positioned footer does not reserve flow space.
+     // Keep moved text and graphics from newly overlapping its visible content.
+     const underPositioned=visible.filter(([node])=>foreground(node)&&outOfFlow(node.nodeType===Node.TEXT_NODE?node.parentElement:node));
+     const anchoredNodes=new Set(underPositioned.map(([node])=>node));
+     reconnect();
+     // Rotated, masked or otherwise nonrectangular insertion regions cannot
+     // be verified by CSS rectangles. Keep the original document in that case.
+     for(let el=image;el;el=el.parentElement){
+      const css=getComputedStyle(el);
+      if([css.transform,css.scale,css.rotate,css.translate,css.perspective,css.offsetPath,css.clipPath,css.maskImage].some(v=>v&&v!=='none')||
+       css.zoom&&css.zoom!=='normal'&&Number(css.zoom)!==1||css.clip!=='auto'||
+       css.contentVisibility==='hidden'||Number(css.opacity)===0)return {error:'layout'};
+     }
+     const ratio=image.naturalWidth/image.naturalHeight;
+     function fits(width){
+      image.style.width=width+'px';
+      finishImageSizeTransitions(image);
+      const current=layout(),rect=image.getBoundingClientRect(),css=current.style(image);
+      const w=px(css.width),h=px(css.height);
+      if(css.visibility!=='visible'||css.boxSizing!=='content-box'||!same(w,width)||h<=0||
+       css.objectFit==='none'&&w<image.naturalWidth||
+       Math.abs(w/ratio-h)>epsilon||!positive(rect)||!same(base.bounds.width,current.bounds.width)||
+       !same(base.bounds.height,current.bounds.height)||!inside(rect,current.content)||!inside(rect,current.clip(parent))||
+       !inside(rect,contentBox(parent.getBoundingClientRect(),current.style(parent))))return false;
+      return visible.every(([node,oldRects])=>{
+       const rects=current.visibleRects(node);
+       return oldRects.every((old,i)=>{
+        if(!positive(old))return true;
+        const r=rects[i];
+        if(!r||old.width>r.width+epsilon||old.height>r.height+epsilon||
+         inside(old,base.content)&&!inside(r,current.content))return false;
+        if(!foreground(node))return true;
+        const overlap=intersect(r,rect);
+        if(overlap.width>epsilon&&overlap.height>epsilon)return false;
+        if(anchoredNodes.has(node))return true;
+        return underPositioned.every(([anchor,oldAnchorRects])=>{
+         const anchorRects=current.visibleRects(anchor);
+         return oldAnchorRects.every((oldAnchor,j)=>{
+          const after=anchorRects[j];
+          if(!positive(oldAnchor)||!after)return true;
+          const covered=intersect(r,after);
+          if(covered.width<=epsilon||covered.height<=epsilon)return true;
+          const before=intersect(old,oldAnchor);
+          return covered.width<=before.width+epsilon&&covered.height<=before.height+epsilon;
+         });
+        });
+       });
+      });
+     }
+     if(phase==='verify'){
+      restoreScroll(originalPosition);
+      return fits(parseInt(image.style.width,10))?{markup:tableMarkup('body')}:{error:'space'};
+     }
+     // For ordinary flow the required space grows with the image. Try the
+     // intrinsic size first, then find the largest verified whole CSS pixel.
+     let high=Math.floor(Math.min(image.naturalWidth,base.content.width,parentBox.width));
+     if(high<1)return {error:'space'};
+     if(fits(high))return {width:high};
+     image.style.width='1px';
+     finishImageSizeTransitions(image);
+     let low=Math.max(1,Math.ceil(px(getComputedStyle(image).width)));
+     if(low>=high||!fits(low))return {error:'space'};
+     while(high-low>1){
+      const width=Math.floor((low+high)/2);
+      if(fits(width))low=width;
+      else high=width;
+     }
+     image.style.width=low+'px';
+     return {width:low};
+    }finally{
+     if(!image.isConnected)reconnect();
+     restoreScroll(originalPosition);
+    }
+   }
+   async function checkImageFit(d){
+    const reply=result=>send('image-fit',{seq:d.seq,phase:d.phase,...result});
+    const image=originals.get(d.id);
+    if(trustedPreview||kinds.get(d.id)!=='image'||unique(d.id)!==image)return reply({error:'layout'});
+    try{
+     // The host decoded the data before staging this preview. Layout needs the
+     // intrinsic dimensions, which are available once the preview has loaded.
+     if(document.readyState!=='complete')await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
+     if(!image.complete||!image.naturalWidth||!image.naturalHeight){reply({error:'layout'});return}
+     await document.fonts.ready;
+     // Resizing the iframe at a zoom change updates its viewport asynchronously.
+     // Measure only after the child has received the requested layout size.
+     const viewportMatches=()=>Math.abs(innerWidth-d.viewport.width)<=1&&Math.abs(innerHeight-d.viewport.height)<=1;
+     const deadline=performance.now()+1000;
+     while(!viewportMatches()&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
+     reply(viewportMatches()?imageFitLayout(image,d.phase):{error:'viewport'});
+    }catch{reply({error:'layout'})}
+   }
    async function applyPreviewImage(d){
     const el=originals.get(d.id);
     const matchesOld=()=>kinds.get(d.id)==='image'&&selectable(el)&&unique(d.id)===el&&el.getAttribute('src')===d.old?.src&&el.getAttribute('style')===d.old?.style;
@@ -2544,6 +2769,9 @@ function validScrollSnapshot(v){
     }
     if(mode!=='edit')return;
     if(d.kind==='resize-config'){configureResize(d);return}
+    if(d.kind==='image-fit'&&typeof d.id==='string'&&typeof d.seq==='string'&&['size','verify'].includes(d.phase)){
+     void checkImageFit(d);return;
+    }
    if(d.kind==='check-table'&&typeof d.id==='string'&&typeof d.seq==='string'){
     send('table-checked',{seq:d.seq,markup:tableMarkup(d.id),position:scrollState()});return;
    }
@@ -2624,6 +2852,7 @@ function validScrollSnapshot(v){
   return {doc,elements,candidates,notice,pages};
  }
  function startPreview(s,msg,position,tableIndex=null){
+  if(frame.hasAttribute('data-image-fit')){delete frame.dataset.imageFit;layoutZoom()}
   cancelResize();
    if(modeRequest)clearTimeout(modeRequest.timer);modeRequest=null;interactionMode='edit';interactionRevision=0;
    if(pageRequest)clearTimeout(pageRequest.timer);pageRequest=null;pageRevision=0;frame.inert=false;
@@ -3119,7 +3348,7 @@ for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=
 // Preview zoom: scale the iframe box like browser zoom. The document lays out for the scaled viewport; source and scroll handling are unchanged.
 const stage=$('stage'),zoomLevels=Array.from($('zoomLevel').options,o=>Number(o.value));let zoom=1;
 let lastPreviewLayout='';
-function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,key=w+'|'+h+'|'+zoom;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}if(!w||!h)return;if(zoom===1){frame.style.width=frame.style.height=frame.style.transform='';delete stage.dataset.zoomed;return}frame.style.width=Math.floor(w/zoom)+'px';frame.style.height=Math.floor(h/zoom)+'px';frame.style.transform='scale('+zoom+')';stage.dataset.zoomed=''}
+function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,z=frame.dataset.imageFit==='size'?1:zoom,key=w+'|'+h+'|'+z;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}if(!w||!h)return;if(z===1){frame.style.width=frame.style.height=frame.style.transform='';delete stage.dataset.zoomed;return}frame.style.width=Math.floor(w/z)+'px';frame.style.height=Math.floor(h/z)+'px';frame.style.transform='scale('+z+')';stage.dataset.zoomed=''}
 function setZoom(z){zoom=Math.min(2,Math.max(0.25,Math.round(z*100)/100));const sel=$('zoomLevel');let opt=Array.from(sel.options).find(o=>Number(o.value)===zoom);if(!opt){opt=sel.querySelector('option[data-custom]')||document.createElement('option');opt.dataset.custom='';opt.value=String(zoom);opt.textContent=Math.round(zoom*100)+'%';sel.prepend(opt)}sel.value=opt.value;$('zoomOut').disabled=zoom<=0.25;$('zoomIn').disabled=zoom>=2;layoutZoom();syncHighlight()}
 // Auto-fit: only for the preview of a newly loaded document, shrink only, and only until the user zooms or starts editing.
 // Partial updates keep the preview session, so any edit (pending change, changed source or unapplied input) ends it.
