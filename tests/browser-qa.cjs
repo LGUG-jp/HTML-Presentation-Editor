@@ -4315,7 +4315,7 @@ test('98 画像の角から縦横比を保って拡大・縮小し、履歴と�
 test('99 画像ドラッグの中止・未反映入力の保護・枠付き画像の寸法', async page => {
   const png = await imageData(page, 'image/png', 120, 60);
   const raw = html('<img id="resizeImage" src="' + png +
-    '" style="display:block;box-sizing:border-box;padding:2px;border:2px solid">');
+    '" style="display:block;box-sizing:border-box;padding:2px;border:2px solid;max-width:200px">');
   const handle = preview(page).locator(imageResizeOverlay + ' button');
   const ghost = preview(page).locator(imageResizeOverlay + ' [data-ghost]');
   await paste(page, raw);
@@ -4345,6 +4345,24 @@ test('99 画像ドラッグの中止・未反映入力の保護・枠付き画�
   const rect = await preview(page).locator('#resizeImage').boundingBox();
   assert.deepEqual([rect.width, rect.height], [168, 88]);
   await history(page, 1, 0);
+
+  const before = await source(page);
+  const image = preview(page).locator('#resizeImage');
+  const beforeStyle = await image.getAttribute('style');
+  await previewImageResize(page, 1, 80, 40, '248 × 128 px');
+  await page.mouse.up();
+  await status(page, 'imageStatus', /指定寸法にできないため.*中止/);
+  assert.equal(await source(page), before);
+  assert.equal(await image.getAttribute('style'), beforeStyle);
+  const unchanged = await image.boundingBox();
+  assert.deepEqual([unchanged.width, unchanged.height], [168, 88]);
+  await history(page, 1, 0);
+  await previewImageResize(page, 1, -40, -20, '128 × 68 px');
+  await page.mouse.up();
+  await status(page, 'imageStatus', /画像を反映しました/);
+  const resized = await image.boundingBox();
+  assert.deepEqual([resized.width, resized.height], [128, 68]);
+  await history(page, 2, 0);
 });
 
 async function main() {
