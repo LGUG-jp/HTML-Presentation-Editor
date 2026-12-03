@@ -4198,7 +4198,9 @@ test('96 後続ページの段落直後への画像挿入・自動選択・履�
   const png = await imageData(page, 'image/png', 40, 20);
   const target = '<p><strong id="target">同じ文章</strong></p>';
   const rest = '<p>次の段落</p>'.repeat(85);
-  const raw = staticDeck('<p>同じ文章</p><!-- </p> -->' + target + rest)
+  const css = '<style>.slide{display:none;width:700px;height:1450px;box-sizing:border-box;padding:16px}' +
+    '.slide.on{display:flex;flex-direction:column;gap:1px}.slide p{font-size:12px;line-height:14px;margin:0}</style>';
+  const raw = staticDeck('<p>同じ文章</p><!-- </p> -->' + target + rest, css)
     .replace(/\n/g, '\r\n');
   await loadPayload(page, 'insert-image.html', raw);
   await staticPage(page, 1, 3);
@@ -4211,7 +4213,7 @@ test('96 後続ページの段落直後への画像挿入・自動選択・履�
   await status(page, 'selKindText', /画像/);
   await staticPage(page, 2, 3);
   const image = preview(page).locator('p:has(> #target) + img');
-  const tag = '<img alt="" src="' + png + '">';
+  const tag = '<img alt="" src="' + png + '" style="width: 40px; height: auto; aspect-ratio: auto; box-sizing: content-box;">';
   const inserted = raw.replace(target, '$&' + tag);
   assert.equal(await source(page), inserted);
   assert.equal(await image.getAttribute('src'), png);
@@ -4221,7 +4223,7 @@ test('96 後続ページの段落直後への画像挿入・自動選択・履�
   await click(page, 'imageApply');
   await status(page, 'imageStatus', /画像を反映しました/);
   assert.deepEqual(await image.evaluate(el => [el.width, el.height]), [80, 40]);
-  const resized = inserted.replace(tag, tag.slice(0, -1) + ' style="width: 80px; height: auto; aspect-ratio: auto;">');
+  const resized = inserted.replace(tag, tag.slice(0, -2) + ' width: 80px; height: auto; aspect-ratio: auto;">');
   for (const [action, expected] of [['undo', inserted], ['undo', raw], ['redo', inserted], ['redo', resized]]) {
     await click(page, action);
     await staticPage(page, 2, 3);
@@ -4530,10 +4532,102 @@ test('102 コメント・スクリプト中の開始タグ候補と大容量時�
   assert.deepEqual(result.limits,[8,4]);
 });
 
+test('103 画像の自動縮小・ページ寸法と後続要素の保持・余白不足の取消', async page => {
+  const css = '<style>.slide{display:none;width:640px;height:360px;box-sizing:border-box;padding:24px;overflow:hidden}' +
+    '.slide.on{display:block}.slot{width:248px;box-sizing:border-box;padding:10px}' +
+    '.slot p{margin:0 0 12px;font:20px/24px sans-serif}.slot img{display:block;margin:3px 0}</style>';
+  const raw = staticDeck('<div class="slot"><p id="target">画像の前</p><p id="tail">後続の段落</p></div>', css);
+  await loadPayload(page, 'image-fit.html', raw);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  const p = preview(page);
+  const slide = p.locator('.slide').nth(1);
+  const image = p.locator('#target + img');
+  const bounds = await slide.evaluate(el => [el.offsetWidth, el.offsetHeight]);
+  const wide = await imageData(page, 'image/png', 1000, 250);
+  const tall = await imageData(page, 'image/png', 120, 1000);
+  const bytes = data => Buffer.from(data.split(',')[1], 'base64');
+  const assertFit = async (naturalWidth, naturalHeight) => {
+    assert.deepEqual(await slide.evaluate(el => [el.offsetWidth, el.offsetHeight]), bounds);
+    const fit = await image.evaluate(el => {
+      const rect = el.getBoundingClientRect(), tail = el.nextElementSibling.getBoundingClientRect();
+      const slot = el.parentElement.getBoundingClientRect(), slide = el.closest('.slide').getBoundingClientRect();
+      return { width: rect.width, height: rect.height, style: el.style.width,
+        withinWidth: rect.left >= slot.left + 10 && rect.right <= slot.right - 10,
+        withinHeight: rect.bottom <= tail.top && tail.bottom <= slide.bottom - 24 };
+    });
+    assert.ok(fit.width > 0 && fit.width < naturalWidth, JSON.stringify(fit));
+    assert.ok(Math.abs(fit.height - fit.width * naturalHeight / naturalWidth) <= 1 / 32, JSON.stringify(fit));
+    assert.equal(fit.withinWidth && fit.withinHeight, true, JSON.stringify(fit));
+    return fit.style;
+  };
+  await pick(page, '#target', '画像の前');
+  await chooseInsertedImage(page, bytes(wide));
+  await status(page, 'status', /画像を挿入しました/);
+  assert.equal(await assertFit(1000, 250), '228px');
+  await history(page, 1, 0);
+  await click(page, 'undo');
+  await staticPage(page, 2, 3);
+  await pick(page, '#target', '画像の前');
+  await chooseInsertedImage(page, bytes(tall));
+  await status(page, 'status', /画像を挿入しました/);
+  const tallWidth = await assertFit(120, 1000);
+  const fitted = await source(page);
+  assert.ok(fitted.includes('style="width: ' + tallWidth));
+  await history(page, 1, 0);
+
+  await click(page, 'undo');
+  await staticPage(page, 2, 3);
+  await field(page, 'zoomLevel').selectOption('0.5');
+  await p.locator('#target').evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  await until(async () => {
+    const { x, y } = await framePoint(page, '#target', 0.5);
+    await page.mouse.click(x, y);
+    assert.equal(await field(page, 'value').inputValue(), '画像の前');
+  });
+  await chooseInsertedImage(page, bytes(tall));
+  await status(page, 'status', /画像を挿入しました/);
+  assert.equal(await assertFit(120, 1000), tallWidth);
+  assert.equal(await source(page), fitted);
+  await click(page, 'undo');
+  await staticPage(page, 2, 3);
+
+  const full = html('<section class="slide" style="height:80px;overflow:hidden">' +
+    '<p id="full" style="height:40px;margin:0">画像の前</p><p style="height:40px;margin:0">後続の段落</p></section>');
+  await paste(page, full);
+  await field(page, 'zoomLevel').selectOption('1');
+  await pick(page, '#full', '画像の前');
+  await manualMode(page);
+  await field(page, 'value').fill('変更後の文章');
+  await click(page, 'apply');
+  await history(page, 1, 0);
+  await click(page, 'undo');
+  await ready(page);
+  await history(page, 0, 1);
+  await pick(page, '#full', '画像の前');
+  await chooseInsertedImage(page, bytes(tall));
+  await status(page, 'imageInsertStatus', /余白がありません/);
+  await ready(page);
+  assert.equal(await p.locator('img').count(), 0);
+  assert.equal(await source(page), full);
+  await history(page, 0, 1);
+
+  const transformed = full.replace('height:80px', 'height:240px;transform:scale(0.9)');
+  await paste(page, transformed);
+  await pick(page, '#full', '画像の前');
+  await chooseInsertedImage(page, bytes(wide));
+  await status(page, 'imageInsertStatus', /寸法や画像の収まりを確認できない/);
+  await ready(page);
+  assert.equal(await p.locator('img').count(), 0);
+  assert.equal(await source(page), transformed);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '93', '96', '97', '98', '99', '100', '101', '102']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '93', '96', '97', '98', '99', '100', '101', '102', '103']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
