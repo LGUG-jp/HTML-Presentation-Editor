@@ -4630,6 +4630,34 @@ test('103 画像の自動縮小・ページ寸法と後続要素の保持・余�
   assert.equal(await p.locator('img').count(), 0);
   assert.equal(await source(page), transformed);
   await history(page, 0, 0);
+
+  const faded = full.replace('height:80px', 'height:240px')
+    .replace('<section', '<style>.slide:has(img)>div{opacity:0}</style><section')
+    .replace('<p style="height:40px;margin:0">後続の段落</p>', '<div><p style="height:40px;margin:0">後続の段落</p></div>');
+  await paste(page, faded);
+  await pick(page, '#full', '画像の前');
+  await chooseInsertedImage(page, bytes(wide));
+  await status(page, 'imageInsertStatus', /余白がありません/);
+  await ready(page);
+  assert.equal(await p.locator('img').count(), 0);
+  assert.equal(await source(page), faded);
+  await history(page, 0, 0);
+  assert.equal(await p.locator('.slide > div').evaluate(el => getComputedStyle(el).opacity), '1');
+
+  const footer = html('<style>.slide{position:relative;width:360px;height:240px;overflow:hidden;font:20px/24px sans-serif}' +
+    '.slide p{margin:0}.slide img{display:block}.slide footer{position:absolute;top:112px;left:0}</style>' +
+    '<section class="slide"><p id="anchor">画像の前</p><p id="follow">後続の段落</p><footer>固定のフッター</footer></section>');
+  await paste(page, footer);
+  await pick(page, '#anchor', '画像の前');
+  await chooseInsertedImage(page, bytes(tall));
+  await insertedImage(page);
+  const textBoxes = await p.locator('.slide').evaluate(el => ['#follow', 'footer'].map(selector => {
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector(selector));
+    const { top, bottom } = range.getBoundingClientRect();
+    return { top, bottom };
+  }));
+  assert.ok(textBoxes[0].bottom <= textBoxes[1].top + 1 / 32, JSON.stringify(textBoxes));
 });
 
 async function main() {

@@ -2526,7 +2526,7 @@ function validScrollSnapshot(v){
     // Work in iframe CSS pixels. The frame viewport is used as the minimum
     // canvas for a plain HTML document with an auto-height body.
     function layout(){
-     const styles=new Map(),clips=new Map();
+     const styles=new Map(),clips=new Map(),opacity=new Map(),rects=new Map();
      const style=el=>{
       if(!styles.has(el))styles.set(el,getComputedStyle(el));
       return styles.get(el);
@@ -2548,13 +2548,21 @@ function validScrollSnapshot(v){
       clips.set(el,area);
       return area;
      }
+     function transparent(el){
+      if(!el)return false;
+      if(!opacity.has(el))opacity.set(el,Number(style(el).opacity)===0||transparent(el.parentElement));
+      return opacity.get(el);
+     }
      const range=document.createRange();
      function visibleRects(node){
+      if(rects.has(node))return rects.get(node);
       const text=node.nodeType===Node.TEXT_NODE,el=text?node.parentElement:node;
-      if(style(el).visibility!=='visible')return [];
+      if(style(el).visibility!=='visible'||transparent(el))return [];
       if(text)range.selectNodeContents(node);
       const region=clip(text?el:el.parentElement);
-      return Array.from(text?range.getClientRects():el.getClientRects(),r=>intersect(r,region));
+      const visible=Array.from(text?range.getClientRects():el.getClientRects(),r=>intersect(r,region));
+      rects.set(node,visible);
+      return visible;
      }
      return {bounds,content,style,clip,visibleRects};
     }
@@ -2571,6 +2579,17 @@ function validScrollSnapshot(v){
       const rects=base.visibleRects(node);
       if(rects.some(positive))visible.push([node,rects]);
      }
+     const foreground=node=>node.nodeType===Node.TEXT_NODE||node.matches('img,svg,canvas,video');
+     const positioned=new Map();
+     function outOfFlow(el){
+      if(!el||el===root)return false;
+      if(!positioned.has(el))positioned.set(el,['absolute','fixed'].includes(base.style(el).position)||outOfFlow(el.parentElement));
+      return positioned.get(el);
+     }
+     // A fixed or absolutely positioned footer does not reserve flow space.
+     // Keep moved text and graphics from newly overlapping its visible content.
+     const underPositioned=visible.filter(([node])=>foreground(node)&&outOfFlow(node.nodeType===Node.TEXT_NODE?node.parentElement:node));
+     const anchoredNodes=new Set(underPositioned.map(([node])=>node));
      reconnect();
      // Rotated, masked or otherwise nonrectangular insertion regions cannot
      // be verified by CSS rectangles. Keep the original document in that case.
@@ -2593,15 +2612,26 @@ function validScrollSnapshot(v){
        !inside(rect,contentBox(parent.getBoundingClientRect(),current.style(parent))))return false;
       return visible.every(([node,oldRects])=>{
        const rects=current.visibleRects(node);
-       const foreground=node.nodeType===Node.TEXT_NODE||node.matches('img,svg,canvas,video');
        return oldRects.every((old,i)=>{
         if(!positive(old))return true;
         const r=rects[i];
         if(!r||old.width>r.width+epsilon||old.height>r.height+epsilon||
          inside(old,base.content)&&!inside(r,current.content))return false;
-        if(!foreground)return true;
+        if(!foreground(node))return true;
         const overlap=intersect(r,rect);
-        return overlap.width<=epsilon||overlap.height<=epsilon;
+        if(overlap.width>epsilon&&overlap.height>epsilon)return false;
+        if(anchoredNodes.has(node))return true;
+        return underPositioned.every(([anchor,oldAnchorRects])=>{
+         const anchorRects=current.visibleRects(anchor);
+         return oldAnchorRects.every((oldAnchor,j)=>{
+          const after=anchorRects[j];
+          if(!positive(oldAnchor)||!after)return true;
+          const covered=intersect(r,after);
+          if(covered.width<=epsilon||covered.height<=epsilon)return true;
+          const before=intersect(old,oldAnchor);
+          return covered.width<=before.width+epsilon&&covered.height<=before.height+epsilon;
+         });
+        });
        });
       });
      }
