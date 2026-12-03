@@ -1475,7 +1475,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    cancelResize();
    if(sameRect){
     if(grant.target.kind==='image'){
-     try{commitImage(null,'width',d.width+'px')}
+     try{commitImage(null,'width',d.width+'px',true)}
      catch(err){$('imageStatus').textContent=err.message}
     }else{
      const values={};
@@ -1857,7 +1857,7 @@ function patchDesign(s,index,oldText,pairs){
   }catch(err){if(imageReading===request)$('imageStatus').textContent=err.message}
   finally{if(imageReading===request){imageReading=null;refreshEditState()}}
  }
- function commitImage(src,axis,value){
+ function commitImage(src,axis,value,dragResize=false){
   const other=axis==='width'?'height':'width';
   let style=null,old;
   const patch=patchLocatedAttributes(source,selected,base=>{
@@ -1872,10 +1872,10 @@ function patchDesign(s,index,oldText,pairs){
   });
   if(patch.next===source){clearImage();refreshEditState();$('imageStatus').textContent='変更はありません。';return}
   const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
-  pending={kind:'image',seq,next:patch.next,before:source,id:selected.id,range:patch.range,timer:setTimeout(()=>render('画像の応答がないため中止しました。',false,previewScroll),5000)};
+  pending={kind:'image',dragResize,seq,next:patch.next,before:source,id:selected.id,range:patch.range,timer:setTimeout(()=>render('画像の応答がないため中止しました。',false,previewScroll),5000)};
   refresh();
   $('imageStatus').textContent='画像を確認中…';
-  frame.contentWindow.postMessage({key:session,kind:'image',id:selected.id,old,src,style,axis,value,seq},'*');
+  frame.contentWindow.postMessage({key:session,kind:'image',id:selected.id,old,src,style,axis,value,seq,dragResize},'*');
  }
 function applyDesign(){
   if(editingBlocked()||!designableSelection()||!ready||pending||textDirty()||codeDirty()||tableDirty()||tableComposing||rendered!==source)return; textGroup=null;codeGroup=null;
@@ -2339,6 +2339,11 @@ function validScrollSnapshot(v){
      const ratio=decoded.naturalWidth/decoded.naturalHeight;
      matches=Math.abs((d.axis==='width'?w:h)-parseFloat(d.value))<=1/64&&Math.abs(w-horizontal-(h-vertical)*ratio)<=0.04*(1+ratio);
     }
+    // A drag promises the indicated size. Do not keep a CSS change that cannot achieve it.
+    if(d.dragResize===true&&!matches){
+     if(d.old.style===null)el.removeAttribute('style');
+     else el.setAttribute('style',d.old.style);
+    }
     restoreScroll(position);snapshot();metrics();
     send('image-patched',{seq:d.seq,id:d.id,matches});
    }
@@ -2591,6 +2596,11 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    clearTimeout(pending.timer);
    if(source!==pending.before||!selected||selected.id!==pending.id){render('変更状態が一致しないため中止しました。',false,previewScroll);return}
    if(d.id!==pending.id){render('変更対象が一致しないため中止しました。',false,previewScroll);return}
+    if(pending.kind==='image'&&pending.dragResize&&d.matches!==true){
+     pending=null;refresh();
+     $('imageStatus').textContent='既存CSSやレイアウトの制約により指定寸法にできないため、画像のサイズ変更を中止しました。';
+     return;
+    }
     commitChange(pending.next);rendered=source;
     if(pending.range){selected.range=pending.range;selected.source=source;$('status').textContent=''}
     updateSelectionStyle(d.current);
