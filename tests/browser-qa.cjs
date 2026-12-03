@@ -4138,6 +4138,111 @@ test('95 資料右下のページ送りと倍率操作の非重複',async page=>
   assert.deepEqual(await download(page,'zoom-overlap-demo-edited.html'),Buffer.from(raw));
 });
 
+async function chooseInsertedImage(page, buffer, name = 'new.png') {
+  const chooser = page.waitForEvent('filechooser');
+  await click(page, 'imageInsertPick');
+  await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer });
+}
+
+test('96 後続ページの段落直後への画像挿入・自動選択・履歴・別名保存', async page => {
+  const png = await imageData(page, 'image/png', 40, 20);
+  const target = '<p><strong id="target">同じ文章</strong></p>';
+  const rest = '<p>次の段落</p>'.repeat(85);
+  const raw = staticDeck('<p>同じ文章</p><!-- </p> -->' + target + rest)
+    .replace(/\n/g, '\r\n');
+  await loadPayload(page, 'insert-image.html', raw);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  await pick(page, '#target', '同じ文章');
+  await status(page, 'imageInsertHint', /選択箇所を含む段落の直後/);
+  await chooseInsertedImage(page, Buffer.from(png.split(',')[1], 'base64'));
+  await status(page, 'status', /画像を挿入しました/);
+  await status(page, 'selKindText', /画像/);
+  await staticPage(page, 2, 3);
+  const image = preview(page).locator('p:has(> #target) + img');
+  const tag = '<img alt="" src="' + png + '">';
+  const inserted = raw.replace(target, '$&' + tag);
+  assert.equal(await source(page), inserted);
+  assert.equal(await image.getAttribute('src'), png);
+  await history(page, 1, 0);
+
+  await field(page, 'imageSize').fill('80');
+  await click(page, 'imageApply');
+  await status(page, 'imageStatus', /画像を反映しました/);
+  assert.deepEqual(await image.evaluate(el => [el.width, el.height]), [80, 40]);
+  const resized = inserted.replace(tag, tag.slice(0, -1) + ' style="width: 80px; height: auto; aspect-ratio: auto;">');
+  for (const [action, expected] of [['undo', inserted], ['undo', raw], ['redo', inserted], ['redo', resized]]) {
+    await click(page, action);
+    await staticPage(page, 2, 3);
+    assert.equal(await source(page), expected);
+  }
+  const saved = await download(page, 'insert-image-edited.html');
+  assert.deepEqual(saved, Buffer.from(resized));
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'insert-image-edited.html', saved)]);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  assert.equal(await image.getAttribute('src'), png);
+  assert.deepEqual(await image.evaluate(el => [el.width, el.height]), [80, 40]);
+
+  const before = '<!-- ' + '</p>'.repeat(85) + ' -->';
+  const plain = '<p id="plain">普通の段落</p>';
+  const withComment = html(before + plain + '<p>次の段落</p>');
+  await paste(page, withComment);
+  await pick(page, '#plain', '普通の段落');
+  await chooseInsertedImage(page, Buffer.from(png.split(',')[1], 'base64'));
+  await status(page, 'status', /画像を挿入しました/);
+  assert.equal(await source(page), withComment.replace(plain, '$&' + tag));
+});
+
+test('97 画像挿入のキャンセル・無効画像・容量超過・選択変更で正本を保持', async page => {
+  const png = await imageData(page, 'image/png', 20, 10);
+  const bytes = Buffer.from(png.split(',')[1], 'base64');
+  const raw = html('<p id="first">挿入候補</p><p id="other">別の段落</p>');
+  await paste(page, raw);
+  await pick(page, '#first', '挿入候補');
+  const chooser = page.waitForEvent('filechooser');
+  await click(page, 'imageInsertPick');
+  await (await chooser).setFiles([]);
+  assert.equal(await source(page), raw);
+  for (const [buffer, warning] of [
+    [Buffer.from('<svg/>'), /PNG・JPEG・WebP/],
+    [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), /デコードできません/],
+  ]) {
+    await chooseInsertedImage(page, buffer);
+    await status(page, 'imageInsertStatus', warning);
+    assert.equal(await source(page), raw);
+    await history(page, 0, 0);
+  }
+  const nearLimit = raw + '<!--' + 'a'.repeat(HTML_LIMIT - Buffer.byteLength(raw) - 12) + '-->';
+  await loadPayload(page, 'insert-limit.html', nearLimit);
+  await pick(page, '#first', '挿入候補');
+  await chooseInsertedImage(page, bytes);
+  await status(page, 'imageInsertStatus', /3MiB/);
+  assert.equal(await source(page), nearLimit);
+  await history(page, 0, 0);
+
+  await paste(page, raw);
+  await pick(page, '#first', '挿入候補');
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      return new Promise(resolve => { window.qaFinishInsert = resolve; }).then(() => read.call(this));
+    };
+  });
+  await chooseInsertedImage(page, bytes);
+  await status(page, 'imageInsertStatus', /確認中/);
+  await pick(page, '#other', '別の段落');
+  await page.evaluate(() => {
+    window.qaFinishInsert();
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert.equal(await source(page), raw);
+  assert.equal(await preview(page).locator('img').count(), 0);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
