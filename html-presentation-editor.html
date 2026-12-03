@@ -610,7 +610,7 @@ let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted
  let pagePlan=null,pageState=null,pageWanted=null,pageRequest=null,pageRevision=0;
  const editingBlocked=()=>pageRequest!==null||trusted&&(interactionMode!=='edit'||modeRequest!==null);
 // Editing history and source difference: independent of UI / preview.
-function makeHistory(maxEntries=40,maxBytes=8*1024*1024){
+function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
  const past=[],future=[];let bytes=0,lastGroup=null;
  const cost=v=>2*(v.removed.length+v.inserted.length)+64+(v.tablePath?.length||0)*8;
  // Detach short slices from the large source string (preserve even lone UTF-16 surrogates).

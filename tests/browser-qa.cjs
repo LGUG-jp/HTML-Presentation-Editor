@@ -768,7 +768,9 @@ test('21 履歴の件数・容量上限と差分区間', async (page) => {
     for (let i = 0; i < 45; i++) entries.commit(String(i), String(i + 1));
     let earliest = '45';
     const full = entries.state();
-    for (let i = 0; i < 40; i++) earliest = entries.undo(earliest);
+    for (let i = 0; i < 20; i++) earliest = entries.undo(earliest);
+    const exhausted=entries.undo(earliest)===null;
+    const redoCount=entries.state().redo;
     const limited = makeHistory(40, 200);
     limited.commit('a'.repeat(50), 'b'.repeat(50));
     limited.commit('b'.repeat(50), 'c'.repeat(50));
@@ -801,10 +803,12 @@ test('21 履歴の件数・容量上限と差分区間', async (page) => {
     const mismatch=makeHistory();
     mismatch.commit('a','b');
     let refused=false;try{mismatch.undo('c')}catch{refused=mismatch.state().undo===1}
-    return { full, earliest, capacity, oversized, ranges,compact,groupedUndo,groupedRedo,beforeRevert,afterRevert,prior,oldRedo,branched,refused };
+    return { full, earliest, exhausted, redoCount, capacity, oversized, ranges,compact,groupedUndo,groupedRedo,beforeRevert,afterRevert,prior,oldRedo,branched,refused };
   });
-  assert.equal(result.full.undo, 40);
-  assert.equal(result.earliest, '5');
+  assert.equal(result.full.undo, 20);
+  assert.equal(result.earliest, '25');
+  assert.equal(result.exhausted,true);
+  assert.equal(result.redoCount,20);
   assert.equal(result.capacity.undo, 1);
   assert.equal(result.oversized.undo, 1);
   assert.equal(result.ranges, true);
