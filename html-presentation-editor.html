@@ -426,6 +426,12 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
    <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
   </section>
+  <section id="imageInsertPanel" class="card" aria-label="画像の挿入" hidden>
+   <div class="row"><button id="imageInsertPick" type="button" aria-describedby="imageInsertHint"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を挿入</button></div>
+   <p id="imageInsertHint" class="msg">選択した段落の直後に挿入（PNG・JPEG・WebP）</p>
+   <input id="imageInsertFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
+   <p id="imageInsertStatus" class="msg" role="status"></p>
+  </section>
   <section id="tablePanel" class="card" aria-labelledby="tableHead" hidden>
    <div class="cardHead" id="tableHead"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>表</div>
    <p id="tablePosition" class="msg"></p>
@@ -693,11 +699,12 @@ function refreshEditState(){const h=editHistory.state(),busy=!!pending||!!pageRe
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
  $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
+  if(pending?.imageIndex!=null)$('value').readOnly=true;
   const switching=!!modeRequest&&modeRequest.timer!==null,modeLocked=!ready||busy||textComposing||codeComposing||tableComposing||!!imageReading||switching;
   for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){$(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);$(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode))}
   const pageLocked=trusted||!ready||!pageState||busy||textComposing||codeComposing||tableComposing||!!imageReading;
    $('pagePrev').disabled=pageLocked||pageState?.index===0;$('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
-   $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();syncChrome();}
+   $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshImageInsertControls();syncChrome();}
 function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK())return;const transition={};const next=editHistory[direction](source,transition);if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
@@ -1281,6 +1288,25 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   for(const id of ['lineBefore','lineAfter','lineDelete'])$(id).disabled=lineBlocked();
   $('lineDelete').hidden=selected?.kind!=='line';
  }
+ // Verify a sibling insertion against the parsed document before changing the original text.
+ function locateAfterTag(s,doc,el,span,probe,label){
+  el.after(probe);
+  if(el.localName==='hr')return span.end;
+  const pattern=new RegExp('</'+el.localName+'[\\t\\n\\f\\r ]*>','gi');
+  pattern.lastIndex=span.end;
+  const markup=probe.outerHTML,limit=Math.min(80,Math.floor(8*MAX/s.length));
+  let attempts=0, end=null, match;
+  while((match=pattern.exec(s))){
+   if(++attempts>limit)throw Error(label+'の挿入位置を安全に特定できません。');
+   const candidate=s.slice(0,pattern.lastIndex)+markup+s.slice(pattern.lastIndex);
+   let trial;try{trial=parse(candidate)}catch{continue}
+   if(!doc.isEqualNode(trial))continue;
+   if(end!==null)throw Error('挿入位置の候補が複数あります。');
+   end=pattern.lastIndex;
+  }
+  if(end===null)throw Error(label+'の位置を特定できません。終了タグを確認してください。');
+  return end;
+ }
  function patchLine(s,target,action){
   const doc=parse(s),elements=all(doc),el=elements[target.index];
   if(!lineAllowed(el)||el.localName!==target.tag||targetKind(el)!==target.kind)throw Error('区切り線を安全に操作できない位置です。');
@@ -1295,27 +1321,10 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    next=s.slice(0,span.start)+s.slice(span.end);
   }else if(action==='before'||action==='after'){
    const node=doc.createElement('hr');
-   if(action==='before'){el.before(node);next=s.slice(0,span.start)+'<hr>'+s.slice(span.start)}
-   else{
-    el.after(node);
-    // For a void element, its verified start-tag end is the insertion point.
-    if(el.localName==='hr')next=s.slice(0,span.end)+'<hr>'+s.slice(span.end);
-    else{
-     const pattern=new RegExp('</'+el.localName+'[\\t\\n\\f\\r ]*>','gi');
-     pattern.lastIndex=span.end;
-     const limit=Math.min(80,Math.floor(8*MAX/s.length));let attempts=0,m;
-     while((m=pattern.exec(s))){
-      if(++attempts>limit)throw Error('区切り線の挿入位置を安全に特定できません。');
-      const candidate=s.slice(0,pattern.lastIndex)+'<hr>'+s.slice(pattern.lastIndex);
-      let trial;try{trial=parse(candidate)}catch{continue}
-      if(!doc.isEqualNode(trial))continue;
-      if(next!==null)throw Error('挿入位置の候補が複数あります。');
-      next=candidate;
-     }
-    }
-   }
+   if(action==='before')el.before(node);
+   const at=action==='before'?span.start:locateAfterTag(s,doc,el,span,node,'区切り線');
+   next=s.slice(0,at)+'<hr>'+s.slice(at);
   }else throw Error('区切り線の操作を確認してください。');
-  if(next===null)throw Error('区切り線の位置を特定できません。終了タグを確認してください。');
   validateInput(next);
   if(!doc.isEqualNode(parse(next)))throw Error('区切り線以外のHTML構造が変化するため中止しました。');
   return {next,path,index:'body'};
@@ -1486,13 +1495,15 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    $('tableStatus').textContent=err.message;refreshEditState();
   }
  }
- function beginTableChange({next,path,index,sizePairs=null},target,borders){
+ function beginTableChange({next,path,index,sizePairs=null,imageIndex=null},target,borders){
    const model=previewModel(source,attr);
    const expected=index==='body'?model.doc.body.outerHTML:model.elements[index].outerHTML;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
-   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,line:index==='body',
+   const label=imageIndex!==null?'画像':index==='body'?'区切り線':'表';
+   const statusId=imageIndex!==null?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
+   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,imageIndex,
     timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため変更を中止しました。'),2500)};
-   $(index==='body'?'lineStatus':'tableStatus').textContent=index==='body'?'区切り線の位置を照合しています。':'表を照合しています。';
+   $(statusId).textContent=index==='body'?label+'の位置を照合しています。':'表を照合しています。';
    refresh();
    frame.contentWindow.postMessage({key:session,kind:'check-table',id:String(index),seq},'*');
  }
@@ -1501,7 +1512,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   if(change?.kind!=='table')return;
   clearTimeout(change.timer);
   pending=null;
-  $(change.line?'lineStatus':'tableStatus').textContent=message;
+  $(change.statusId).textContent=message;
   if(change.phase==='render'){
    startPreview(source,message,change.position);
   }
@@ -1511,19 +1522,22 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   const change=pending;
   if(change.phase==='check'&&d.kind==='table-checked'&&d.seq===change.seq){
    if(typeof d.markup!=='string'||d.markup!==change.expected||source!==change.before||selected!==change.target){
-    rejectTableChange(change.line?'表示中の資料と元ソースが一致しないため中止しました。':'表示中の表と元ソースが一致しないため中止しました。');return;
+    rejectTableChange('表示中の'+(change.index==='body'?'資料':'表')+'と元ソースが一致しないため中止しました。');return;
    }
    clearTimeout(change.timer);
    change.phase='render';
    change.position=validScrollSnapshot(d.position)?d.position:previewScroll;
    change.timer=setTimeout(()=>rejectTableChange('変更後のプレビューを確認できないため中止しました。'),2500);
    try{
-    change.expected=startPreview(change.next,change.sizePairs?'表のサイズを反映しました。プレビューを再読み込みしました。':change.line?'区切り線を反映しました。プレビューを再読み込みしました。':change.borders?'罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。':'表を反映しました。プレビューを再読み込みしました。',
+    const message=change.imageIndex!==null?'画像を挿入しました。右の［画像］でサイズを調整できます。':
+     change.borders?'罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。':
+     (change.sizePairs?'表のサイズ':change.label)+'を反映しました。プレビューを再読み込みしました。';
+    change.expected=startPreview(change.next,message,
      tableScrollPosition(change.position,change.path),change.index);
    }catch(err){rejectTableChange(err.message)}
   }else if(change.phase==='render'&&d.kind==='ready'){
    if(typeof d.table!=='string'||d.table!==change.expected||source!==change.before||selected!==change.target){
-    rejectTableChange(change.line?'変更後の区切り線を確認できないため中止しました。':'変更後の表を確認できないため中止しました。');return;
+    rejectTableChange('変更後の'+change.label+'を確認できないため中止しました。');return;
    }
    if(change.sizePairs&&!validTableDimensions(d.size)){
     rejectTableChange('変更後の表の寸法を確認できないため中止しました。');return;
@@ -1536,6 +1550,10 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    commitChange(change.next,null,change.path);
    rendered=source;pending=null;ready=true;
    clearSelection(sizeMessage||readyMessage);
+   if(change.imageIndex!==null){
+    acceptSelection({id:String(change.imageIndex),selection:'image',value:null,revision:pageRevision});
+    if(selected?.kind==='image')$('status').textContent=readyMessage;
+   }
    refresh();
   }
  }
@@ -1607,7 +1625,7 @@ function designValue(spec,raw){
  }
  function designInput(){const pairs=[];for(const spec of selected.kind==='box'?boxStyleSpec:textStyleSpec){const el=$(spec[0]);if(el.validity?.badInput)throw Error('数値を確認してください。');const v=designValue(spec,el.value);if(v)pairs.push([spec[1],v])}return [...pairs,...borderInput()]}
 function designDirty(){return borderDirty()||imageDirty()||styleSpec.some(spec=>$(spec[0]).value!==''||$(spec[0]).validity?.badInput)}
- function clearDesign(){clearImage();clearBorder();for(const spec of styleSpec)$(spec[0]).value='';$('styleStatus').textContent=designableSelection()?'変更したい項目だけ入力してください。':'文章または箱を選択してください。'}
+ function clearDesign(){clearImage();clearImageInsert();clearBorder();for(const spec of styleSpec)$(spec[0]).value='';$('styleStatus').textContent=designableSelection()?'変更したい項目だけ入力してください。':'文章または箱を選択してください。'}
 function styleAttrEscape(v){return v.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
 // Only simple CSS declaration lists are accepted. Reject comments, escapes, functions,
 // custom properties and !important rather than guessing where a declaration ends.
@@ -1730,6 +1748,61 @@ function patchDesign(s,index,oldText,pairs){
   const parts=[];
   for(let offset=0;offset<bytes.length;offset+=16384)parts.push(String.fromCharCode(...bytes.subarray(offset,offset+16384)));
   return 'data:image/'+mime+';base64,'+btoa(parts.join(''));
+ }
+ let imageInsertRequest=null;
+ function imageInsertScope(){return !trusted&&selected?.tag==='p'}
+ function imageInsertBlocked(){
+  return !imageInsertScope()||!ready||!!pending||editingBlocked()||rendered!==source||draftDirty()||textComposing||codeComposing;
+ }
+ function refreshImageInsertControls(){
+  $('imageInsertPanel').hidden=!imageInsertScope();
+  $('imageInsertPick').disabled=imageInsertBlocked();
+ }
+ function clearImageInsert(){imageInsertRequest=null;$('imageInsertStatus').textContent=''}
+ function patchImageInsert(s,target,src){
+  const doc=parse(s),el=all(doc)[target.index];
+  if(el?.localName!=='p'||el.namespaceURI!=='http://www.w3.org/1999/xhtml'||el.closest(excluded))
+   throw Error('画像を挿入する段落を確認できません。');
+  const span=locateStartTag(s,doc,target.index,el);
+  const image=doc.createElement('img');
+  image.alt='';
+  // Locate the end of the paragraph without reparsing the image data for each candidate.
+  const end=locateAfterTag(s,doc,el,span,image,'画像');
+  image.src=src;
+  if(targetKind(image)!=='image')throw Error('この段落の直後には編集可能な画像を挿入できません。');
+  const next=s.slice(0,end)+image.outerHTML+s.slice(end);
+  checkHtmlSize(next,editSizeError);
+  validateInput(next);
+  if(!doc.isEqualNode(parse(next)))throw Error('画像以外のHTML構造が変化するため中止しました。');
+  const imageIndex=all(doc).indexOf(image);
+  // The newly inserted image must also work with the existing start-tag editor.
+  locateStartTag(next,doc,imageIndex,image);
+  return {next,path:tableElementPath(el.parentElement),index:'body',imageIndex};
+ }
+ function currentImageInsert(request){
+  return request===imageInsertRequest&&selected===request.target&&source===request.before&&
+   session===request.session&&loadEpoch===request.loadEpoch&&!imageInsertBlocked();
+ }
+ async function insertImageFile(file,request){
+  const status=$('imageInsertStatus'),checking='画像を確認中…';
+  try{
+   if(!currentImageInsert(request))return;
+   status.textContent=checking;
+   const src=await readImageFile(file);
+   if(!currentImageInsert(request))return;
+   const decoded=new Image();
+   decoded.src=src;
+   try{await decoded.decode()}catch{throw Error('画像をデコードできません。')}
+   if(!currentImageInsert(request))return;
+   beginTableChange(patchImageInsert(request.before,request.target,src),request.target,false);
+  }catch(err){
+   if(currentImageInsert(request))status.textContent=err.message;
+  }finally{
+   if(imageInsertRequest===request){
+    imageInsertRequest=null;
+    if(status.textContent===checking)status.textContent='';
+   }
+  }
  }
  async function applyImage(){
   if(selected?.kind!=='image'||!ready||pending||codeDirty()||imageReading||!imageDirty())return;
@@ -2622,6 +2695,18 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
  });
  $('imageClear').onclick=()=>{clearImage();refreshEditState()};
  $('imageApply').onclick=()=>{if(validFields($('imageFields'),'imageStatus'))applyImage()};
+ $('imageInsertPick').onclick=()=>{
+  if(imageInsertBlocked())return;
+  clearImageInsert();
+  imageInsertRequest={target:selected,before:source,session,loadEpoch};
+  $('imageInsertFile').click();
+ };
+ $('imageInsertFile').addEventListener('change',e=>{
+  const file=e.target.files[0],request=imageInsertRequest;
+  e.target.value='';
+  if(file&&request)void insertImageFile(file,request);
+ });
+ $('imageInsertFile').addEventListener('cancel',clearImageInsert);
  for(const button of tableActions)button.onclick=()=>applyTableAction(button.dataset.tableAction);
  $('tablePick').onclick=()=>{
   const row=$('tableRowNumber'),column=$('tableColumnNumber');
@@ -2845,6 +2930,6 @@ window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.content
 setZoom(1);
 // Message tone is derived from the existing message text, for display only.
 function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|クリアしてから|許可されませんでした|変わりました|異なる場合|表示が指定と異なります|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
-for(const id of ['status','styleStatus','codeStatus','imageStatus','tableStatus','tablePosition','lineStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
+for(const id of ['status','styleStatus','codeStatus','imageStatus','imageInsertStatus','tableStatus','tablePosition','lineStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
 render();
 </script></body></html>
