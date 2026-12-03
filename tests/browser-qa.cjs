@@ -4146,21 +4146,23 @@ async function chooseInsertedImage(page, buffer, name = 'new.png') {
 
 test('96 後続ページの段落直後への画像挿入・自動選択・履歴・別名保存', async page => {
   const png = await imageData(page, 'image/png', 40, 20);
-  const raw = staticDeck('<p id="before">同じ文章</p><!-- </p> --><p id="target">同じ文章</p><p id="after">次の段落</p>')
+  const target = '<p><strong id="target">同じ文章</strong></p>';
+  const rest = '<p>次の段落</p>'.repeat(85);
+  const raw = staticDeck('<p>同じ文章</p><!-- </p> -->' + target + rest)
     .replace(/\n/g, '\r\n');
   await loadPayload(page, 'insert-image.html', raw);
   await staticPage(page, 1, 3);
   await click(page, 'pageNext');
   await staticPage(page, 2, 3);
   await pick(page, '#target', '同じ文章');
-  await status(page, 'imageInsertHint', /選択した段落の直後/);
+  await status(page, 'imageInsertHint', /選択箇所を含む段落の直後/);
   await chooseInsertedImage(page, Buffer.from(png.split(',')[1], 'base64'));
   await status(page, 'status', /画像を挿入しました/);
   await status(page, 'selKindText', /画像/);
   await staticPage(page, 2, 3);
-  const image = preview(page).locator('#target + img');
+  const image = preview(page).locator('p:has(> #target) + img');
   const tag = '<img alt="" src="' + png + '">';
-  const inserted = raw.replace('<p id="target">同じ文章</p>', '$&' + tag);
+  const inserted = raw.replace(target, '$&' + tag);
   assert.equal(await source(page), inserted);
   assert.equal(await image.getAttribute('src'), png);
   await history(page, 1, 0);
@@ -4183,6 +4185,15 @@ test('96 後続ページの段落直後への画像挿入・自動選択・履�
   await staticPage(page, 2, 3);
   assert.equal(await image.getAttribute('src'), png);
   assert.deepEqual(await image.evaluate(el => [el.width, el.height]), [80, 40]);
+
+  const before = '<!-- ' + '</p>'.repeat(85) + ' -->';
+  const plain = '<p id="plain">普通の段落</p>';
+  const withComment = html(before + plain + '<p>次の段落</p>');
+  await paste(page, withComment);
+  await pick(page, '#plain', '普通の段落');
+  await chooseInsertedImage(page, Buffer.from(png.split(',')[1], 'base64'));
+  await status(page, 'status', /画像を挿入しました/);
+  assert.equal(await source(page), withComment.replace(plain, '$&' + tag));
 });
 
 test('97 画像挿入のキャンセル・無効画像・容量超過・選択変更で正本を保持', async page => {

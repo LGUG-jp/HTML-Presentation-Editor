@@ -428,7 +428,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
   </section>
   <section id="imageInsertPanel" class="card" aria-label="画像の挿入" hidden>
    <div class="row"><button id="imageInsertPick" type="button" aria-describedby="imageInsertHint"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を挿入</button></div>
-   <p id="imageInsertHint" class="msg">選択した段落の直後に挿入（PNG・JPEG・WebP）</p>
+   <p id="imageInsertHint" class="msg">選択箇所を含む段落の直後に挿入（PNG・JPEG・WebP）</p>
    <input id="imageInsertFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
    <p id="imageInsertStatus" class="msg" role="status"></p>
   </section>
@@ -1288,25 +1288,6 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   for(const id of ['lineBefore','lineAfter','lineDelete'])$(id).disabled=lineBlocked();
   $('lineDelete').hidden=selected?.kind!=='line';
  }
- // Verify a sibling insertion against the parsed document before changing the original text.
- function locateAfterTag(s,doc,el,span,probe,label){
-  el.after(probe);
-  if(el.localName==='hr')return span.end;
-  const pattern=new RegExp('</'+el.localName+'[\\t\\n\\f\\r ]*>','gi');
-  pattern.lastIndex=span.end;
-  const markup=probe.outerHTML,limit=Math.min(80,Math.floor(8*MAX/s.length));
-  let attempts=0, end=null, match;
-  while((match=pattern.exec(s))){
-   if(++attempts>limit)throw Error(label+'の挿入位置を安全に特定できません。');
-   const candidate=s.slice(0,pattern.lastIndex)+markup+s.slice(pattern.lastIndex);
-   let trial;try{trial=parse(candidate)}catch{continue}
-   if(!doc.isEqualNode(trial))continue;
-   if(end!==null)throw Error('挿入位置の候補が複数あります。');
-   end=pattern.lastIndex;
-  }
-  if(end===null)throw Error(label+'の位置を特定できません。終了タグを確認してください。');
-  return end;
- }
  function patchLine(s,target,action){
   const doc=parse(s),elements=all(doc),el=elements[target.index];
   if(!lineAllowed(el)||el.localName!==target.tag||targetKind(el)!==target.kind)throw Error('区切り線を安全に操作できない位置です。');
@@ -1321,10 +1302,27 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    next=s.slice(0,span.start)+s.slice(span.end);
   }else if(action==='before'||action==='after'){
    const node=doc.createElement('hr');
-   if(action==='before')el.before(node);
-   const at=action==='before'?span.start:locateAfterTag(s,doc,el,span,node,'区切り線');
-   next=s.slice(0,at)+'<hr>'+s.slice(at);
+   if(action==='before'){el.before(node);next=s.slice(0,span.start)+'<hr>'+s.slice(span.start)}
+   else{
+    el.after(node);
+    // For a void element, its verified start-tag end is the insertion point.
+    if(el.localName==='hr')next=s.slice(0,span.end)+'<hr>'+s.slice(span.end);
+    else{
+     const pattern=new RegExp('</'+el.localName+'[\\t\\n\\f\\r ]*>','gi');
+     pattern.lastIndex=span.end;
+     const limit=Math.min(80,Math.floor(8*MAX/s.length));let attempts=0,m;
+     while((m=pattern.exec(s))){
+      if(++attempts>limit)throw Error('区切り線の挿入位置を安全に特定できません。');
+      const candidate=s.slice(0,pattern.lastIndex)+'<hr>'+s.slice(pattern.lastIndex);
+      let trial;try{trial=parse(candidate)}catch{continue}
+      if(!doc.isEqualNode(trial))continue;
+      if(next!==null)throw Error('挿入位置の候補が複数あります。');
+      next=candidate;
+     }
+    }
+   }
   }else throw Error('区切り線の操作を確認してください。');
+  if(next===null)throw Error('区切り線の位置を特定できません。終了タグを確認してください。');
   validateInput(next);
   if(!doc.isEqualNode(parse(next)))throw Error('区切り線以外のHTML構造が変化するため中止しました。');
   return {next,path,index:'body'};
@@ -1750,7 +1748,7 @@ function patchDesign(s,index,oldText,pairs){
   return 'data:image/'+mime+';base64,'+btoa(parts.join(''));
  }
  let imageInsertRequest=null;
- function imageInsertScope(){return !trusted&&selected?.tag==='p'}
+ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragraphIndex)}
  function imageInsertBlocked(){
   return !imageInsertScope()||!ready||!!pending||editingBlocked()||rendered!==source||draftDirty()||textComposing||codeComposing;
  }
@@ -1759,15 +1757,42 @@ function patchDesign(s,index,oldText,pairs){
   $('imageInsertPick').disabled=imageInsertBlocked();
  }
  function clearImageInsert(){imageInsertRequest=null;$('imageInsertStatus').textContent=''}
+ function locateParagraphEnd(s,doc,paragraph,index,image){
+  const ordinal=Array.from(doc.getElementsByTagName('p')).indexOf(paragraph);
+  const ends=Array.from(s.matchAll(/<\/p[\t\n\f\r ]*>/gi),match=>match.index+match[0].length);
+  if(ends.length===0)throw Error('画像の位置を特定できません。終了タグを確認してください。');
+  // Try the corresponding closing tag first. Extra literal tags in comments,
+  // scripts or attributes can shift the ordinal, so verify each candidate by reparsing.
+  const preferred=Math.min(ordinal,ends.length-1);
+  const limit=Math.min(ends.length,80,Math.floor(8*MAX/s.length));
+  const first=Math.max(0,Math.min(preferred-Math.floor(limit/2),ends.length-limit));
+  const candidates=[ends[preferred],...ends.slice(first,preferred),...ends.slice(preferred+1,first+limit)];
+  paragraph.after(image);
+  const markup=image.outerHTML;
+  const matches=end=>{
+   try{return doc.isEqualNode(parse(s.slice(0,end)+markup+s.slice(end)))}catch{return false}
+  };
+  const nearby=candidates.find(matches);
+  if(nearby!==undefined)return nearby;
+
+  // If many earlier tokens are not actual closing tags, anchor the search
+  // to the paragraph's verified source start instead of its ordinal.
+  image.remove();
+  const span=locateStartTag(s,doc,index,paragraph);
+  paragraph.after(image);
+  const start=ends.findIndex(end=>end>span.end);
+  const anchored=start===-1?undefined:ends.slice(start,start+limit).find(matches);
+  if(anchored!==undefined)return anchored;
+  throw Error('画像の位置を特定できません。終了タグを確認してください。');
+ }
  function patchImageInsert(s,target,src){
-  const doc=parse(s),el=all(doc)[target.index];
+  const doc=parse(s),el=all(doc)[target.paragraphIndex];
   if(el?.localName!=='p'||el.namespaceURI!=='http://www.w3.org/1999/xhtml'||el.closest(excluded))
    throw Error('画像を挿入する段落を確認できません。');
-  const span=locateStartTag(s,doc,target.index,el);
   const image=doc.createElement('img');
   image.alt='';
   // Locate the end of the paragraph without reparsing the image data for each candidate.
-  const end=locateAfterTag(s,doc,el,span,image,'画像');
+  const end=locateParagraphEnd(s,doc,el,target.paragraphIndex,image);
   image.src=src;
   if(targetKind(image)!=='image')throw Error('この段落の直後には編集可能な画像を挿入できません。');
   const next=s.slice(0,end)+image.outerHTML+s.slice(end);
@@ -2470,7 +2495,9 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    }
    const pathHadFocus=$('selectionPath').contains(document.activeElement);
    cancelText();textGroup=null;textComposing=false;
-   selected={index,id:d.id,kind,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,table:isFragment?null:selectedTable(el,elements),lineAllowed:!isFragment&&lineAllowed(el)};
+   const paragraph=!trusted&&(isText||kind==='block')?el.closest('p'):null;
+   const paragraphIndex=paragraph&&!paragraph.closest('svg,math,'+excluded)?elements.indexOf(paragraph):null;
+   selected={index,id:d.id,kind,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,table:isFragment?null:selectedTable(el,elements),lineAllowed:!isFragment&&lineAllowed(el),paragraphIndex};
    $('lineStatus').textContent='';
    updateSelectionStyle(d.current);
    clearDesign();
