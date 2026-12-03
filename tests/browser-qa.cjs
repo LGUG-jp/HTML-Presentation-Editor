@@ -5,7 +5,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-const HTML_LIMIT = 3 * 1024 * 1024;
+const HTML_LIMIT = 20 * 1024 * 1024;
 const root = path.resolve(__dirname, '..');
 const app = process.env.QA_APP || path.join(root, 'html-presentation-editor.html');
 const fixture = path.join(__dirname, 'fixtures', 'ui-regression.html');
@@ -641,7 +641,7 @@ test('16 無効入力・外部参照拒否・埋め込み画像', async (page) =
   await loadPayload(page, 'invalid.html', Buffer.from([0xff, 0x00]), false);
   await status(page, 'status', /読み込みできません/);
   await loadPayload(page, 'too-large.html', Buffer.alloc(HTML_LIMIT + 1, 65), false);
-  await status(page, 'status', /上限は3MiB/);
+  await status(page, 'status', /上限は20MiB/);
   assert.equal(await source(page), raw);
   const data = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   await loadPayload(page, 'embedded.html', html('<img src="' + data + '" alt="埋め込み画像">'));
@@ -768,7 +768,9 @@ test('21 履歴の件数・容量上限と差分区間', async (page) => {
     for (let i = 0; i < 45; i++) entries.commit(String(i), String(i + 1));
     let earliest = '45';
     const full = entries.state();
-    for (let i = 0; i < 40; i++) earliest = entries.undo(earliest);
+    for (let i = 0; i < 20; i++) earliest = entries.undo(earliest);
+    const exhausted=entries.undo(earliest)===null;
+    const redoCount=entries.state().redo;
     const limited = makeHistory(40, 200);
     limited.commit('a'.repeat(50), 'b'.repeat(50));
     limited.commit('b'.repeat(50), 'c'.repeat(50));
@@ -783,13 +785,40 @@ test('21 履歴の件数・容量上限と差分区間', async (page) => {
       const delta = diffRange(before, after);
       return before.slice(0, delta.start) + after.slice(delta.start, delta.endB) + before.slice(delta.endA) === after;
     });
-    return { full, earliest, capacity, oversized, ranges };
+    const large='a'.repeat(20*1024*1024-16)+'開始😀\r\n終';
+    const small=makeHistory();
+    const mid=large.replace('開始','途中'),last=large.replace('開始','最後');
+    small.commit(large,mid,'typing');
+    small.commit(mid,last,'typing');
+    const compact=small.state();
+    const groupedUndo=small.undo(last)===large,groupedRedo=small.redo(large)===last;
+    small.commit(last,mid,'another');
+    const beforeRevert=small.state();
+    small.commit(mid,last,'another');
+    const afterRevert=small.state();
+    const prior=small.undo(last)===large;
+    const oldRedo=small.state();
+    small.commit(large,mid);
+    const branched=small.state();
+    const mismatch=makeHistory();
+    mismatch.commit('a','b');
+    let refused=false;try{mismatch.undo('c')}catch{refused=mismatch.state().undo===1}
+    return { full, earliest, exhausted, redoCount, capacity, oversized, ranges,compact,groupedUndo,groupedRedo,beforeRevert,afterRevert,prior,oldRedo,branched,refused };
   });
-  assert.equal(result.full.undo, 40);
-  assert.equal(result.earliest, '5');
+  assert.equal(result.full.undo, 20);
+  assert.equal(result.earliest, '25');
+  assert.equal(result.exhausted,true);
+  assert.equal(result.redoCount,20);
   assert.equal(result.capacity.undo, 1);
-  assert.equal(result.oversized.undo, 0);
+  assert.equal(result.oversized.undo, 1);
   assert.equal(result.ranges, true);
+  assert.equal(result.compact.undo,1);
+  assert.ok(result.compact.bytes<256);
+  assert.ok(result.groupedUndo&&result.groupedRedo&&result.prior&&result.refused);
+  assert.equal(result.beforeRevert.undo,2);
+  assert.equal(result.afterRevert.undo,1);
+  assert.equal(result.oldRedo.redo,1);
+  assert.equal(result.branched.redo,0);
 });
 
 test('22 プレビューの拡大縮小・幅に合わせる・縮小中の選択と編集', async (page) => {
@@ -1199,7 +1228,7 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
   const badFiles = [
     [Buffer.from('<svg/>'), /PNG・JPEG・WebP/],
     [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), /デコードできません/],
-    [Buffer.alloc(Math.ceil(HTML_LIMIT * 3 / 4)), /3MiB/],
+    [Buffer.alloc(Math.ceil(HTML_LIMIT * 3 / 4)), /20MiB/],
   ];
   for (const [buffer, warning] of badFiles) {
     await field(page, 'imageFile').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer });
@@ -1228,7 +1257,7 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
   await status(page, 'selKindText', /画像/);
   await chooseImage(page, await imageData(page, 'image/jpeg', 500, 500), 'large.jpg');
   await click(page, 'imageApply');
-  await status(page, 'imageStatus', /3MiB/);
+  await status(page, 'imageStatus', /20MiB/);
   assert.equal(await source(page), nearLimit);
   assert.equal(await field(page, 'undo').isDisabled(), true);
 });
@@ -3496,7 +3525,7 @@ test('83 CSS参照の拒否・箇所とファイル／貼り付け／コード�
   await history(page, 1, 0);
 });
 
-test('84 大容量画像付き資料・3MiB境界・容量超過時の原本と履歴', async (page, tmp) => {
+test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と履歴', async (page, tmp) => {
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 800; canvas.height = 800;
@@ -3535,7 +3564,7 @@ test('84 大容量画像付き資料・3MiB境界・容量超過時の原本と�
   await manualMode(page);
   await field(page,'value').fill('編集前超過');
   await click(page,'apply');
-  await status(page,'status', /変更後.*3MiB/);
+  await status(page,'status', /変更後.*20MiB/);
   assert.equal(await field(page,'undo').isDisabled(),true);
   await field(page,'value').fill('済');
   start = Date.now();
@@ -3555,14 +3584,14 @@ test('84 大容量画像付き資料・3MiB境界・容量超過時の原本と�
   await field(page,'tableValue').fill('表');
   await click(page,'tableApply');
   await tableApplied(page);
-  await history(page,1,0);
+  await history(page,2,0);
   assert.deepEqual(await download(page,'boundary-edited.html'),Buffer.from(exact.replace('編集前','済').replace('id="cell"></td>','id="cell">表</td>')));
   const editedHeap = await heap();
   const historySize = await page.evaluate(() => editHistory.state().bytes);
-  assert.ok(historySize > 0 && historySize <= 8 * 1024 * 1024);
+  assert.ok(historySize > 0 && historySize < 4096);
   await openFile(page,tooLarge,false);
-  await status(page,'status', /上限は3MiB/);
-  await history(page,1,0);
+  await status(page,'status', /上限は20MiB/);
+  await history(page,2,0);
   await click(page,'paste');
   // Assign in-page to avoid timing the automation protocol's large synthetic clipboard operation.
   const setTextarea = (id,value) => page.evaluate(({id,value}) => {
@@ -3572,7 +3601,7 @@ test('84 大容量画像付き資料・3MiB境界・容量超過時の原本と�
   },{id,value});
   await setTextarea('pasteSource',over);
   await click(page,'pasteLoad');
-  await status(page,'pasteError', /上限は3MiB/);
+  await status(page,'pasteError', /上限は20MiB/);
   await setTextarea('pasteSource','\x60\x60\x60'+'html\n'+exact+'\n'+'\x60\x60\x60');
   await Promise.all([answer(page,true,/破棄/),click(page,'pasteLoad')]);
   await ready(page);
@@ -3581,7 +3610,7 @@ test('84 大容量画像付き資料・3MiB境界・容量超過時の原本と�
   await field(page,'codeLive').uncheck();
   await setTextarea('code',over);
   await click(page,'codeApply');
-  await status(page,'codeStatus', /上限は3MiB/);
+  await status(page,'codeStatus', /上限は20MiB/);
   assert.equal(await field(page,'undo').isDisabled(),true);
   const boundaryEdit = exact.replace('編集前','更新済');
   await setTextarea('code',boundaryEdit);
@@ -3589,7 +3618,7 @@ test('84 大容量画像付き資料・3MiB境界・容量超過時の原本と�
   await status(page,'codeStatus', /コードを反映しました/);
   await history(page,1,0);
   assert.deepEqual(await download(page,'pasted-edited.html'),Buffer.from(boundaryEdit));
-  console.log('  3MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
+  console.log('  20MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
 });
 
 // Issue #17: deliberately omit document wrappers; never use an actual business document.
@@ -3789,7 +3818,7 @@ test('88 省略HTMLの安全性・JS切替・境界', async (page) => {
   await loadPayload(page,'optional-limit.html',large);
   assert.equal((await source(page)).length,large.length);
   await loadPayload(page,'optional-over.html',large+'a',false);
-  await status(page,'status',/上限は3MiB/);
+  await status(page,'status',/上限は20MiB/);
   assert.equal(await source(page),large);
   await history(page,0,0);
 });
@@ -4240,7 +4269,7 @@ test('97 画像挿入のキャンセル・無効画像・容量超過・選択�
   await loadPayload(page, 'insert-limit.html', nearLimit);
   await pick(page, '#first', '挿入候補');
   await chooseInsertedImage(page, bytes);
-  await status(page, 'imageInsertStatus', /3MiB/);
+  await status(page, 'imageInsertStatus', /20MiB/);
   assert.equal(await source(page), nearLimit);
   await history(page, 0, 0);
 
@@ -4433,10 +4462,78 @@ test('100 角丸画像とCSSトランジションのドラッグ調整・制約�
   assert.deepEqual(await dimensions(), [180, 90]);
 });
 
+test('101 重複する通常文章・部分文章の一括照合と正本保持', async (page) => {
+  const text = '同じ & ';
+  const rows = Array.from({length:60},(_,i)=>
+    '<section><p id="plain-'+i+'">同じ &amp; </p><p id="mixed-'+i+'">同じ &amp; <strong>強調</strong>同じ &amp; </p></section>').join('\n');
+  const raw = '\uFEFF'+html('<!-- <p>同じ &amp; </p> -->'+rows+
+    '<script>const sample = "<p>同じ &amp; </p>";</script>').replaceAll('\n','\r\n');
+  await loadPayload(page,'repeated.html',raw);
+  await manualMode(page);
+  // Count native document parses, not elapsed time, to catch a return to per-candidate parsing.
+  const result = await page.evaluate(({raw,text})=>{
+    const doc=parse(raw),elements=all(doc);
+    const plain=elements.findIndex(el=>el.id==='plain-47'),mixed=elements.findIndex(el=>el.id==='mixed-47');
+    const native=parser.parseFromString;let count=0;
+    parser.parseFromString=function(...args){count++;return native.apply(this,args)};
+    try{
+      const a=patchSource(raw,plain,text,'更新 &');
+      const plainParses=count;count=0;
+      const b=patchFragment(raw,mixed,2,text,'後ろだけ ');
+      return {a,b,plainParses,fragmentParses:count};
+    }finally{delete parser.parseFromString}
+  },{raw,text});
+  const first=raw.replace('<p id="plain-47">同じ &amp; </p>','<p id="plain-47">更新 &amp;</p>');
+  const fragment=raw.replace('<p id="mixed-47">同じ &amp; <strong>強調</strong>同じ &amp; </p>',
+    '<p id="mixed-47">同じ &amp; <strong>強調</strong>後ろだけ </p>');
+  assert.equal(result.a,first);assert.equal(result.b,fragment);
+  assert.ok(result.plainParses<=4);assert.ok(result.fragmentParses<=4);
+  await pick(page,'#plain-47',text);
+  await manualText(page,'更新 &');
+  assert.equal(await source(page),first);
+  await pickFragment(page,'#mixed-47',2,text);
+  await manualText(page,'後ろだけ ');
+  const expected=first.replace('<p id="mixed-47">同じ &amp; <strong>強調</strong>同じ &amp; </p>',
+    '<p id="mixed-47">同じ &amp; <strong>強調</strong>後ろだけ </p>');
+  assert.equal(await source(page),expected);
+  await history(page,2,0);
+  await click(page,'undo');await ready(page);assert.equal(await source(page),first);
+  await click(page,'redo');await ready(page);assert.equal(await source(page),expected);
+  assert.deepEqual(await download(page,'repeated-edited.html'),Buffer.from(expected));
+  // Refuse an unprovable raw span instead of changing the document.
+  assert.equal(await page.evaluate(()=>{
+    const s='<!doctype html><p>終了タグなし',i=all(parse(s)).findIndex(el=>el.localName==='p');
+    try{patchSource(s,i,'終了タグなし','更新');return false}catch{return true}
+  }),true);
+});
+
+test('102 コメント・スクリプト中の開始タグ候補と大容量時の探索予算', async page=>{
+  const result=await page.evaluate(()=>{
+    const tag='<div class="same">';
+    const fake='<!-- '+tag.repeat(30)+' -->';
+    const script='<script>const example = \''+tag.repeat(30)+'\';</script>';
+    const literal='<span title=\''+tag+'\' data-example="<div class=\'same\'>"></span>';
+    const raw='<!doctype html><html><head></head><body>'+fake+script+literal+tag+'<p>先頭</p></div>'+tag+'<p>対象</p></div></body></html>';
+    const doc=parse(raw),elements=all(doc);
+    const target=elements.find(el=>el.localName==='div'&&el.textContent==='対象');
+    const native=parser.parseFromString;let count=0;
+    parser.parseFromString=function(...args){count++;return native.apply(this,args)};
+    try{
+      const r=locateStartTag(raw,doc,elements.indexOf(target),target);
+      return {start:r.start,end:r.end,expected:raw.lastIndexOf(tag),tagLength:tag.length,count,
+        limits:[probeLimit('x'.repeat(3*1024*1024)),probeLimit('x'.repeat(20*1024*1024))]};
+    }finally{delete parser.parseFromString}
+  });
+  assert.equal(result.start,result.expected);
+  assert.equal(result.end,result.expected+result.tagLength);
+  assert.equal(result.count,2);
+  assert.deepEqual(result.limits,[8,4]);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '31', '32', '66', '93', '96', '97', '98', '99', '100']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '93', '96', '97', '98', '99', '100', '101', '102']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

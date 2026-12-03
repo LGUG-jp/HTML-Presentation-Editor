@@ -597,7 +597,7 @@ const fixture=`<!doctype html>
 const allowed=new Set('H1 H2 H3 H4 H5 H6 P SPAN DIV LI DT DD TD TH STRONG B EM I U SMALL LABEL BLOCKQUOTE FIGCAPTION CAPTION SECTION ARTICLE HEADER FOOTER MAIN'.split(' '));
  const containers=new Set('DIV SECTION ARTICLE MAIN HEADER FOOTER ASIDE FIGURE'.split(' '));
  const excluded='noscript,template,textarea,select,button,a,form,script,style';
-const MIB=1024*1024, MAX=3*MIB, parser=new DOMParser(), utf8=new TextEncoder();
+const MIB=1024*1024, MAX=20*MIB, parser=new DOMParser(), utf8=new TextEncoder();
 const maxLabel=(MAX/MIB)+'MiB';
 function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）。'){
  if(s.length>MAX||utf8.encode(s).length>MAX)throw Error(message);
@@ -610,25 +610,47 @@ let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted
  let pagePlan=null,pageState=null,pageWanted=null,pageRequest=null,pageRevision=0;
  const editingBlocked=()=>pageRequest!==null||trusted&&(interactionMode!=='edit'||modeRequest!==null);
 // Editing history and source difference: independent of UI / preview.
-function makeHistory(maxEntries=40,maxBytes=8*1024*1024){
+function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
  const past=[],future=[];let bytes=0,lastGroup=null;
- const cost=v=>2*v.source.length+64+(v.tablePath?.length||0)*8;
- function trim(){while(past.length+future.length>maxEntries||bytes>maxBytes){const list=past.length?past:future;if(!list.length)break;bytes-=cost(list.shift())}}
- function push(list,v){list.push(v);bytes+=cost(v);trim()}
+ const cost=v=>2*(v.removed.length+v.inserted.length)+64+(v.tablePath?.length||0)*8;
+ // Detach short slices from the large source string (preserve even lone UTF-16 surrogates).
+ const copy=s=>JSON.parse(JSON.stringify(s));
+ function delta(before,after,tablePath,pageReset){
+  const d=diffRange(before,after);
+  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset};
+ }
+ function trim(){while(past.length+future.length>maxEntries||bytes>maxBytes&&past.length+future.length>1){const list=past.length?past:future;if(!list.length)break;bytes-=cost(list.shift())}}
  function pop(list){const v=list.pop();bytes-=cost(v);return v}
- function move(from,to,current,transition){
+ function push(list,v){list.push(v);bytes+=cost(v);trim()}
+ function apply(current,v,undo){
+  const old=undo?v.inserted:v.removed,next=undo?v.removed:v.inserted;
+  const end=v.start+old.length;
+  if(end>current.length||current.slice(v.start,end)!==old)throw Error('履歴と現在のHTMLが一致しません。');
+  return current.slice(0,v.start)+next+current.slice(end);
+ }
+ function move(from,to,current,transition,undo){
   lastGroup=null;
   if(!from.length)return null;
-  const previous=pop(from);
-  push(to,{source:current,tablePath:previous.tablePath,pageReset:previous.pageReset});
-  if(transition){transition.tablePath=previous.tablePath;transition.pageReset=previous.pageReset;}
-  return previous.source;
+  const v=from.at(-1),next=apply(current,v,undo);
+  from.pop();to.push(v); // The same delta moves; its retained byte cost is unchanged.
+  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;}
+  return next;
  }
  return {
   clear(){past.length=future.length=0;bytes=0;lastGroup=null},
-  commit(before,after,group=null,tablePath=null,pageReset=false){if(before===after)return false;for(const v of future)bytes-=cost(v);future.length=0;if(group!==null&&lastGroup===group&&past.length){if(past.at(-1).source===after){pop(past);lastGroup=null;}return true}push(past,{source:before,tablePath,pageReset});lastGroup=group;return true},
-  undo(current,transition){return move(past,future,current,transition)},
-  redo(current,transition){return move(future,past,current,transition)},
+  commit(before,after,group=null,tablePath=null,pageReset=false){
+   if(before===after)return false;
+   const merged=group!==null&&lastGroup===group&&past.length?past.at(-1):null;
+   const initial=merged?apply(before,merged,true):before;
+   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset);
+   for(const entry of future)bytes-=cost(entry);future.length=0;
+   if(merged)pop(past);
+   if(v)push(past,v);
+   lastGroup=v?group:null;
+   return true;
+  },
+  undo(current,transition){return move(past,future,current,transition,true)},
+  redo(current,transition){return move(future,past,current,transition,false)},
   state(){return {undo:past.length,redo:future.length,bytes}}
  }
 }
@@ -705,7 +727,7 @@ function refreshEditState(){const h=editHistory.state(),busy=!!pending||!!pageRe
   const pageLocked=trusted||!ready||!pageState||busy||textComposing||codeComposing||tableComposing||!!imageReading;
    $('pagePrev').disabled=pageLocked||pageState?.index===0;$('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
    $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshImageInsertControls();syncChrome();}
-function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK())return;const transition={};const next=editHistory[direction](source,transition);if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
+function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK())return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
  for(const [id,v,end] of [['diffBefore',original,d.endA],['diffAfter',source,d.endB]]){
@@ -917,38 +939,99 @@ const all=d=>Array.from(d.querySelectorAll('*'));
  const blockTags=new Set('P H1 H2 H3 H4 H5 H6 LI DT DD BLOCKQUOTE FIGCAPTION CAPTION'.split(' '));
  function blockKind(el,slots){return blockTags.has(el?.tagName)&&(slots??fragmentIndexes(el)).length>0}
  function targetKind(el,slots){return selectionKind(el)??(blockKind(el,slots)?'block':null)}
- function locateFragment(s,index,nodeIndex,old){
-  const doc=parse(s),base=all(doc)[index],node=base?.childNodes[nodeIndex];
-  if(!fragmentIndexes(base).includes(nodeIndex)||node?.nodeType!==3||node.data!==old)throw Error('元ソースに対応する文章の一部分ではありません。');
-  const marker='HPE_FRAGMENT_'+crypto.getRandomValues(new Uint32Array(4)).join('_');
-  if(s.includes(marker))throw Error('識別子が衝突しました。');
-  let found=null,attempts=0,end=-1,scanBudget=16*MAX;
-  const limit=Math.min(80,Math.floor(8*MAX/s.length));
+ // Raw spans are only candidates. Batch probes insert distinct markers without changing
+ // the original spelling of entities, then remove every marker and compare the entire DOM.
+ // A final single-span differential parse independently verifies the selected range.
+ // Bound individual full-document probes independently of the supported file size.
+ // A few fallback attempts remain available even at the largest supported size.
+ function probeLimit(s){return Math.min(80,Math.max(4,Math.floor(24*MIB/s.length)))}
+ function textCandidates(s,old){
+  const ranges=[];
+  let end=-1,budget=48*MIB;
   for(let at=s.indexOf('>');at!==-1;at=s.indexOf('>',at+1)){
    if(end<=at)end=s.indexOf('<',at+1);
    if(end<0)break;
    const length=end-at-1;
    if(length<old.length||length>Math.max(4096,old.length*12))continue;
-   scanBudget-=length;
-   if(scanBudget<0)throw Error('文章の探索上限を超えました。コード編集をご利用ください。');
+   budget-=length;
+   if(budget<0)throw Error('文章の探索上限を超えました。コード編集をご利用ください。');
    const raw=s.slice(at+1,end);
-   if(decodeRaw(raw)!==old)continue;
-   if(++attempts>limit)throw Error('同じ文章が多すぎるため安全に特定できません。');
-   let trial;try{trial=parse(s.slice(0,at+1)+marker+s.slice(end))}catch{continue}
+   if((/[&\r\0]/.test(raw)?decodeRaw(raw):raw)!==old)continue;
+   if(ranges.length>=1024)throw Error('同じ文章が多すぎるため安全に特定できません。');
+   if(ranges.length&&ranges.at(-1).end>at)throw Error('文章の編集範囲が重なっています。コード編集をご利用ください。');
+   ranges.push({start:at+1,end});
+  }
+  return ranges;
+ }
+ function probeTextCandidates(s,doc,index,nodeIndex,old,ranges,prefix){
+  const marker=i=>prefix+i+'_';
+  let probe;
+  try{probe=parse(applySourceRanges(s,ranges.map((r,i)=>({start:r.start,end:r.start,value:marker(i)}))))}catch{return null}
+  const target=all(probe)[index]?.childNodes[nodeIndex];
+  if(target?.nodeType!==3||!target.data.startsWith(prefix))return null;
+  const match=new RegExp('^'+prefix+'([0-9]+)_').exec(target.data);
+  if(!match||target.data!==match[0]+old)return null;
+  const chosen=Number(match[1]);
+  if(!Number.isSafeInteger(chosen)||chosen>=ranges.length||marker(chosen)!==match[0])return null;
+  const seen=new Uint16Array(ranges.length);
+  let invalid=false;
+  const pattern=new RegExp(prefix+'([0-9]+)_','g');
+  const strip=value=>value.includes(prefix)?value.replace(pattern,(full,id)=>{
+   const i=Number(id);
+   if(!Number.isSafeInteger(i)||i>=ranges.length||full!==marker(i)||seen[i]!==0)invalid=true;
+   else seen[i]=1;
+   return '';
+  }):value;
+  const walker=document.createTreeWalker(probe,NodeFilter.SHOW_ALL);
+  for(let n=walker.nextNode();n;n=walker.nextNode()){
+   if(n.nodeType===1){
+    for(const a of n.attributes){const clean=strip(a.value);if(clean!==a.value)a.value=clean}
+   }else if(n.nodeType===3||n.nodeType===4||n.nodeType===7||n.nodeType===8){
+    const clean=strip(n.data);if(clean!==n.data)n.data=clean;
+   }
+  }
+  if(invalid||seen.some(count=>count!==1)||!doc.isEqualNode(probe))return null;
+  return ranges[chosen];
+ }
+ function locateTextRange(s,doc,index,nodeIndex,old){
+  const ranges=textCandidates(s,old);
+  const prefix='HPE_TEXT_'+crypto.getRandomValues(new Uint32Array(4)).join('_')+'_';
+  if(s.includes(prefix))throw Error('識別子が衝突しました。');
+  const marker=prefix+'VERIFY';
+  const proves=range=>{
+   let trial;try{trial=parse(s.slice(0,range.start)+marker+s.slice(range.end))}catch{return false}
    const target=all(trial)[index]?.childNodes[nodeIndex];
-   if(target?.nodeType!==3||target.data!==marker)continue;
+   if(target?.nodeType!==3||target.data!==marker)return false;
    target.data=old;
-   if(!doc.isEqualNode(trial))continue;
+   return doc.isEqualNode(trial);
+  };
+  if(ranges.length>1){
+   const range=probeTextCandidates(s,doc,index,nodeIndex,old,ranges,prefix);
+   if(range&&proves(range))return range;
+  }
+  // Unusual HTML can move, discard or duplicate markers. Fall back only within
+  // a small fixed full-document parsing budget; otherwise leave the source unchanged.
+  const limit=probeLimit(s);
+  if(ranges.length>limit)throw Error('文章の元ソースを安全に特定できません。コード編集をご利用ください。');
+  let found=null;
+  for(const range of ranges){
+   if(!proves(range))continue;
    if(found)throw Error('文章の編集範囲が複数あります。コード編集をご利用ください。');
-   found={start:at+1,end};
+   found=range;
   }
   if(!found)throw Error('文章の元ソースを安全に特定できません。コード編集をご利用ください。');
-  return {doc,node,...found};
+  return found;
+ }
+ function locateFragment(s,index,nodeIndex,old){
+  const doc=parse(s),base=all(doc)[index],node=base?.childNodes[nodeIndex];
+  if(!fragmentIndexes(base).includes(nodeIndex)||node?.nodeType!==3||node.data!==old)throw Error('元ソースに対応する文章の一部分ではありません。');
+  return {doc,node,...locateTextRange(s,doc,index,nodeIndex,old)};
  }
  function patchFragment(s,index,nodeIndex,old,value){
   if(value.includes('\0')||!value.trim())throw Error('空の文章・NUL文字への変更は検証版では未対応です。');
   const {doc,node,start,end}=locateFragment(s,index,nodeIndex,old);
   const next=s.slice(0,start)+escapeText(value)+s.slice(end);
+  checkHtmlSize(next,editSizeError);
   node.data=value;
   const after=parse(next);
   if(!doc.isEqualNode(after)||all(after)[index]?.childNodes[nodeIndex]?.data!==value)throw Error('修正でHTML構造が変化するため中止しました。');
@@ -959,19 +1042,12 @@ function escapeText(v){return v.replace(/&/g,'&amp;').replace(/</g,'&lt;').repla
 function decodeRaw(raw){const t=document.createElement('textarea');t.innerHTML='x'+raw;return t.textContent.slice(1)}
 function sameTree(a,b){return a.documentElement.outerHTML===b.documentElement.outerHTML}
 // Native parser is authoritative. Raw spans are only candidates; a differential parse must prove the exact selected node and no other DOM change.
-function locate(s,index,old){const doc=parse(s), base=all(doc)[index];if(!eligible(base)||base.textContent!==old)throw Error('元ソースに対応する単純な文章ではありません。');
- const marker='HPE_'+crypto.getRandomValues(new Uint32Array(4)).join('_');if(s.includes(marker))throw Error('識別子が衝突しました。');let attempts=0,found=null;
- for(let start=s.indexOf('>');start!==-1;start=s.indexOf('>',start+1)){
-  const end=s.indexOf('<',start+1);if(end<0)break;const raw=s.slice(start+1,end);if(raw.length>Math.max(4096,old.length*12)||decodeRaw(raw)!==old)continue;
-  if(++attempts>80)throw Error('同じ文章が多すぎるため安全に特定できません。');
-  let trial;try{trial=parse(s.slice(0,start+1)+marker+s.slice(end))}catch{continue}const target=all(trial)[index];
-  if(!target||target.textContent!==marker||target.childNodes.length!==1||target.firstChild.nodeType!==3)continue;
-  target.firstChild.data=old;if(!sameTree(doc,trial))continue;
-  if(found)throw Error('編集範囲が複数あります。');found={start:start+1,end};
- }
- if(!found)throw Error('元ソースの位置を安全に特定できません。');return {doc,base,...found};
+function locate(s,index,old){
+ const doc=parse(s),base=all(doc)[index];
+ if(!eligible(base)||base.textContent!==old)throw Error('元ソースに対応する単純な文章ではありません。');
+ return {doc,base,...locateTextRange(s,doc,index,0,old)};
 }
-function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())throw Error('空の文章・NUL文字への変更は検証版では未対応です。');const {doc,base,start,end}=locate(s,index,old);const next=s.slice(0,start)+escapeText(value)+s.slice(end);base.firstChild.data=value;const after=parse(next),target=all(after)[index];if(!target||target.textContent!==value||!sameTree(doc,after))throw Error('修正でHTML構造が変化するため中止しました。');return next}
+function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())throw Error('空の文章・NUL文字への変更は検証版では未対応です。');const {doc,base,start,end}=locate(s,index,old);const next=s.slice(0,start)+escapeText(value)+s.slice(end);checkHtmlSize(next,editSizeError);base.firstChild.data=value;const after=parse(next),target=all(after)[index];if(!target||target.textContent!==value||!doc.isEqualNode(after))throw Error('修正でHTML構造が変化するため中止しました。');return next}
 
  // Read a conservative start-tag candidate. DOMParser proves the correspondence below.
  function readStartTag(s,offset,base){
@@ -998,21 +1074,61 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   const tag=base.localName, pattern=new RegExp('<'+tag+'(?=[\\t\\n\\f\\r />])','gi');
   const marker='data-hpe-probe-'+crypto.getRandomValues(new Uint32Array(4)).join('-');
   const error='開始タグを安全に特定できません。';
-  if(s.toLowerCase().includes(marker))throw Error(error);
-  const limit=Math.min(80,Math.floor(8*MAX/s.length));
-  let match, attempts=0, found=null;
+  if(new RegExp(marker,'i').test(s))throw Error(error);
+  const ranges=[];
+  let match;
   while((match=pattern.exec(s))){
    const range=readStartTag(s,pattern.lastIndex,base);
    if(!range)continue;
-   if(++attempts>limit)throw Error(error);
+   if(ranges.length>=1024)throw Error(error);
+   ranges.push({start:match.index,end:range.end,insert:range.insert});
+  }
+  const proves=range=>{
    let trial;
-   try{trial=parse(s.slice(0,range.insert)+' '+marker+'=""'+s.slice(range.insert))}catch{continue}
+   try{trial=parse(s.slice(0,range.insert)+' '+marker+'=""'+s.slice(range.insert))}catch{return false}
    const marked=trial.querySelectorAll('['+marker+']');
-   if(marked.length!==1||all(trial)[index]!==marked[0])continue;
+   if(marked.length!==1||all(trial)[index]!==marked[0])return false;
    marked[0].removeAttribute(marker);
-   if(!doc.isEqualNode(trial))continue;
+   return doc.isEqualNode(trial);
+  };
+  if(ranges.length>1){
+   let probe=null;
+   // Numeric values need no quotes, so probes cannot close a surrounding quoted attribute.
+   try{probe=parse(applySourceRanges(s,ranges.map((r,i)=>({start:r.insert,end:r.insert,value:' '+marker+'='+i+' '}))))}catch{}
+   if(probe){
+    const target=all(probe)[index],id=target?.getAttribute(marker),chosen=Number(id);
+    const seen=new Set();
+    let valid=id!==null&&id!==undefined&&Number.isSafeInteger(chosen)&&chosen>=0&&chosen<ranges.length&&id===String(chosen);
+    const record=value=>{
+     const i=Number(value);
+     if(!Number.isSafeInteger(i)||i<0||i>=ranges.length||value!==String(i)||seen.has(i))valid=false;
+     else seen.add(i);
+    };
+    // A tag-shaped string inside a comment, script or quoted attribute can
+    // look like a candidate. Account for its exact literal probe too.
+    const literal=new RegExp(' '+marker+'=([0-9]+) ','g');
+    const strip=value=>value.includes(marker)?value.replace(literal,(_,id)=>{record(id);return ''}):value;
+    const walker=document.createTreeWalker(probe,NodeFilter.SHOW_ALL);
+    for(let n=walker.nextNode();n;n=walker.nextNode()){
+     if(n.nodeType===1){
+      if(n.hasAttribute(marker)){record(n.getAttribute(marker));n.removeAttribute(marker)}
+      for(const a of n.attributes){const clean=strip(a.value);if(clean!==a.value)a.value=clean}
+     }else if(n.nodeType===3||n.nodeType===4||n.nodeType===7||n.nodeType===8){
+      const clean=strip(n.data);if(clean!==n.data)n.data=clean;
+     }
+    }
+    if(valid&&seen.size===ranges.length&&doc.isEqualNode(probe)&&proves(ranges[chosen])){
+     const {start,end}=ranges[chosen];return {start,end};
+    }
+   }
+  }
+  const limit=probeLimit(s);
+  if(ranges.length>limit)throw Error(error);
+  let found=null;
+  for(const range of ranges){
+   if(!proves(range))continue;
    if(found)throw Error('開始タグの候補が複数あるため選択できません。');
-   found={start:match.index,end:range.end};
+   found={start:range.start,end:range.end};
   }
   if(!found)throw Error(error);
   return found;
@@ -1310,7 +1426,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     else{
      const pattern=new RegExp('</'+el.localName+'[\\t\\n\\f\\r ]*>','gi');
      pattern.lastIndex=span.end;
-     const limit=Math.min(80,Math.floor(8*MAX/s.length));let attempts=0,m;
+     const limit=probeLimit(s);let attempts=0,m;
      while((m=pattern.exec(s))){
       if(++attempts>limit)throw Error('区切り線の挿入位置を安全に特定できません。');
       const candidate=s.slice(0,pattern.lastIndex)+'<hr>'+s.slice(pattern.lastIndex);
@@ -1773,7 +1889,7 @@ function patchDesign(s,index,oldText,pairs){
   // Try the corresponding closing tag first. Extra literal tags in comments,
   // scripts or attributes can shift the ordinal, so verify each candidate by reparsing.
   const preferred=Math.min(ordinal,ends.length-1);
-  const limit=Math.min(ends.length,80,Math.floor(8*MAX/s.length));
+  const limit=Math.min(ends.length,probeLimit(s));
   const first=Math.max(0,Math.min(preferred-Math.floor(limit/2),ends.length-limit));
   const candidates=[ends[preferred],...ends.slice(first,preferred),...ends.slice(preferred+1,first+limit)];
   paragraph.after(image);
