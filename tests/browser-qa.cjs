@@ -4245,7 +4245,11 @@ test('97 画像挿入のキャンセル・無効画像・容量超過・選択�
 
 async function main() {
   const os = require('node:os');
-  const chosen = cases.filter(({ name }) => !process.env.QA_CASE || name.startsWith(process.env.QA_CASE));
+  const selection = process.env.QA_CASE;
+  const smokeCaseNumbers = new Set(['01', '03', '31', '32', '93', '96', '97']);
+  const chosen = selection === 'smoke'
+    ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
+    : cases.filter(({ name }) => !selection || name.startsWith(selection));
   assert.ok(chosen.length, 'No case matches QA_CASE');
   const browser = await chromium.launch({ channel, headless: true, chromiumSandbox: true });
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'hpe-qa-'));
