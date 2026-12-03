@@ -356,7 +356,7 @@ test('06 Undo/Redoの縦・横・入れ子スクロールと新規読込', async
     assert.deepEqual(await position(), [810, 140, 190]);
   }
   await Promise.all([answer(page, true, /破棄/), openFile(page, scrollFixture)]);
-  assert.deepEqual(await position(), [0, 0, 0]);
+  await until(async () => assert.deepEqual(await position(), [0, 0, 0]));
 });
 
 test('07 レイアウトが縮む場合のスクロール復元', async (page) => {
@@ -1118,6 +1118,7 @@ test('29 箱の無効値・複雑なCSS・Flexと優先指定による表示差'
   await click(page, 'styleClear');
   await history(page, 0, 0);
   await target.click({ position: { x: 3, y: 3 } });
+  await until(async () => assert.equal(await field(page, 'bgColor').getAttribute('placeholder'), '現在 #008000'));
   await fillDesign(page, { boxWidth: '300' });
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /レイアウトにより表示が指定と異なります/);
@@ -1223,7 +1224,7 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
   const raw = html('<img id="photo" src="' + png + '" style="width:80px">');
   await paste(page, raw);
   const target = preview(page).locator('#photo');
-  await target.click();
+  await clickPreviewPoint(page, '#photo');
   await status(page, 'selKindText', /画像/);
   const badFiles = [
     [Buffer.from('<svg/>'), /PNG・JPEG・WebP/],
@@ -1253,7 +1254,7 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
   await history(page, 2, 0);
   const nearLimit = raw + '<!--' + 'a'.repeat(HTML_LIMIT - Buffer.byteLength(raw) - 12) + '-->';
   await Promise.all([answer(page, true, /破棄/), openFile(page, {name:'limit.html',mimeType:'text/html',buffer:Buffer.from(nearLimit)})]);
-  await target.click();
+  await clickPreviewPoint(page, '#photo');
   await status(page, 'selKindText', /画像/);
   await chooseImage(page, await imageData(page, 'image/jpeg', 500, 500), 'large.jpg');
   await click(page, 'imageApply');
@@ -1314,6 +1315,7 @@ test('34 表の行・列を変更し保存とUndo/Redoを照合', async (page, t
   await field(page, 'zoomLevel').selectOption('1.25');
   await pick(page, '#header', '同じ');
   await tableSelection(page, '行').click();
+  await status(page, 'selKindText', /^行（tr）$/);
   await status(page, 'tablePosition', /見出し・1行目/);
   assert.equal(await tableAction(page, 'column-before').isVisible(), false);
   await tableAction(page, 'row-before').click();
@@ -2720,19 +2722,23 @@ async function framePoint(page, selector, zoom, scroll = false) {
   return { x: box.x + point.x * zoom, y: box.y + point.y * zoom };
 }
 
+async function clickPreviewPoint(page, selector, zoom = 1) {
+  const target = preview(page).locator(selector);
+  await target.scrollIntoViewIfNeeded();
+  // The iframe can report ready before the browser routes pointer input to
+  // its final position. Check the hit at the actual preview scale before pressing.
+  const point = await until(async () => {
+    const { x, y } = await framePoint(page, selector, zoom);
+    await page.mouse.move(x, y);
+    assert.ok(await target.evaluate(el => el.matches(':hover')), 'Pointer did not reach ' + selector);
+    return { x, y };
+  });
+  await page.mouse.click(point.x, point.y);
+}
+
 async function selectResizeTable(page, zoom = 1, cell = '#resizeCell', expected = '表の値') {
   await field(page, 'zoomLevel').selectOption(String(zoom));
-  const target = preview(page).locator(cell);
-  await target.scrollIntoViewIfNeeded();
-  // A freshly loaded iframe can report ready before Chromium routes mouse input into it.
-  // Move a real pointer to the scaled center and wait for the cell to receive hover.
-  await until(async () => {
-    const { x, y } = await framePoint(page, cell, zoom);
-    await page.mouse.move(x, y);
-    assert.ok(await target.evaluate(el => el.matches(':hover')), 'Pointer did not reach the preview cell');
-  });
-  await page.mouse.down();
-  await page.mouse.up();
+  await clickPreviewPoint(page, cell, zoom);
   await until(async () => assert.equal(await field(page, 'value').inputValue(), expected));
   await tableSelection(page, '表').last().click();
   await status(page, 'selKindText', /表（table）/);
@@ -2775,8 +2781,7 @@ async function moveResize(page, point, dx, dy, zoom = 1) {
 test('66 表の3方向ハンドル・仮枠・軸ごとの反映・連続操作と履歴', async (page) => {
   const raw = html(resizeTable() + '<p id="after">本文</p>');
   await paste(page, raw);
-  const cell = await framePoint(page, '#resizeCell', 1);
-  await page.mouse.click(cell.x, cell.y);
+  await clickPreviewPoint(page, '#resizeCell');
   await status(page, 'selKindText', /表のセル/);
   assert.equal(await resizeHandle(page, 'both').isVisible(), false);
   await tableSelection(page, '表').click();
@@ -4728,7 +4733,8 @@ test('105 挿入ガイド・段落の追加・上部からの画像挿入・履�
   await page.locator('#slideList button').nth(1).click();
   await staticPage(page, 2, 3);
   await field(page, 'zoomLevel').selectOption('0.75');
-  await pick(page, '#insertAfter', '選んだ段落');
+  await clickPreviewPoint(page, '#insertAfter', 0.75);
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), '選んだ段落'));
   await field(page, 'insertHere').waitFor({ state: 'visible' });
   await screenshot(page, '105-editor-toolbar');
   await click(page, 'insertHere');
