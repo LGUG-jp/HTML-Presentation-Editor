@@ -4843,17 +4843,53 @@ test('108 スライド一覧の開閉後に挿入ガイドの幅を再計算す�
   await field(page, 'zoomLevel').selectOption('1');
   await clickPreviewPoint(page, '#anchor');
   await until(async () => assert.equal(await field(page, 'value').inputValue(), '選んだ段落'));
-  await field(page, 'insertHere').waitFor({ state: 'visible' });
-  const before = await field(page, 'insertMarker').evaluate(el => el.getBoundingClientRect().width);
+  // Opening/closing the rail can clamp the iframe's horizontal scroll.
+  // Measure against the actual paragraph rectangle, not a previous guide
+  // width that may have been measured at a different scroll position.
+  const measureGuide = async () => {
+    const host = await page.evaluate(() => {
+      const stage = document.getElementById('stage');
+      const marker = document.getElementById('insertMarker');
+      return { stageWidth: stage.clientWidth, stageHeight: stage.clientHeight,
+        left: parseFloat(marker.style.left), width: marker.getBoundingClientRect().width,
+        top: parseFloat(marker.style.top), hidden: marker.hidden,
+        open: !document.getElementById('slideRail').hidden };
+    });
+    const child = await preview(page).locator('#anchor').evaluate(el => {
+      const {left, right, bottom} = el.getBoundingClientRect();
+      const next = el.nextElementSibling.getBoundingClientRect();
+      return {left, right, bottom, nextTop: next.top, viewportWidth: innerWidth,
+        viewportHeight: innerHeight, scrollX: window.scrollX};
+    });
+    const start = Math.max(4, child.left), end = Math.min(host.stageWidth - 4, child.right);
+    const top = child.bottom + Math.min(16, (child.nextTop - child.bottom) / 2);
+    const detail = JSON.stringify({host, child, expected: {start, width: end - start, top}});
+    assert.equal(host.hidden, false, detail);
+    assert.ok(Math.abs(child.viewportWidth - host.stageWidth) <= 1, detail);
+    assert.ok(Math.abs(child.viewportHeight - host.stageHeight) <= 1, detail);
+    assert.ok(Math.abs(host.left - start) <= 1, detail);
+    assert.ok(Math.abs(host.width - (end - start)) <= 1, detail);
+    assert.ok(Math.abs(host.top - top) <= 1, detail);
+    return host;
+  };
+  const before = await until(async () => {
+    const m = await measureGuide();
+    assert.equal(m.open, true);
+    return m;
+  });
   await click(page, 'slidesClose');
   await until(async () => {
-    const width = await field(page, 'insertMarker').evaluate(el => el.getBoundingClientRect().width);
-    assert.ok(width > before + 100, 'Insertion guide did not expand: ' + before + ' -> ' + width);
+    const m = await measureGuide();
+    assert.equal(m.open, false);
+    assert.ok(m.stageWidth > before.stageWidth + 100);
+    assert.ok(m.width > before.width + 100, 'Insertion guide did not expand');
   });
   await click(page, 'slidesToggle');
   await until(async () => {
-    const width = await field(page, 'insertMarker').evaluate(el => el.getBoundingClientRect().width);
-    assert.ok(Math.abs(width - before) <= 1, 'Insertion guide did not restore: ' + width);
+    const m = await measureGuide();
+    assert.equal(m.open, true);
+    assert.equal(m.stageWidth, before.stageWidth);
+    assert.ok(m.width < m.stageWidth && m.width > 106);
   });
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
