@@ -4644,11 +4644,11 @@ test('103 画像の自動縮小・ページ寸法と後続要素の保持・余�
   await history(page, 0, 0);
   assert.equal(await p.locator('.slide > div').evaluate(el => getComputedStyle(el).opacity), '1');
 
-  const footer = html('<style>.slide{position:relative;width:360px;height:240px;overflow:hidden;font:20px/24px sans-serif}' +
-    '.slide p{margin:0}.slide img{display:block}.slide footer{position:absolute;top:112px;left:0}</style>' +
-    '<section class="slide"><p id="anchor">画像の前</p><p id="follow">後続の段落</p><footer>固定のフッター</footer></section>');
+  const footer = html('<style>.slide{position:relative;width:360px;height:240px;overflow:hidden;font:20px/36px Arial,sans-serif}' +
+    '.slide p{margin:0 0 4px}.slide img{display:block}.slide footer{position:absolute;top:142px;left:0}</style>' +
+    '<section class="slide"><p id="anchor">Anchor</p><p id="follow">Following text</p><footer>Fixed footer</footer></section>');
   await paste(page, footer);
-  await pick(page, '#anchor', '画像の前');
+  await pick(page, '#anchor', 'Anchor');
   await chooseInsertedImage(page, bytes(tall));
   await insertedImage(page);
   const textBoxes = await p.locator('.slide').evaluate(el => ['#follow', 'footer'].map(selector => {
