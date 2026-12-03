@@ -942,9 +942,12 @@ const all=d=>Array.from(d.querySelectorAll('*'));
  // Raw spans are only candidates. Batch probes insert distinct markers without changing
  // the original spelling of entities, then remove every marker and compare the entire DOM.
  // A final single-span differential parse independently verifies the selected range.
+ // Bound individual full-document probes independently of the supported file size.
+ // A few fallback attempts remain available even at the largest supported size.
+ function probeLimit(s){return Math.min(80,Math.max(4,Math.floor(24*MIB/s.length)))}
  function textCandidates(s,old){
   const ranges=[];
-  let end=-1,budget=16*MAX;
+  let end=-1,budget=48*MIB;
   for(let at=s.indexOf('>');at!==-1;at=s.indexOf('>',at+1)){
    if(end<=at)end=s.indexOf('<',at+1);
    if(end<0)break;
@@ -1008,7 +1011,7 @@ const all=d=>Array.from(d.querySelectorAll('*'));
   }
   // Unusual HTML can move, discard or duplicate markers. Fall back only within
   // a small fixed full-document parsing budget; otherwise leave the source unchanged.
-  const limit=Math.min(80,Math.max(1,Math.floor(24*MIB/s.length)));
+  const limit=probeLimit(s);
   if(ranges.length>limit)throw Error('文章の元ソースを安全に特定できません。コード編集をご利用ください。');
   let found=null;
   for(const range of ranges){
@@ -1028,6 +1031,7 @@ const all=d=>Array.from(d.querySelectorAll('*'));
   if(value.includes('\0')||!value.trim())throw Error('空の文章・NUL文字への変更は検証版では未対応です。');
   const {doc,node,start,end}=locateFragment(s,index,nodeIndex,old);
   const next=s.slice(0,start)+escapeText(value)+s.slice(end);
+  checkHtmlSize(next,editSizeError);
   node.data=value;
   const after=parse(next);
   if(!doc.isEqualNode(after)||all(after)[index]?.childNodes[nodeIndex]?.data!==value)throw Error('修正でHTML構造が変化するため中止しました。');
@@ -1043,7 +1047,7 @@ function locate(s,index,old){
  if(!eligible(base)||base.textContent!==old)throw Error('元ソースに対応する単純な文章ではありません。');
  return {doc,base,...locateTextRange(s,doc,index,0,old)};
 }
-function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())throw Error('空の文章・NUL文字への変更は検証版では未対応です。');const {doc,base,start,end}=locate(s,index,old);const next=s.slice(0,start)+escapeText(value)+s.slice(end);base.firstChild.data=value;const after=parse(next),target=all(after)[index];if(!target||target.textContent!==value||!doc.isEqualNode(after))throw Error('修正でHTML構造が変化するため中止しました。');return next}
+function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())throw Error('空の文章・NUL文字への変更は検証版では未対応です。');const {doc,base,start,end}=locate(s,index,old);const next=s.slice(0,start)+escapeText(value)+s.slice(end);checkHtmlSize(next,editSizeError);base.firstChild.data=value;const after=parse(next),target=all(after)[index];if(!target||target.textContent!==value||!doc.isEqualNode(after))throw Error('修正でHTML構造が変化するため中止しました。');return next}
 
  // Read a conservative start-tag candidate. DOMParser proves the correspondence below.
  function readStartTag(s,offset,base){
@@ -1070,7 +1074,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   const tag=base.localName, pattern=new RegExp('<'+tag+'(?=[\\t\\n\\f\\r />])','gi');
   const marker='data-hpe-probe-'+crypto.getRandomValues(new Uint32Array(4)).join('-');
   const error='開始タグを安全に特定できません。';
-  if(s.toLowerCase().includes(marker))throw Error(error);
+  if(new RegExp(marker,'i').test(s))throw Error(error);
   const ranges=[];
   let match;
   while((match=pattern.exec(s))){
@@ -1092,19 +1096,32 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    try{probe=parse(applySourceRanges(s,ranges.map((r,i)=>({start:r.insert,end:r.insert,value:' '+marker+'="'+i+'" '}))))}catch{}
    if(probe){
     const target=all(probe)[index],id=target?.getAttribute(marker),chosen=Number(id);
-    const marked=probe.querySelectorAll('['+marker+']'),seen=new Set();
-    let valid=id!==null&&id!==undefined&&Number.isSafeInteger(chosen)&&chosen>=0&&chosen<ranges.length&&id===String(chosen)&&marked.length===ranges.length;
-    for(const el of marked){
-     const value=el.getAttribute(marker),i=Number(value);
+    const seen=new Set();
+    let valid=id!==null&&id!==undefined&&Number.isSafeInteger(chosen)&&chosen>=0&&chosen<ranges.length&&id===String(chosen);
+    const record=value=>{
+     const i=Number(value);
      if(!Number.isSafeInteger(i)||i<0||i>=ranges.length||value!==String(i)||seen.has(i))valid=false;
-     seen.add(i);el.removeAttribute(marker);
+     else seen.add(i);
+    };
+    // A tag-shaped string inside a comment, script or quoted attribute can
+    // look like a candidate. Account for its exact literal probe too.
+    const literal=new RegExp(' '+marker+'="([0-9]+)" ','g');
+    const strip=value=>value.includes(marker)?value.replace(literal,(_,id)=>{record(id);return ''}):value;
+    const walker=document.createTreeWalker(probe,NodeFilter.SHOW_ALL);
+    for(let n=walker.nextNode();n;n=walker.nextNode()){
+     if(n.nodeType===1){
+      if(n.hasAttribute(marker)){record(n.getAttribute(marker));n.removeAttribute(marker)}
+      for(const a of n.attributes){const clean=strip(a.value);if(clean!==a.value)a.value=clean}
+     }else if(n.nodeType===3||n.nodeType===4||n.nodeType===7||n.nodeType===8){
+      const clean=strip(n.data);if(clean!==n.data)n.data=clean;
+     }
     }
-    if(valid&&doc.isEqualNode(probe)&&proves(ranges[chosen])){
+    if(valid&&seen.size===ranges.length&&doc.isEqualNode(probe)&&proves(ranges[chosen])){
      const {start,end}=ranges[chosen];return {start,end};
     }
    }
   }
-  const limit=Math.min(80,Math.max(1,Math.floor(24*MIB/s.length)));
+  const limit=probeLimit(s);
   if(ranges.length>limit)throw Error(error);
   let found=null;
   for(const range of ranges){
@@ -1408,7 +1425,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     else{
      const pattern=new RegExp('</'+el.localName+'[\\t\\n\\f\\r ]*>','gi');
      pattern.lastIndex=span.end;
-     const limit=Math.min(80,Math.floor(8*MAX/s.length));let attempts=0,m;
+     const limit=probeLimit(s);let attempts=0,m;
      while((m=pattern.exec(s))){
       if(++attempts>limit)throw Error('区切り線の挿入位置を安全に特定できません。');
       const candidate=s.slice(0,pattern.lastIndex)+'<hr>'+s.slice(pattern.lastIndex);
@@ -1871,7 +1888,7 @@ function patchDesign(s,index,oldText,pairs){
   // Try the corresponding closing tag first. Extra literal tags in comments,
   // scripts or attributes can shift the ordinal, so verify each candidate by reparsing.
   const preferred=Math.min(ordinal,ends.length-1);
-  const limit=Math.min(ends.length,80,Math.floor(8*MAX/s.length));
+  const limit=Math.min(ends.length,probeLimit(s));
   const first=Math.max(0,Math.min(preferred-Math.floor(limit/2),ends.length-limit));
   const candidates=[ends[preferred],...ends.slice(first,preferred),...ends.slice(preferred+1,first+limit)];
   paragraph.after(image);

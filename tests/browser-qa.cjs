@@ -4507,10 +4507,33 @@ test('101 重複する通常文章・部分文章の一括照合と正本保持'
   }),true);
 });
 
+test('102 コメント・スクリプト中の開始タグ候補と大容量時の探索予算', async page=>{
+  const result=await page.evaluate(()=>{
+    const tag='<div class="same">';
+    const fake='<!-- '+tag.repeat(30)+' -->';
+    const script='<script>const example = \''+tag.repeat(30)+'\';</script>';
+    const literal='<span title=\''+tag+'\'></span>';
+    const raw='<!doctype html><html><head></head><body>'+fake+script+literal+tag+'<p>先頭</p></div>'+tag+'<p>対象</p></div></body></html>';
+    const doc=parse(raw),elements=all(doc);
+    const target=elements.find(el=>el.localName==='div'&&el.textContent==='対象');
+    const native=parser.parseFromString;let count=0;
+    parser.parseFromString=function(...args){count++;return native.apply(this,args)};
+    try{
+      const r=locateStartTag(raw,doc,elements.indexOf(target),target);
+      return {start:r.start,end:r.end,expected:raw.lastIndexOf(tag),tagLength:tag.length,count,
+        limits:[probeLimit('x'.repeat(3*1024*1024)),probeLimit('x'.repeat(20*1024*1024))]};
+    }finally{delete parser.parseFromString}
+  });
+  assert.equal(result.start,result.expected);
+  assert.equal(result.end,result.expected+result.tagLength);
+  assert.equal(result.count,2);
+  assert.deepEqual(result.limits,[8,4]);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '93', '96', '97', '98', '99', '100', '101']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '93', '96', '97', '98', '99', '100', '101', '102']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
