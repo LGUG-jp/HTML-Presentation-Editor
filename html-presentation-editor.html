@@ -2191,7 +2191,16 @@ function patchDesign(s,index,oldText,pairs){
    }
   }
  }
- function locatePlacementEnd(s,doc,root,start){
+ function removePlacementNode(node){
+  const {previousSibling:previous,nextSibling:next}=node;
+  node.remove();
+  // Inserting a tag can split a text node, including whitespace after </body>.
+  if(previous?.nodeType===Node.TEXT_NODE&&next?.nodeType===Node.TEXT_NODE){
+   previous.appendData(next.data);
+   next.remove();
+  }
+ }
+ function locatePlacementEnd(s,doc,root,rootIndex,start){
   const pattern=new RegExp('</'+root.localName+'[\\t\\n\\f\\r ]*>','gi');
   pattern.lastIndex=start;
   const ends=Array.from(s.matchAll(pattern),match=>match.index);
@@ -2202,14 +2211,19 @@ function patchDesign(s,index,oldText,pairs){
   }
   const first=Math.max(0,preferred-Math.floor(probeLimit(s)/2));
   const token='hpe-placement-'+crypto.getRandomValues(new Uint32Array(4)).join('-');
-  const probe=doc.createComment(token),markup='<!--'+token+'-->';
-  root.append(probe);
-  try{
-   for(const end of new Set([ends[preferred],...ends.slice(first,first+probeLimit(s))])){
-    if(end===undefined)continue;
-    try{if(doc.isEqualNode(parse(s.slice(0,end)+markup+s.slice(end))))return end}catch{/* Try the next closing tag. */}
-   }
-  }finally{probe.remove()}
+  const markup='<!--'+token+'-->';
+  for(const end of new Set([ends[preferred],...ends.slice(first,first+probeLimit(s))])){
+   if(end===undefined)continue;
+   let trial;
+   try{trial=parse(s.slice(0,end)+markup+s.slice(end))}catch{continue}
+   const trialRoot=all(trial)[rootIndex];
+   if(!trialRoot)continue;
+   const children=Array.from(trialRoot.childNodes);
+   const childIndex=children.findIndex(node=>node.nodeType===Node.COMMENT_NODE&&node.data===token);
+   if(childIndex<0||children.slice(childIndex+1).some(node=>node.nodeType!==Node.TEXT_NODE||/[^\t\n\f\r ]/.test(node.data)))continue;
+   removePlacementNode(children[childIndex]);
+   if(doc.isEqualNode(trial))return {end,childIndex};
+  }
   throw Error('スライドの終了位置を安全に特定できません。');
  }
  function patchImagePlacement(s,request,d){
@@ -2219,8 +2233,9 @@ function patchDesign(s,index,oldText,pairs){
   if(!root||root!==doc.body&&(!containers.has(root.tagName)||!root.matches('.slide,.page')||!doc.body.contains(root))||
    root.namespaceURI!=='http://www.w3.org/1999/xhtml'||root.closest(excluded+',svg,math'))
    throw Error('画像を配置するスライドを確認できません。');
-  const range=locateStartTag(s,doc,elements.indexOf(root),root);
-  const end=locatePlacementEnd(s,doc,root,range.end);
+  const rootIndex=elements.indexOf(root);
+  const range=d.addPosition||root!==doc.body?locateStartTag(s,doc,rootIndex,root):null;
+  const {end,childIndex}=locatePlacementEnd(s,doc,root,rootIndex,range?.end??0);
   const rootStyle=root.getAttribute('style'),edits=[];
   if(d.addPosition){
    const tag=readStartTag(s,range.start+root.localName.length+1,root);
@@ -2239,15 +2254,18 @@ function patchDesign(s,index,oldText,pairs){
   image.style.cssText='position:absolute; display:block; z-index:1; right:auto; bottom:auto; margin:0; padding:0; border:0; border-radius:0; '+
    'box-sizing:content-box; min-width:0; min-height:0; max-width:none; max-height:none; object-fit:contain; object-position:50% 50%; height:auto; aspect-ratio:auto; '+
    'left:'+px(left)+'; top:'+px(top)+'; width:'+px(width)+';';
-  root.append(image);
-  if(targetKind(image)!=='image')throw Error('このスライドには編集可能な画像を挿入できません。');
   edits.push({start:end,end,value:image.outerHTML});
   const next=applySourceRanges(s,edits);
   checkHtmlSize(next,editSizeError);
   validateInput(next);
-  if(!doc.isEqualNode(parse(next)))throw Error('画像以外のHTML構造が変化するため中止しました。');
-  const index=all(doc).indexOf(image);
-  locateStartTag(next,doc,index,image);
+  const after=parse(next),afterElements=all(after);
+  const placed=afterElements[rootIndex]?.childNodes[childIndex];
+  if(!placed?.isEqualNode(image))throw Error('画像の挿入位置を確認できません。');
+  if(targetKind(placed)!=='image')throw Error('このスライドには編集可能な画像を挿入できません。');
+  const index=afterElements.indexOf(placed);
+  locateStartTag(next,after,index,placed);
+  removePlacementNode(placed);
+  if(!doc.isEqualNode(after))throw Error('画像以外のHTML構造が変化するため中止しました。');
   return {next,path:null,index:'body',insertion:{kind:'image',index,placement:{left,top,width,height,rootStyle,addPosition:d.addPosition}}};
  }
  const placementPrompt='画像を置く範囲をスライド上でドラッグしてください。Escで取消。';
@@ -3151,6 +3169,7 @@ function validScrollSnapshot(v){
       ...Array.from(node.getClientRects(),r=>[r.x,r.y,r.width,r.height]).flat()];
     }
     const position=scrollState(),afterStyle=root.getAttribute('style'),after=nodes.map(geometry);
+    const nextSibling=image.nextSibling;
     const attrs=Array.from(root.attributes),following=spec.addPosition&&spec.rootStyle===null?
      attrs.slice(attrs.findIndex(a=>a.name==='style')+1):[];
     image.remove();
@@ -3174,7 +3193,7 @@ function validScrollSnapshot(v){
       root.setAttribute('style',afterStyle);
       for(const a of following)root.setAttributeNodeNS(a);
      }
-     root.append(image);
+     root.insertBefore(image,nextSibling);
      restoreScroll(position);
     }
    }

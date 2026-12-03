@@ -5105,10 +5105,32 @@ test('112 画像の外寸が合ってもCSSで画像内容が縮小される場�
   await history(page, 0, 0);
 });
 
+test('113 bodyとhtmlの終了タグの後に改行があっても画像を配置できる', async page => {
+  const raw = '<!doctype html>\n<html><head><meta charset="utf-8">' +
+    '<style>body{margin:0;width:640px;height:400px}</style></head>\n' +
+    '<body><p>既存の段落</p>末尾のテキスト\n</body>\n</html>\n';
+  await paste(page, raw);
+  await ready(page);
+  const body = preview(page).locator('body');
+  const originalText = await body.textContent();
+  await choosePlacementImage(page, 40, 20);
+  await dragPlacement(page, body, 1, [120, 100], [320, 260]);
+  await page.mouse.up();
+  await insertedImage(page);
+  const edited = await source(page);
+  assert.match(edited, /末尾のテキスト\n<img[^>]*><\/body>\n<\/html>\n$/);
+  assert.equal(edited.replace(/<body style="[^"]*">/, '<body>').replace(/<img[^>]*>/, ''), raw);
+  assert.equal(await body.textContent(), originalText);
+  await history(page, 1, 0);
+  await click(page, 'undo');
+  await until(async () => assert.equal(await source(page), raw));
+  await history(page, 0, 1);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
