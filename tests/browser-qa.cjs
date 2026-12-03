@@ -4004,7 +4004,8 @@ test('91 操作モード切替の未反映保護・古い通知・既存安全�
 async function staticPage(page,index,count) {
   await until(async()=>{
     assert.equal(await page.evaluate(()=>!trusted&&ready&&!pageRequest),true);
-    assert.equal(await field(page,'pageNumber').innerText(),index+' / '+count);
+    assert.equal(await field(page,'pageNumber').innerText(),index+' / '+count,
+      'Static page mismatch: '+await field(page,'status').innerText());
     const f=await frame(page);
     assert.deepEqual(await f.evaluate(()=>Array.from(document.querySelectorAll('section.slide'),p=>getComputedStyle(p).display!=='none')),
       Array.from({length:count},(_,i)=>i===index-1));
@@ -4063,7 +4064,9 @@ test('93 後続静的ページの文章・画像・箱・表・区切り線・�
   const png=await imageData(page,'image/png',20,20);
   const raw=staticDeck('<p id="p2">2枚目</p><img id="photo" alt="デモ" src="'+png+'" style="width:40px;height:auto"><div id="box" style="width:120px;height:40px;background:#eef"></div><table id="target" style="width:180px;height:80px"><tbody><tr><td id="cell">表</td></tr></tbody></table>');
   await paste(page,raw);await staticPage(page,1,3);
-  await click(page,'pageNext');await staticPage(page,2,3);
+  // Test editing across pages independently of pointer routing immediately
+  // after loading the document. Other cases exercise mouse navigation.
+  await field(page,'pageNext').press('Enter');await staticPage(page,2,3);
   await pick(page,'#p2','2枚目');await manualMode(page);await manualText(page,'2枚目の修正');
   let expected=raw.replace('2枚目</p>','2枚目の修正</p>');
   assert.equal(await source(page),expected);
@@ -4838,7 +4841,7 @@ test('108 スライド一覧の開閉後に挿入ガイドの幅を再計算す�
   const raw = staticDeck('<p id="anchor">選んだ段落</p><p>次の段落</p>', css);
   await paste(page, raw);
   await staticPage(page, 1, 3);
-  await click(page, 'pageNext');
+  await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
   await field(page, 'zoomLevel').selectOption('1');
   await clickPreviewPoint(page, '#anchor');

@@ -3401,10 +3401,11 @@ function setInteractionMode(mode){
   }
  }
  function scheduleThumbnails(){
-  if(thumbTimer!==null||slideRail.hidden||!ready||pending||!visibleThumbs.size)return;
+  // Page navigation has priority over optional thumbnail parsing/rendering.
+  if(thumbTimer!==null||slideRail.hidden||!ready||pending||pageRequest||!visibleThumbs.size)return;
   thumbTimer=setTimeout(()=>{
    thumbTimer=null;
-   if(slideRail.hidden||!ready||pending)return;
+   if(slideRail.hidden||!ready||pending||pageRequest)return;
    if(thumbSource!==source){
     thumbSource=source;
     buildThumbnails();
