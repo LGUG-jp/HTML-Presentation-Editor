@@ -4671,7 +4671,8 @@ test('104 スライド一覧の描画・移動・開閉と未反映入力の保�
   await page.setViewportSize({ width: 1366, height: 768 });
   const pages = Array.from({ length: 14 }, (_, i) =>
     '<section class="slide"><h2>見出し '+(i+1)+'</h2><p id="body'+i+'">本文 '+(i+1)+'</p></section>');
-  const raw = html(pageCss + pages.join('') + '<script>document.body.dataset.executed="yes"</script>');
+  const raw = html(pageCss + '<style>.slide:has(+ section:not(:empty)) h2{color:rgb(1,2,3)}</style>' +
+    pages.join('') + '<script>document.body.dataset.executed="yes"</script>');
   await paste(page, raw);
   await staticPage(page, 1, 14);
   const cards = page.locator('#slideList button');
@@ -4683,8 +4684,9 @@ test('104 スライド一覧の描画・移動・開閉と未反映入力の保�
     assert.deepEqual(await first.evaluate(button => {
       const mini = button.querySelector('iframe'), doc = mini?.contentDocument;
       return [mini?.getAttribute('sandbox'), doc?.querySelector('.slide.on h2')?.textContent,
-        doc?.querySelectorAll('script').length, doc?.body.dataset.executed, mini?.style.visibility];
-    }), ['allow-same-origin', '見出し 1', 0, undefined, '']);
+        doc?.querySelectorAll('script').length, doc?.body.dataset.executed, mini?.style.visibility,
+        doc && mini.contentWindow.getComputedStyle(doc.querySelector('.slide.on h2')).color];
+    }), ['allow-same-origin', '見出し 1', 0, undefined, '', 'rgb(1, 2, 3)']);
   });
   assert.equal(await cards.last().locator('iframe').count(), 0);
   await cards.nth(1).press('Enter');
@@ -4718,6 +4720,20 @@ test('104 スライド一覧の描画・移動・開閉と未反映入力の保�
   await paste(page, html('<p>単一ページの資料</p>'));
   assert.equal(await field(page, 'slidesToggle').isDisabled(), true);
   assert.equal(await field(page, 'slideRail').isVisible(), false);
+  // A centered fixed-size slide can start outside the miniature viewport.
+  const wide = html('<style>.slide{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:1920px;height:1080px}.slide.on{display:block}</style>' +
+    '<section class="slide"><h2>大きい資料</h2></section><section class="slide"><h2>次のページ</h2></section>');
+  await paste(page, wide);
+  await staticPage(page, 1, 2);
+  await until(async () => {
+    const bounds = await cards.first().evaluate(button => {
+      const mini=button.querySelector('iframe'), slide=mini?.contentDocument?.querySelector('.slide.on');
+      if(!slide||mini.style.visibility!=='')return null;
+      const r=slide.getBoundingClientRect();
+      return [r.left,r.top,r.right,r.bottom,mini.clientWidth,mini.clientHeight];
+    });
+    assert.deepEqual(bounds,[0,0,1920,1080,1920,1080]);
+  });
 });
 
 test('105 挿入ガイド・段落の追加・上部からの画像挿入・履歴と保存', async page => {

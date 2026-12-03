@@ -3414,14 +3414,17 @@ function setInteractionMode(mode){
   meta.httpEquiv='Content-Security-Policy';
   meta.content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
   doc.head.prepend(meta);
-  // Keep the document's styles and the position of each section. Only one
-  // section's contents are serialized into a given thumbnail.
+  // Preserve the complete DOM for small documents: sibling selectors,
+  // :empty, :has() and shared SVG definitions can depend on other slides.
+  // For large documents retain the bounded, per-slide representation.
+  const compact=doc.documentElement.outerHTML.length>2*MIB;
   const slideContents=slides.map((slide,index)=>{
    const title=(slide.querySelector('h1,h2,h3,h4,h5,h6')?.textContent??'').trim().replace(/\s+/g,' ').slice(0,80);
    const button=slideButtons[index];
    button.setAttribute('aria-label','スライド '+(index+1)+(title?' '+title:''));
    button.querySelector('.slideThumbLabel').textContent=title;
    slide.classList.remove('on');
+   if(!compact)return null;
    const range=doc.createRange();
    range.selectNodeContents(slide);
    return range.extractContents();
@@ -3434,9 +3437,9 @@ function setInteractionMode(mode){
   const index=Number(button.dataset.index),{doc,slides,slideContents}=thumbModel;
   const slide=slides[index],contents=slideContents[index];
   slide.classList.add('on');
-  slide.append(contents);
+  if(contents)slide.append(contents);
   const markup=doc.documentElement.outerHTML;
-  while(slide.firstChild)contents.append(slide.firstChild);
+  if(contents)while(slide.firstChild)contents.append(slide.firstChild);
   slide.classList.remove('on');
   // Large pages keep their heading in the list without replicating their
   // embedded assets across several live preview frames.
@@ -3466,13 +3469,18 @@ function setInteractionMode(mode){
   let rect=slide.getBoundingClientRect();
   // Let a fixed-size slide wider than the default miniature viewport lay out
   // at its own size before scaling the frame around its border box.
-  if(rect.right>mini.clientWidth||rect.bottom>mini.clientHeight){
-   mini.style.width=Math.min(4096,Math.max(1366,Math.ceil(rect.right)))+'px';
-   mini.style.height=Math.min(4096,Math.max(900,Math.ceil(rect.bottom)))+'px';
+  if(rect.left<0||rect.top<0||rect.right>mini.clientWidth||rect.bottom>mini.clientHeight){
+   mini.style.width=Math.min(4096,Math.max(1366,Math.ceil(rect.width),Math.ceil(rect.right),Math.ceil(mini.clientWidth-Math.min(0,rect.left))))+'px';
+   mini.style.height=Math.min(4096,Math.max(900,Math.ceil(rect.height),Math.ceil(rect.bottom),Math.ceil(mini.clientHeight-Math.min(0,rect.top))))+'px';
    rect=slide.getBoundingClientRect();
   }
   const width=thumb.clientWidth,height=thumb.clientHeight;
-  if(!rect.width||!rect.height||!width||!height)return;
+  // Do not show a misleading cropped thumbnail if the bounded viewport
+  // cannot contain the whole slide. The heading remains available.
+  if(!rect.width||!rect.height||!width||!height||rect.left<-.5||rect.top<-.5||
+     rect.right>mini.clientWidth+.5||rect.bottom>mini.clientHeight+.5){
+   mini.style.visibility='hidden';return;
+  }
   const scale=Math.min(width/rect.width,height/rect.height);
   const x=(width-rect.width*scale)/2-rect.left*scale,y=(height-rect.height*scale)/2-rect.top*scale;
   mini.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
