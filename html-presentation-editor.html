@@ -1810,7 +1810,8 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    commitTablePreview(d,change);
   }else if(change.phase==='render'&&change.insertion&&d.kind==='insertion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
    if(d.error){
-    rejectTableChange(d.error==='placement'?'スライドや既存要素の配置を保ったまま画像を挿入できません。':
+    rejectTableChange(d.error==='placement-hidden'?'資料のCSSにより画像が表示されないため、挿入を中止しました。':
+     d.error==='placement'?'スライドや既存要素の配置を保ったまま画像を挿入できません。':
      d.error==='space'?'スライド内に'+change.label+'を挿入できる余白がありません。':
      d.error==='viewport'?'プレビューの寸法を確認できないため'+change.label+'の挿入を中止しました。':
       '挿入位置の寸法や'+change.label+'の収まりを確認できないため中止しました。');
@@ -3132,9 +3133,28 @@ function validScrollSnapshot(v){
      restoreScroll(originalPosition);
     }
    }
-   function verifyImagePlacement(image,spec){
+   function placementIsHidden(image,rect,css){
+    for(let node=image;node;node=node.parentElement){
+     const filter=node===image?css.filter:getComputedStyle(node).filter;
+     if(/(?:^|\s)opacity\(0(?:\.0+)?%?\)(?=\s|$)/.test(filter))return true;
+    }
+    // Positioned siblings with explicit z-index share the same stacking
+    // context. Only treat a higher, opaque rectangular background as a cover.
+    const imageLevel=Number(css.zIndex);
+    return Array.from(image.parentElement.children).some(layer=>{
+     if(layer===image||!(layer instanceof HTMLElement))return false;
+     const style=getComputedStyle(layer);
+     if(!['absolute','fixed','relative','sticky'].includes(style.position)||!(Number(style.zIndex)>imageLevel)||
+      style.opacity!=='1'||style.filter!=='none'||style.mixBlendMode!=='normal'||
+      style.borderRadius!=='0px'||style.backgroundClip!=='border-box'||!style.backgroundColor.startsWith('rgb(')||
+      layer.getClientRects().length!==1)return false;
+     const box=placementCanvas(layer);
+     return box&&box.left<=rect.left&&box.right>=rect.right&&box.top<=rect.top&&box.bottom>=rect.bottom;
+    });
+   }
+   function imagePlacementError(image,spec){
     const root=image.parentElement;
-    if(root!==placementRoot())return false;
+    if(root!==placementRoot())return 'placement';
     finishImageSizeTransitions(image);
     const canvas=placementCanvas(root),rect=image.getBoundingClientRect(),css=getComputedStyle(image),epsilon=1/32;
     const near=(a,b)=>Math.abs(a-b)<=epsilon;
@@ -3146,7 +3166,8 @@ function validScrollSnapshot(v){
      edges.some(side=>parseFloat(css['padding'+side])!==0||parseFloat(css['border'+side+'Width'])!==0)||
      !placementCanvas(image)||!near(rect.left-canvas.x,spec.left)||!near(rect.top-canvas.y,spec.top)||
      !near(rect.width,spec.width)||!near(rect.height,spec.height)||
-     rect.left<canvas.left-epsilon||rect.top<canvas.top-epsilon||rect.right>canvas.right+epsilon||rect.bottom>canvas.bottom+epsilon)return false;
+     rect.left<canvas.left-epsilon||rect.top<canvas.top-epsilon||rect.right>canvas.right+epsilon||rect.bottom>canvas.bottom+epsilon)return 'placement';
+    if(placementIsHidden(image,rect,css))return 'placement-hidden';
 
     // Compare the same preview with and without the proposed edit. The
     // absolute image must leave the slide, scroll ranges and existing
@@ -3184,7 +3205,7 @@ function validScrollSnapshot(v){
       return before.length===next.length&&before.every((v,j)=>typeof v==='number'?near(v,next[j]):v===next[j]);
      });
      // A transition can temporarily report the previous geometry.
-     return unchanged&&!document.getAnimations().some(a=>a instanceof CSSTransition);
+     return unchanged&&!document.getAnimations().some(a=>a instanceof CSSTransition)?null:'placement';
     }finally{
      if(spec.addPosition){
       // Reinstating a removed attribute appends it. Keep the order used
@@ -3215,7 +3236,8 @@ function validScrollSnapshot(v){
      while(!viewportMatches()&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
      if(!viewportMatches()){reply({error:'viewport'});return}
      if(placementCheck){
-      reply(verifyImagePlacement(element,d.placement)?{markup:tableMarkup('body')}:{error:'placement'});return;
+      const error=imagePlacementError(element,d.placement);
+      reply(error?{error}:{markup:tableMarkup('body')});return;
      }
      reply(insertionFitLayout(element,d.phase));
     }catch{reply({error:'layout'})}

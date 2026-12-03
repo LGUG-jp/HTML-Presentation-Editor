@@ -5127,10 +5127,49 @@ test('113 bodyとhtmlの終了タグの後に改行があっても画像を配�
   await history(page, 0, 1);
 });
 
+test('114 CSSフィルターで画像が完全に透明なら範囲指定を取り消す', async page => {
+  const body = preview(page).locator('body');
+  const base = 'body{margin:0;width:640px;height:400px;position:relative}';
+  for (const filter of ['img{filter:grayscale(1) opacity(0)}', 'body{filter:opacity(0%)}']) {
+    const raw = html('<style>' + base + filter + '</style><p>既存の段落</p>');
+    await paste(page, raw);
+    await choosePlacementImage(page, 40, 20);
+    await dragPlacement(page, body, 1, [120, 100], [320, 260]);
+    await page.mouse.up();
+    await status(page, 'status', /資料のCSSにより画像が表示されないため/);
+    await until(async () => assert.equal(await body.locator('img').count(), 0));
+    assert.equal(await source(page), raw);
+    await history(page, 0, 0);
+  }
+});
+
+test('115 不透明な前面要素に完全に覆われる場合だけ範囲指定を取り消す', async page => {
+  const css = 'body{margin:0;width:640px;height:400px;position:relative}' +
+    '#cover{position:absolute;inset:60px 200px 80px 80px;z-index:2;pointer-events:none}';
+  const body = preview(page).locator('body');
+  const raw = html('<style>' + css + '#cover{background:#fff}</style><p>既存の段落</p><div id="cover"></div>');
+  await paste(page, raw);
+  await choosePlacementImage(page, 40, 20);
+  await dragPlacement(page, body, 1, [120, 100], [320, 260]);
+  await page.mouse.up();
+  await status(page, 'status', /資料のCSSにより画像が表示されないため/);
+  await until(async () => assert.equal(await body.locator('img').count(), 0));
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+
+  const translucent = raw.replace('background:#fff', 'background:rgba(255,255,255,.5)');
+  await paste(page, translucent);
+  await choosePlacementImage(page, 40, 20);
+  await dragPlacement(page, body, 1, [120, 100], [320, 260]);
+  await page.mouse.up();
+  await insertedImage(page);
+  await history(page, 1, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
