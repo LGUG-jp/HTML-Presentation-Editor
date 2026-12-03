@@ -3,10 +3,10 @@
 <style>
 /* ===== Design tokens (docs/BENTO-UI-REDESIGN.md 7章). Blue = selection/action, amber = unapplied, red = danger/error, green = done, orange stripes = document JS running. ===== */
 :root{
- --chrome:#f3f5f8;--canvas:#e8ecf1;--canvas-dot:#d3d9e1;--surface:#fff;--surface-2:#f7f9fb;--sunk:#eef1f5;
- --line:#e1e6ed;--line-strong:#c9d1db;--line-hover:#9aa6b5;
+ --chrome:#f3f5f8;--canvas:#e1e7f0;--surface:#fff;--surface-2:#f7f9fb;--sunk:#eef1f5;
+ --line:#dbe1e9;--line-strong:#adb8c6;--line-hover:#8291a3;
  --text:#1c2733;--text-2:#3b4858;--muted:#5d6979;--faint:#8a95a3;
- --accent:#1d5fc4;--accent-strong:#164c9e;--accent-weak:#e8f0fc;--accent-line:#a9c3ec;
+ --accent:#0d55cf;--accent-strong:#1047aa;--accent-weak:#e6effe;--accent-line:#a9c3ec;
  --pending:#9a5200;--pending-fill:#f0a020;--pending-weak:#fff5e3;--pending-line:#f2c98a;
  --danger:#b42318;--danger-weak:#fdeceb;--danger-line:#f1b4ae;
  --ok:#1d7a46;--ok-weak:#e7f5ed;
@@ -14,16 +14,17 @@
  --focus:#1d5fc4;
  /* former names kept for existing rules */
  --bg:var(--chrome);--warn:var(--pending);--warn-strong:var(--pending-fill);--warn-weak:var(--pending-weak);
- --radius:8px;--r-ctl:6px;--ctl:30px;--ctl-s:26px;--panel:320px;
+ --radius:8px;--r-ctl:6px;--ctl:34px;--ctl-s:28px;--panel:clamp(288px,22vw,360px);--slides:clamp(150px,16vw,252px);
  --shadow-pop:0 6px 24px rgb(20 30 45 / .14),0 1px 3px rgb(20 30 45 / .08);
  color-scheme:light}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--chrome);color:var(--text);font:13px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI","Meiryo",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh;overflow:hidden}
+body{margin:0;background:var(--chrome);color:var(--text);font:13px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI","Meiryo",system-ui,sans-serif;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100vh;height:100dvh;overflow:hidden}
 p{margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
 .ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.appboxIcon{width:20px;height:20px;stroke:none;--appbox-icon-paper:currentColor;--appbox-icon-paper-fill:Canvas;--appbox-icon-folder-back:currentColor;--appbox-icon-cutout:Canvas}
 .sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* ===== Buttons: line (default), ghost, primary, danger, icon ===== */
@@ -42,13 +43,12 @@ button.danger:not(.ghost){border-color:var(--danger-line)}
 button.danger:hover:not(:disabled){background:var(--danger-weak);border-color:var(--danger);color:var(--danger)}
 button[aria-pressed=true]{background:var(--accent-weak);border-color:var(--accent-line);color:var(--accent-strong)}
 /* ===== Toolbar ===== */
-header{display:flex;align-items:center;gap:6px 10px;min-height:48px;padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--line);min-width:0}
-.brand{display:flex;align-items:center;gap:8px;flex:none}
-.brand .logo{width:26px;height:26px;border-radius:7px;background:var(--accent);color:#fff;display:grid;place-items:center}
-.brand .logo .ic{width:15px;height:15px}
-h1{font-size:14px;font-weight:700;margin:0;white-space:nowrap}
-.ver{display:none}
-.file{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;max-width:300px;height:28px;padding:0 10px;border-radius:var(--r-ctl);background:var(--sunk);color:var(--text-2);font-size:12px}
+header{display:flex;align-items:center;gap:6px 12px;min-height:54px;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line);min-width:0}
+.brand{display:flex;align-items:center;gap:9px;flex:none}
+.brand .logo{width:32px;height:32px;border-radius:6px;background:var(--accent);color:#fff;display:grid;place-items:center}
+.brand .logo .ic{width:22px;height:22px}
+h1{font-size:clamp(14px,1.2vw,19px);font-weight:700;margin:0;white-space:nowrap}
+.file{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;max-width:270px;height:28px;padding:0 10px;border-left:1px solid var(--line-strong);color:var(--text-2);font-size:13px}
 #fileName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-weight:500}
 .dirty{display:none;align-items:center;gap:4px;flex:none;font-size:11px;font-weight:600;color:var(--pending);background:var(--pending-weak);border:1px solid var(--pending-line);border-radius:999px;padding:0 7px;line-height:17px}
 .dirty::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--pending-fill)}
@@ -56,11 +56,11 @@ body[data-diff] .dirty{display:inline-flex}
 .sampleBadge{flex:none;font-size:11px;font-weight:600;color:var(--accent-strong);background:var(--accent-weak);border-radius:999px;padding:0 7px;line-height:18px}
 header nav{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
 header nav>.grow{flex:1}
-header nav button:not(.primary){border-color:transparent;background:transparent}
-header nav button:not(.primary):hover:not(:disabled){background:var(--sunk);border-color:transparent}
+header nav button.ghost{border-color:transparent;background:transparent}
+header nav button.ghost:hover:not(:disabled){background:var(--sunk);border-color:transparent}
 header nav button[aria-pressed=true]{background:var(--accent-weak);border-color:var(--accent-line)}
 header nav button.danger:hover:not(:disabled){background:var(--danger-weak)}
-.group{display:flex;align-items:center;gap:2px;padding-right:6px;border-right:1px solid var(--line)}
+.group{display:flex;align-items:center;gap:5px;padding-right:6px;border-right:1px solid var(--line)}
 .group:last-of-type{border-right:0}
 .seg{display:inline-flex;align-items:center;gap:2px;height:var(--ctl);padding:2px;border-radius:8px;background:var(--sunk);border:1px solid var(--line)}
 .seg .segLabel{font-size:12px;color:var(--muted);padding:0 6px;white-space:nowrap}
@@ -76,27 +76,48 @@ header nav .menu button.danger{border-color:transparent;white-space:nowrap}
 .tgl{position:relative}
 .pendDot{display:none;position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--pending-fill);box-shadow:0 0 0 2px var(--surface)}
 body[data-panel-closed][data-any-dirty] .pendDot{display:block}
-/* ===== Main layout: preview + collapsible inspector ===== */
-main{display:grid;grid-template-columns:minmax(0,1fr) var(--panel);min-height:0}
-body[data-panel-closed] main{grid-template-columns:minmax(0,1fr) 0}
-body[data-panel-closed] aside{display:none}
-#previewColumn{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+/* ===== Editing toolbar, slide list, preview and inspector ===== */
+.editorToolbar{display:flex;align-items:center;gap:6px 12px;min-height:48px;padding:6px 12px;border-bottom:1px solid var(--line-strong);background:var(--surface);z-index:2}
+.insertTools{display:flex;align-items:center;gap:6px;padding-left:12px;border-left:1px solid var(--line-strong)}
+.insertTools button,#slidesToggle{font-weight:600}
+.insertTools>span[aria-hidden]{margin-right:4px;color:var(--muted)}
+main{display:grid;grid-template-columns:var(--slide-column,0px) minmax(0,1fr) var(--inspector-column,var(--panel));grid-template-areas:"slides preview inspector";min-height:0;position:relative}
+main[data-slides-open]{--slide-column:var(--slides)}
+body[data-panel-closed] main{--inspector-column:0px}
+body[data-panel-closed] #inspector{display:none}
+#slideRail{grid-area:slides;min-height:0;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line-strong)}
+.slideHead{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:6px 12px;border-bottom:1px solid var(--line);gap:8px}
+.slideHead h2,.inspHead h2{font-size:15px;margin:0}
+#slideList{list-style:none;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:6px 0;scroll-padding:6px}
+.slideJump{display:grid;grid-template-columns:2ch minmax(0,1fr);gap:8px;width:100%;height:auto;white-space:normal;text-align:left;align-items:start;padding:7px 10px;border:0;border-radius:0;background:transparent;font-variant-numeric:tabular-nums}
+.slideJump:focus-visible{outline-offset:-2px}
+.slideJump[aria-current="page"]{background:var(--accent-weak);color:var(--accent-strong);font-weight:700}
+.slideJump[aria-disabled="true"]{cursor:default}
+.slideNumber{padding-top:4px}
+.slideThumb{position:relative;display:grid;place-items:center;overflow:hidden;min-width:0;width:100%;aspect-ratio:16/9;border:1px solid var(--line-strong);border-radius:3px;background:var(--surface-2)}
+.slideJump[aria-current="page"] .slideThumb{outline:2px solid var(--accent);outline-offset:0}
+.slideThumbLabel{padding:6px;text-align:center;overflow-wrap:anywhere;font-size:11px}
+.slideThumb iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none;background:#fff}
+#previewColumn{grid-area:preview;display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
 #stageWrap{position:relative;flex:1 1 auto;min-height:180px;display:flex;flex-direction:column}
-#stage{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#fff}
-#stage[data-zoomed]{background:radial-gradient(circle at 1px 1px,var(--canvas-dot) 1px,transparent 0) 0 0/20px 20px,var(--canvas)}
-#stage[data-zoomed] #preview{box-shadow:0 8px 30px rgb(20 30 45 / .14),0 1px 4px rgb(20 30 45 / .08)}
+#stage{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:var(--canvas)}
 #preview{position:absolute;top:0;left:0;width:100%;height:100%;border:0;background:#fff;transform-origin:0 0}
-#preview[data-image-fit]{pointer-events:none}
-#stage:has(#preview[data-image-fit])::after{content:"";position:absolute;inset:0;background:#fff}
+#preview[data-insert-fit]{pointer-events:none}
+#stage:has(#preview[data-insert-fit])::after{content:"";position:absolute;inset:0;background:#fff}
+#insertMarker{position:absolute;z-index:2;display:flex;align-items:center;gap:5px;pointer-events:none;transform:translateY(-50%)}
+#insertMarker::after{content:"";flex:1;border-top:1.5px dashed var(--accent)}
+#insertHere{height:24px;padding-inline:7px;font-size:12px;pointer-events:auto}
 body[data-trusted] #stage{box-shadow:inset 0 0 0 3px var(--run-line)}
 /* Issue #15: host-only, fixed-height row above the iframe. Never cover a document's controls.
     Keep the row size constant when editing/operating/awaiting ACK. JS-off hides the row. */
  .runBand{display:none;flex:0 0 36px;min-width:0;align-items:center;gap:8px;padding:2px 10px;background:repeating-linear-gradient(135deg,var(--run-fill) 0 10px,#fbdcbc 10px 20px);color:var(--run);font-size:12px;font-weight:600;border-bottom:1px solid var(--run-line)}
  body[data-trusted] .runBand{display:flex}
- body[data-static-pages] .runBand{display:flex;background:var(--surface-2);color:var(--text-2);border-color:var(--line)}
- .pageChoice{display:flex;align-items:center;gap:6px;flex:none;white-space:nowrap}
- .pageChoice button{height:28px;font-size:12px}
- #pageNumber{min-width:62px;text-align:center;font-variant-numeric:tabular-nums}
+ .pageChoice{display:flex;justify-content:center;align-items:center;flex:none;padding:7px 8px;background:var(--canvas);white-space:nowrap}
+ .pageChoice button{height:30px;font-size:12px}
+ .pageChoice button:first-child{border-radius:6px 0 0 6px}
+ .pageChoice button:last-child{border-radius:0 6px 6px 0}
+ .pageChoice button:disabled{background:var(--surface-2)}
+ #pageNumber{min-width:66px;display:grid;place-items:center;height:30px;background:var(--surface);border-block:1px solid var(--line-strong);font-weight:600;font-variant-numeric:tabular-nums}
  #preview[inert]{pointer-events:none}
  .runBand #runMode{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .runBand .interactionChoice{display:flex;flex:none;gap:2px;white-space:nowrap}
@@ -108,16 +129,13 @@ body[data-trusted] #stage{box-shadow:inset 0 0 0 3px var(--run-line)}
 .banner .ic{margin-top:1px;color:var(--pending)}
 body[data-notice] .banner{display:flex}
 #notice{white-space:pre-wrap;overflow-wrap:anywhere}
-/* Issue #21: reserve a host-only row below the iframe, never overlay document controls. */
-.zoomBar{flex:none;display:flex;align-items:center;gap:8px;min-width:0;padding:2px 12px;background:var(--surface-2);border-top:1px solid var(--line)}
-.zoom{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:2px;padding:1px 3px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
-.zoom button.sm{--ctl:28px;height:28px;width:28px;border:0;border-radius:999px;background:transparent}
-.zoom button.sm:hover:not(:disabled){background:var(--sunk)}
+.zoom{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px}
+.zoom button.sm{--ctl:32px}
 .zoom button.sm .ic{width:15px;height:15px}
+.zoom #zoomFit .ic{width:19px;height:19px}
 #zoomLevel{height:26px;padding:0 2px;border:0;border-radius:6px;background:transparent;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-2);cursor:pointer}
 #zoomLevel:hover{background:var(--sunk)}
-#panelTab{display:none;position:absolute;top:50%;right:0;z-index:4;transform:translateY(-50%);height:auto;flex-direction:column;gap:6px;padding:10px 5px;border:1px solid var(--line);border-right:0;border-radius:8px 0 0 8px;background:var(--surface);box-shadow:var(--shadow-pop);color:var(--text-2);font-size:12px;writing-mode:vertical-rl}
-#panelTab .ic{transform:rotate(90deg)}
+#panelTab{display:none;color:var(--text-2);font-size:12px}
 #panelTab .pendDot{position:static;box-shadow:none}
 body[data-panel-closed] #panelTab{display:inline-flex}
 /* Code drawer */
@@ -138,20 +156,15 @@ body[data-code-dirty] #codePanel{border-top:2px solid var(--pending-fill)}
 #code{display:block;width:100%;height:30vh;min-height:140px;margin:8px 0;padding:8px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:#fbfcfd;font:12.5px/1.6 Consolas,"BIZ UDGothic",ui-monospace,monospace;white-space:pre;tab-size:2;resize:vertical}
 #code:read-only{background:var(--surface-2)}
 /* ===== Inspector: hairline sections instead of cards ===== */
-aside{display:flex;flex-direction:column;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:0 12px 12px;background:var(--surface);border-left:1px solid var(--line);scroll-padding-bottom:84px}
-.inspHead{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:6px;margin:0 -12px;padding:10px 12px 4px;background:var(--surface)}
+aside{grid-area:inspector;display:flex;flex-direction:column;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:0 12px 12px;background:var(--surface);border-left:1px solid var(--line-strong);scroll-padding-bottom:84px}
+.inspHead{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:6px;min-height:46px;margin:0 -12px;padding:6px 12px;background:var(--surface);border-bottom:1px solid var(--line)}
 .inspHead .grow{flex:1}
-.selectionPath:not([hidden]){position:sticky;top:44px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:0 -12px;padding:0 12px 8px;background:var(--surface);color:#a3adb9;font-size:12px;border-bottom:1px solid var(--line)}
-body:not([data-selected]) .inspHead,.selectionPath[hidden]+*{border-bottom:0}
+.selectionPath:not([hidden]){position:sticky;top:46px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:0 -12px;padding:4px 12px;background:var(--surface);color:#a3adb9;font-size:12px;border-bottom:1px solid var(--line)}
 .selectionPath button{height:22px;padding:0 6px;border-color:transparent;background:transparent;color:var(--accent-strong);font-size:12px;border-radius:5px}
 .selectionPath button:hover:not(:disabled){background:var(--accent-weak);border-color:var(--accent-line);color:var(--accent-strong)}
 .selectionPath [aria-current]{padding:0 6px;color:var(--text);font-weight:600}
 #showElementCode,#showCode{width:var(--ctl-s);height:var(--ctl-s);border-color:transparent;background:transparent}
-#panelClose{width:var(--ctl-s);height:var(--ctl-s);border-color:transparent;background:transparent}
-.selKind{display:inline-flex;align-items:center;gap:8px;min-width:0;font-size:14px;font-weight:700;color:var(--text)}
-.selKind .ic{width:24px;height:24px;padding:4px;border-radius:6px;background:var(--sunk);color:var(--muted)}
-body[data-selected] .selKind .ic{background:var(--accent-weak);color:var(--accent-strong)}
-body:not([data-selected]) .selKind{color:var(--text-2)}
+#panelClose,#slidesClose{width:var(--ctl-s);height:var(--ctl-s)}
 body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]):not([data-block-selected]) #stylePanel{display:none}
 body[data-fragment-selected] #stylePanel{display:none}
 body[data-box-selected] #textDesign,body[data-box-selected] #textMore,body[data-box-selected] #styleMore>summary,body:not([data-box-selected]) #boxLayout{display:none}
@@ -160,6 +173,7 @@ body[data-box-selected] #appearanceTitle{margin-top:0}
 #tableRowActions,#tableColumnActions{display:grid;grid-template-columns:1fr 1fr auto;margin-block:6px 0}
 #tableValue{width:100%;min-height:4em;padding:8px;border:1px solid var(--line-strong);border-radius:var(--r-ctl)}
 #imageFile{max-width:100%}
+#imageInsertStatus:empty{display:none}
 .pickRow{display:flex;align-items:center;gap:8px;min-width:0}
 #imageFileName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
 body[data-image-dirty] .badge[data-for=image]{display:inline-flex}
@@ -195,7 +209,8 @@ details.card[open]>summary .chev{transform:rotate(180deg)}
 .badge{display:none;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--pending);background:var(--pending-weak);border:1px solid var(--pending-line);border-radius:999px;padding:0 7px;line-height:17px}
 .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--pending-fill)}
 body[data-text-dirty] .badge[data-for=text],body[data-design-dirty] .badge[data-for=design],body[data-code-dirty] .badge[data-for=code]{display:inline-flex}
-#value{display:block;width:100%;min-height:80px;padding:8px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);resize:vertical;background:var(--surface);line-height:1.6}
+#value,#paragraphValue{display:block;width:100%;min-height:96px;padding:8px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);resize:vertical;background:var(--surface);line-height:1.6}
+#apply:not(:disabled){border-color:var(--accent);color:var(--accent-strong);font-weight:600}
 #value:disabled,#value:read-only{background:var(--surface-2)}
 body[data-text-dirty] #value,body[data-table-input-dirty] #tableValue{border-color:var(--pending-fill);background:var(--pending-weak);box-shadow:inset 3px 0 var(--pending-fill)}
 .row{display:flex;align-items:center;gap:6px;margin-top:8px}
@@ -276,6 +291,9 @@ body[data-trusted] .jsChip .off{display:none}
 dialog{width:min(820px,calc(100% - 32px));max-height:90vh;border:1px solid var(--line);border-radius:12px;padding:18px 20px;color:inherit;background:var(--surface);box-shadow:0 12px 40px #1f2a3740}
 dialog::backdrop{background:#1f2a3780}
 dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
+#paragraphDialog{width:min(450px,calc(100% - 32px))}
+#paragraphDialog .dlgActions{margin-top:12px}
+#paragraphImage{margin-right:auto}
 .dlgNote{font-size:12px;color:var(--muted);margin-bottom:10px}
 #pasteSource{display:block;width:100%;min-height:220px;height:38vh;padding:8px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);font:12.5px Consolas,ui-monospace,monospace;white-space:pre;tab-size:2;resize:vertical}
 #pasteError{color:var(--danger);white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em;margin:6px 0}
@@ -309,25 +327,27 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 .lineRow .cardHead{margin:0}
 .row .danger.push{margin-left:auto}
 /* ===== Width steps ===== */
-@media (max-width:1180px){:root{--panel:288px}.brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}header nav .lbl2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (max-width:1180px){:root{--panel:288px}.brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 @media (max-width:980px){header nav .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}header nav .seg .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}header nav button:not(.primary){padding:0 7px}.seg .segLabel{display:none}.file{max-width:170px}}
 /* Narrow: the inspector becomes a bottom sheet so the preview and the selection stay visible together. */
 @media (max-width:860px){
  header{flex-wrap:wrap;padding:6px 8px}
  header nav{flex-wrap:wrap;width:100%;gap:4px}
  .file{flex:1 1 120px;max-width:none}
- main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,48%)}
- body[data-panel-closed] main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 0}
+ main{grid-template-columns:var(--slide-column,0px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,48%);grid-template-areas:"slides preview" "inspector inspector"}
+ body[data-panel-closed] main{grid-template-rows:minmax(0,1fr) 0}
  aside{border-left:0;border-top:1px solid var(--line-strong);box-shadow:0 -8px 24px rgb(20 30 45 / .12)}
- #panelTab{position:static;transform:none;order:-1;flex-direction:row;writing-mode:horizontal-tb;padding:4px 8px;border:1px solid var(--line);border-radius:6px;white-space:nowrap;flex:none;box-shadow:none}
- #panelTab .ic{transform:rotate(180deg)}
- .zoomBar{padding-inline:8px;flex-wrap:wrap}
+ .editorToolbar{padding-inline:8px;flex-wrap:wrap}
+ .insertTools>span[aria-hidden]{display:none}
  /* The open code drawer shrinks and scrolls on its own, so it neither spills under the bottom sheet nor
     pushes the preview (with its JS-running band and zoom controls) out of the preview row. */
  #stageWrap{flex:1 0 auto;min-height:clamp(120px,46%,180px)}
  #codePanel[open]{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
  #codePanel[open]>summary{position:sticky;top:0;z-index:1;background:var(--surface)}
- #code{height:clamp(90px,18vh,200px);min-height:90px}
+ #code{height:clamp(64px,12vh,120px);min-height:64px}
+ .codeTools:first-child .search{flex:1;min-width:0}
+ .codeTools:first-child .search input{width:100%;min-width:0}
+ .codeTools:first-child .grow{display:none}
  #editState{display:none}
  .jsChip span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
@@ -339,18 +359,24 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 @media (min-width:600px) and (max-width:860px) and (max-height:720px){
  #stageWrap{min-height:clamp(180px,56%,196px)}
 }
+@media (max-width:600px){
+ main[data-slides-open]{--slide-column:0px}
+ #slideRail{position:absolute;inset:0 auto 0 0;z-index:5;width:var(--slides);box-shadow:var(--shadow-pop)}
+ .editorToolbar{gap:4px}
+ .insertTools{padding-left:4px;gap:4px}
+ .editorToolbar button{font-size:12px;padding-inline:6px}
+}
+@media (max-width:480px){
+ .editorToolbar .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ .editorToolbar button{min-width:32px}
+}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
 <symbol id="i-logo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h4"/></symbol>
-<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
-<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
 <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></symbol>
 <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3v11M8 10l4 4 4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
-<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
-<symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
 <symbol id="i-diff" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/><path d="M5.5 12h3M15.5 12h3M17 10.5v3"/></symbol>
 <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></symbol>
-<symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
 <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></symbol>
@@ -360,7 +386,6 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-<symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></symbol>
 <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.5"/></symbol>
 <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-1.3-1.2-1.7-1.2-2.9 0-1 .8-1.8 1.9-1.8H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
@@ -371,43 +396,137 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 <symbol id="i-lh" viewBox="0 0 24 24"><path d="M11 6h9M11 12h9M11 18h9M5 4v16M3 6l2-2 2 2M3 18l2 2 2-2"/></symbol>
 <symbol id="i-opacity" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
 <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
-<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
-<symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
 <symbol id="i-radius" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></symbol>
 <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></symbol>
-<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
 <symbol id="i-line" viewBox="0 0 24 24"><path d="M3 12h18M7 7h10M7 17h10" stroke-dasharray="0"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
 <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
-<symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
 <symbol id="i-box" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/></symbol>
 <symbol id="i-al-l" viewBox="0 0 24 24"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></symbol>
 <symbol id="i-al-c" viewBox="0 0 24 24"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></symbol>
 <symbol id="i-al-r" viewBox="0 0 24 24"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></symbol>
 <symbol id="i-al-j" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></symbol>
 <symbol id="i-dropin" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></symbol>
+<!-- Selected SVG symbols from LGUG-jp/appbox, assets/appbox-icons.svg (blob c931c7b).
+
+MIT License
+
+Copyright (c) 2026 LGUG - Local Government Underground contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<symbol id="i-open" viewBox="0 0 160 160">
+    <g>
+      <path fill="var(--appbox-icon-folder-back)" d="M24 126 19 55q-1-10 10-10h50l14 21h31v60Z"/>
+      <path fill="var(--appbox-icon-paper-fill)" stroke="var(--appbox-icon-paper)" d="M52 63V21a6 6 0 0 1 6-6h45l22 24v24" stroke-width="7" stroke-linejoin="round"/>
+      <path fill="var(--appbox-icon-paper)" d="M101 15v20a5 5 0 0 0 5 5h19"/>
+      <path fill="var(--appbox-icon-fill)" stroke="var(--appbox-icon-cutout)" d="M25 128 40 73q2-7 10-7h94q10 0 6 10l-17 47q-2 7-9 7H25Z" stroke-width="5" stroke-linejoin="round"/>
+    </g>
+  </symbol>
+<symbol id="i-undo" viewBox="0 0 160 160">
+    <g>
+      <path fill="var(--appbox-icon-fill, currentColor)" d="M64 48V31q0-8-6-3L15 59q-6 4 0 8l43 29q6 4 6-3V77h20c28 0 40 12 34 33-2 8-6 13-12 18q-5 5 1 5c22-7 37-25 36-44-1-25-21-41-58-41Z"/>
+    </g>
+  </symbol>
+<symbol id="i-redo" viewBox="0 0 160 160">
+    <g>
+      <path fill="var(--appbox-icon-fill, currentColor)" d="M96 48V31q0-8 6-3l43 31q6 4 0 8l-43 29q-6 4-6-3V77H76c-28 0-40 12-34 33 2 8 6 13 12 18q5 5-1 5c-22-7-37-25-36-44 1-25 21-41 58-41Z"/>
+    </g>
+  </symbol>
+<symbol id="i-save" viewBox="0 0 160 160">
+    <g>
+      <path fill="var(--appbox-icon-fill, currentColor)" d="M68 24h24a6 6 0 0 1 6 6v31h14q8 0 3 6l-30 33q-5 5-10 0L45 67q-5-6 3-6h14V30a6 6 0 0 1 6-6Z"/>
+      <path fill="var(--appbox-icon-fill, currentColor)" d="M26 85h8a6 6 0 0 1 6 6v19h80V91a6 6 0 0 1 6-6h8a7 7 0 0 1 7 7v33a7 7 0 0 1-7 7H26a7 7 0 0 1-7-7V92a7 7 0 0 1 7-7Z"/>
+    </g>
+  </symbol>
+<symbol id="i-sidebar" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="2"/>
+      <path d="M9 4v16M5 8h2M5 12h2M5 16h2"/>
+    </g>
+  </symbol>
+<symbol id="i-left" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m14 6-6 6 6 6"/>
+    </g>
+  </symbol>
+<symbol id="i-right" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m10 6 6 6-6 6"/>
+    </g>
+  </symbol>
+<symbol id="i-text" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 5h16M12 5v15M8 20h8M4 5v3M20 5v3"/>
+    </g>
+  </symbol>
+<symbol id="i-image" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/>
+    </g>
+  </symbol>
+<symbol id="i-fit" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>
+      <rect x="7" y="7" width="10" height="10" rx="1"/>
+    </g>
+  </symbol>
+<symbol id="i-plus" viewBox="0 0 24 24">
+    <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
 </defs></svg>
 <header>
- <div class="brand"><span class="logo" title="HTMLプレゼンテーションエディター 0.2.1（試行利用向け配布版）"><svg class="ic"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1><span class="ver" title="0.2.1 試行利用向け配布版">0.2.1</span></div>
- <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML。信頼できる資料だけを開いてください。"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span id="fileName"></span><span class="sampleBadge" id="sampleBadge" title="起動時のサンプル資料です" hidden>サンプル</span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
+ <div class="brand"><span class="logo" title="HTMLプレゼンテーションエディター 0.2.1（試行利用向け配布版）"><svg class="ic" aria-hidden="true"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1></div>
+ <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML。信頼できる資料だけを開いてください。"><span id="fileName"></span><span class="sampleBadge" id="sampleBadge" title="起動時のサンプル資料です" hidden>サンプル</span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
-  <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden></div>
-  <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
+  <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden></div>
+  <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
   <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><span class="menuWrap"><button id="moreButton" class="icon" title="その他の操作（原本に戻す）" aria-label="その他の操作" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button><div id="moreMenu" class="menu" role="menu" aria-label="その他の操作" hidden><button id="reset" class="danger" role="menuitem" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>原本に戻す<span class="menuNote">元に戻すで復元できます</span></button></div></span></div>
   <span class="grow"></span>
   <div class="seg" role="group" aria-label="資料のJavaScript" title="資料のJavaScript。通常は停止。信頼できる資料だけ実行してください。"><span class="segLabel" aria-hidden="true">資料のJS</span><button id="safe" aria-pressed="true" title="通常編集（資料のJSを停止）"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="lbl">停止</span></button><button id="trusted" aria-pressed="false" title="資料のJSを実行（信頼できる資料のみ）"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">実行</span></button></div>
-  <div class="group" role="group" aria-label="表示"><button id="codeToggle" class="icon" aria-pressed="false" aria-controls="codePanel" title="HTMLソース欄を開く・閉じる" aria-label="HTMLソース欄"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="panelToggle" class="icon tgl" aria-pressed="true" aria-controls="inspector" title="編集パネルを開く・閉じる" aria-label="編集パネル"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg><span class="pendDot" title="未反映の入力があります"></span></button></div>
-  <button id="save" class="primary" title="別名で保存（ダウンロード）（Ctrl+S。プレビューをクリックした直後は、右の編集欄などを一度クリックしてから）"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg>別名保存</button>
+  <div class="group" role="group" aria-label="表示"><button id="codeToggle" class="icon ghost" aria-pressed="false" aria-controls="codePanel" title="HTMLソース欄を開く・閉じる" aria-label="HTMLソース欄"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="panelToggle" class="icon ghost tgl" aria-pressed="true" aria-controls="inspector" title="編集パネルを開く・閉じる" aria-label="編集パネル"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg><span class="pendDot" title="未反映の入力があります"></span></button></div>
+  <button id="save" class="primary" title="別名で保存（ダウンロード）（Ctrl+S。プレビューをクリックした直後は、右の編集欄などを一度クリックしてから）"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-save"/></svg>別名保存</button>
  </nav>
 </header>
+<div class="editorToolbar" role="group" aria-label="編集と表示の操作">
+ <button id="slidesToggle" class="ghost" type="button" aria-expanded="false" aria-controls="slideRail" disabled><svg class="ic" aria-hidden="true"><use href="#i-sidebar"/></svg><span class="toolbarLabel">スライド一覧</span></button>
+ <div class="insertTools" role="group" aria-label="挿入">
+  <span aria-hidden="true">挿入</span>
+  <button id="addParagraph" type="button" title="選択した段落の直後に追加" aria-haspopup="dialog" disabled><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg><span class="toolbarLabel">段落を追加</span></button>
+  <button id="imageInsertPick" type="button" title="選択した段落の直後に画像を挿入" aria-describedby="imageInsertHint" disabled><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span class="toolbarLabel">画像を挿入</span></button>
+  <span id="imageInsertHint" class="sr">選択箇所を含む段落の直後に挿入（PNG・JPEG・WebP）</span>
+  <input id="imageInsertFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
+ </div>
+ <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
+ <button id="panelTab" type="button" aria-controls="inspector" title="編集パネルを開く"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg><span class="toolbarLabel">編集パネル</span><span class="pendDot" title="未反映の入力があります"></span></button>
+</div>
 <main>
+ <nav id="slideRail" aria-labelledby="slidesHeading" hidden>
+  <div class="slideHead"><h2 id="slidesHeading">スライド</h2><button id="slidesClose" type="button" class="icon" title="スライド一覧を閉じる" aria-label="スライド一覧を閉じる" aria-controls="slideRail"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button></div>
+  <ol id="slideList"></ol>
+ </nav>
  <div id="previewColumn">
   <div class="banner" role="note"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg><p id="notice"></p></div>
   <div id="stageWrap">
-  <div class="runBand"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span id="runMode" role="status">JS実行中・編集中</span><div class="interactionChoice" role="group" aria-label="JS実行中の操作"><button id="interactionEdit" type="button" aria-pressed="true" title="文章を選択して編集">編集</button><button id="interactionOperate" type="button" aria-pressed="false" title="資料のページ送りやボタンを操作">資料操作</button></div><div class="pageChoice" role="group" aria-label="静的ページの移動" hidden><button id="pagePrev" type="button" disabled>前へ</button><span id="pageNumber" role="status">—</span><button id="pageNext" type="button" disabled>次へ</button></div></div>
-  <div id="stage"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe></div>
-  <div class="zoomBar"><div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
-  <button id="panelTab" type="button" aria-controls="inspector" title="編集パネルを開く"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>編集パネル<span class="pendDot" title="未反映の入力があります"></span></button></div>
+  <div class="runBand"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span id="runMode" role="status">JS実行中・編集中</span><div class="interactionChoice" role="group" aria-label="JS実行中の操作"><button id="interactionEdit" type="button" aria-pressed="true" title="文章を選択して編集">編集</button><button id="interactionOperate" type="button" aria-pressed="false" title="資料のページ送りやボタンを操作">資料操作</button></div></div>
+  <div id="stage"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe><div id="insertMarker" hidden><button id="insertHere" class="primary" type="button" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>ここに挿入</button></div></div>
+  <div class="pageChoice" role="group" aria-label="静的ページの移動" hidden><button id="pagePrev" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>前へ</button><span id="pageNumber" role="status">—</span><button id="pageNext" type="button" disabled>次へ<svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
   </div>
   <details id="codePanel"><summary><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソース<span class="badge" data-for="code">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-up"/></svg></summary><div class="codeBody">
    <div class="codeTools"><label class="search" title="検索（Enterで次、Shift+Enterで前）"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">検索</span><input id="codeSearch" type="search" placeholder="検索"></label><button id="findPrev" class="icon" title="前を検索" aria-label="前へ"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button id="findNext" class="icon" title="次を検索" aria-label="次へ"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button><span class="grow"></span><button id="copyCode" title="確定済みHTMLをコピー"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>コピー</button></div>
@@ -416,24 +535,19 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
    <p id="codeStatus" class="msg" role="status" aria-live="polite">コード全体の変更はプレビューを再読み込みします。資料のJSは停止します。</p>
   </div></details>
  </div>
- <aside id="inspector" aria-label="編集パネル">
-   <div class="inspHead"><span class="selKind" id="selKind"><svg class="ic" aria-hidden="true"><use id="selKindIcon" href="#i-pointer"/></svg><span id="selKindText">未選択</span></span><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="panelClose" type="button" class="icon" title="編集パネルを閉じる" aria-label="編集パネルを閉じる" aria-controls="inspector"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+ <aside id="inspector" aria-labelledby="inspectorHeading">
+   <div class="inspHead"><h2 id="inspectorHeading">編集パネル</h2><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="panelClose" type="button" class="icon" title="編集パネルを閉じる" aria-label="編集パネルを閉じる" aria-controls="inspector"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
-   <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><div class="emptyBody"><p id="emptyTitle">プレビューで直したい文字・画像・表をクリック</p><p id="emptyReason" class="msg" hidden></p><div class="row emptyActions"><button id="emptyOpen" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-open"/></svg>開く</button><button id="emptyPaste" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>貼り付け</button><button id="emptyOpenCode" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソースを開く</button><button id="emptyStopJs" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>JSを停止</button></div></div>
+   <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><div class="emptyBody"><p id="emptyTitle">プレビューで直したい文字・画像・表をクリック</p><p id="emptyReason" class="msg" hidden></p><div class="row emptyActions"><button id="emptyOpen" type="button" hidden><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg>開く</button><button id="emptyPaste" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>貼り付け</button><button id="emptyOpenCode" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソースを開く</button><button id="emptyStopJs" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>JSを停止</button></div></div>
     <ol class="steps emptyHelp"><li><span>クリックすると、この欄に編集できる項目が出ます。</span></li><li><span>文字や値を入力します。入力中の欄は黄色になります。</span></li><li><span>［反映］を押すと資料が変わります。<small>保存は［別名保存］。元のファイルは変わりません。</small></span></li></ol>
     <div id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-dropin"/></svg><span>別の資料は、HTMLファイルをこの枠へドロップしても開けます。</span></div>
     <div class="keys emptyHelp"><span><kbd>Ctrl</kbd>+<kbd>Z</kbd></span><span>元に戻す</span><span><kbd>Ctrl</kbd>+<kbd>Y</kbd></span><span>やり直す</span><span><kbd>Ctrl</kbd>+<kbd>S</kbd></span><span>別名保存</span></div></div>
   <section class="card" data-card="text" aria-labelledby="textHead"><div class="cardHead" id="textHead"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章<span class="badge" data-for="text">未反映</span></div>
    <p id="fragmentHint" class="msg" hidden>この部分の文字だけを変えます。</p>
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
-   <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="apply" class="primary" title="文章の変更を反映" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+   <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="apply" title="文章の変更を反映" disabled>反映</button></div>
   </section>
-  <section id="imageInsertPanel" class="card" aria-label="画像の挿入" hidden>
-   <div class="row"><button id="imageInsertPick" type="button" aria-describedby="imageInsertHint"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を挿入</button></div>
-   <p id="imageInsertHint" class="msg">選択箇所を含む段落の直後に挿入（PNG・JPEG・WebP）</p>
-   <input id="imageInsertFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
-   <p id="imageInsertStatus" class="msg" role="status"></p>
-  </section>
+  <p id="imageInsertStatus" class="msg" role="status" hidden></p>
   <section id="tablePanel" class="card" aria-labelledby="tableHead" hidden>
    <div class="cardHead" id="tableHead"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>表</div>
    <p id="tablePosition" class="msg"></p>
@@ -576,14 +690,15 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 </main>
 <footer><p id="status" role="status" aria-live="polite">準備中</p><p id="editState" aria-live="polite"></p><span class="jsChip" title="資料のJavaScriptの状態"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="off">JS停止中</span><span class="on">JS実行中</span></span></footer>
 <dialog id="pasteDialog" aria-labelledby="pasteTitle"><h2 id="pasteTitle"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>HTMLを貼り付け</h2><p class="dlgNote">HTML文書全体、またはMarkdownの html コードブロック</p><textarea id="pasteSource" aria-label="貼り付けるHTMLソース" spellcheck="false" autocapitalize="off" placeholder="&lt;!DOCTYPE html&gt;"></textarea><p id="pasteError" role="alert"></p><div id="pasteActions"><button id="pasteCancel">キャンセル</button><button id="pasteLoad" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>読み込む</button></div></dialog>
+<dialog id="paragraphDialog" aria-labelledby="paragraphTitle"><h2 id="paragraphTitle">段落を追加</h2><label for="paragraphValue" class="dlgNote">選択した段落の直後に入れる文章</label><textarea id="paragraphValue" required></textarea><p id="paragraphError" class="msg" role="alert" hidden></p><div class="dlgActions"><button id="paragraphImage" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を挿入</button><button id="paragraphCancel" type="button">キャンセル</button><button id="paragraphAdd" type="button" class="primary">追加</button></div></dialog>
 <dialog id="diffDialog" aria-labelledby="diffTitle"><h2 id="diffTitle"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg>原本との差分</h2><p id="diffSummary"></p><p class="dlgNote">最初から最後の変更までの範囲を表示（途中の未変更部分を含む）</p><h3 class="before">変更前</h3><pre id="diffBefore"></pre><h3 class="after">変更後</h3><pre id="diffAfter"></pre><div class="dlgActions"><button id="diffClose">閉じる</button></div></dialog>
 <pre id="source" hidden aria-hidden="true"></pre>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), frame=$('preview');
 const fixture=`<!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><title>業務改善報告（サンプル）</title><style>body{margin:0;background:#eef2f7;color:#1e293b;font:16px/1.6 "Yu Gothic UI","Meiryo",system-ui,sans-serif}.slide{box-sizing:border-box;width:960px;min-height:540px;margin:24px auto;padding:40px 48px;background:#fff;box-shadow:0 8px 30px rgba(20,30,45,.12)}.kicker{margin:0;font-size:13px;letter-spacing:.12em;color:#1d4ed8;font-weight:700}h1{margin:6px 0 8px;font-size:36px;line-height:1.25;color:#0f3d7a}.lead{margin:0 0 14px;font-size:17px}hr{border:0;border-top:2px solid #0f3d7a;margin:0 0 18px}.cols{display:grid;grid-template-columns:1fr 280px;gap:22px;align-items:start}table{border-collapse:collapse;width:100%;font-size:15px}th{background:#0f3d7a;color:#fff;padding:8px 10px;text-align:left;font-weight:600}td{border:1px solid #b9c4d3;padding:8px 10px}.card{background:#eef3fb;border-left:5px solid #1d4ed8;border-radius:12px;padding:14px 16px;animation:rise .8s ease-out both}.card h2{margin:0 0 8px;font-size:17px;color:#0f3d7a}.card img{display:block;width:100%;height:auto;border-radius:6px}.card p{margin:8px 0 0;font-size:13.5px}#detail{margin:12px 0 0;font-size:14px;color:#475569}.more{margin-top:28px;padding:6px 14px;border:1px solid #94a3b8;border-radius:6px;background:#f8fafc;font:inherit;font-size:13px}@keyframes rise{from{opacity:0;transform:translateY(8px)}}</style></head><body>
-<section class="slide">
+<html lang="ja"><head><meta charset="utf-8"><title>業務改善報告（サンプル）</title><style>body{margin:0;background:#eef2f7;color:#1e293b;font:16px/1.6 "Yu Gothic UI","Meiryo",system-ui,sans-serif}.slide{display:none;box-sizing:border-box;width:960px;min-height:540px;margin:24px auto;padding:40px 48px;background:#fff;box-shadow:0 8px 30px rgba(20,30,45,.12)}.slide.on{display:block}.practice{border-left:12px solid #0a6267;color:#173945}.practice h1{color:#0a6267}.practice p{margin:24px 0;font-size:24px}.kicker{margin:0;font-size:13px;letter-spacing:.12em;color:#1d4ed8;font-weight:700}h1{margin:6px 0 8px;font-size:36px;line-height:1.25;color:#0f3d7a}.lead{margin:0 0 14px;font-size:17px}hr{border:0;border-top:2px solid #0f3d7a;margin:0 0 18px}.cols{display:grid;grid-template-columns:1fr 280px;gap:22px;align-items:start}table{border-collapse:collapse;width:100%;font-size:15px}th{background:#0f3d7a;color:#fff;padding:8px 10px;text-align:left;font-weight:600}td{border:1px solid #b9c4d3;padding:8px 10px}.card{background:#eef3fb;border-left:5px solid #1d4ed8;border-radius:12px;padding:14px 16px;animation:rise .8s ease-out both}.card h2{margin:0 0 8px;font-size:17px;color:#0f3d7a}.card img{display:block;width:100%;height:auto;border-radius:6px}.card p{margin:8px 0 0;font-size:13.5px}#detail{margin:12px 0 0;font-size:14px;color:#475569}.more{margin-top:28px;padding:6px 14px;border:1px solid #94a3b8;border-radius:6px;background:#f8fafc;font:inherit;font-size:13px}@keyframes rise{from{opacity:0;transform:translateY(8px)}}</style></head><body>
+<section class="slide on">
 <p class="kicker">業務改善報告</p>
 <h1>令和7年度 窓口業務の改善結果</h1>
 <p class="lead">窓口の<strong>待ち時間を半減</strong>し、職員の残業時間を月平均12時間削減しました。</p>
@@ -594,6 +709,21 @@ const fixture=`<!doctype html>
 </div>
 <button class="more" id="more" type="button">詳細を表示</button>
 <p id="detail" hidden>予約制とオンライン受付の導入で、混雑する時間帯が分散しました。</p>
+</section>
+<section class="slide practice">
+<h1>研修の進め方</h1>
+<p>各自のPCでサンプル資料を開きます。</p>
+<p>編集した資料を別名で保存します。</p>
+</section>
+<section class="slide practice">
+<h1>スライドの確認</h1>
+<p>スライド一覧から、確認したいページを選びます。</p>
+<p>文章を選ぶと、右の編集パネルに内容が表示されます。</p>
+</section>
+<section class="slide practice">
+<h1>資料の保存</h1>
+<p>差分で編集した内容を確認します。</p>
+<p>別名保存したHTMLをブラウザーで開き直します。</p>
 </section>
 <script>document.getElementById('more').onclick=()=>{const d=document.getElementById('detail');d.hidden=!d.hidden;document.getElementById('more').textContent=d.hidden?'詳細を表示':'詳細を閉じる'};<\/script></body></html>`;
 const allowed=new Set('H1 H2 H3 H4 H5 H6 P SPAN DIV LI DT DD TD TH STRONG B EM I U SMALL LABEL BLOCKQUOTE FIGCAPTION CAPTION SECTION ARTICLE HEADER FOOTER MAIN'.split(' '));
@@ -723,12 +853,13 @@ function refreshEditState(){const h=editHistory.state(),busy=!!pending||!!pageRe
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
  $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
-  if(pending?.imageIndex!=null)$('value').readOnly=true;
+  if(pending?.insertion)$('value').readOnly=true;
   const switching=!!modeRequest&&modeRequest.timer!==null,modeLocked=!ready||busy||textComposing||codeComposing||tableComposing||!!imageReading||switching;
   for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){$(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);$(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode))}
   const pageLocked=trusted||!ready||!pageState||busy||textComposing||codeComposing||tableComposing||!!imageReading;
    $('pagePrev').disabled=pageLocked||pageState?.index===0;$('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
-   $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshImageInsertControls();syncChrome();}
+   syncSlideList(pageLocked);
+   $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshInsertionControls();syncChrome();}
 function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK())return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
@@ -1620,13 +1751,13 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    $('tableStatus').textContent=err.message;refreshEditState();
   }
  }
- function beginTableChange({next,path,index,sizePairs=null,imageIndex=null,imageWidthStart=null},target,borders){
+ function beginTableChange({next,path,index,sizePairs=null,insertion=null},target,borders){
    const model=previewModel(source,attr);
    const expected=index==='body'?model.doc.body.outerHTML:model.elements[index].outerHTML;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
-   const label=imageIndex!==null?'画像':index==='body'?'区切り線':'表';
-   const statusId=imageIndex!==null?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
-   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,imageIndex,imageWidthStart,
+   const label=insertion?.kind==='image'?'画像':insertion?'段落':index==='body'?'区切り線':'表';
+   const statusId=insertion?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
+   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,insertion,
     timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため変更を中止しました。'),2500)};
    $(statusId).textContent=index==='body'?label+'の位置を照合しています。':'表を照合しています。';
    refresh();
@@ -1637,7 +1768,8 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   if(change?.kind!=='table')return;
   clearTimeout(change.timer);
   pending=null;
-  $(change.statusId).textContent=message;
+   if(change.insertion)insertionNotice(message);
+   else $(change.statusId).textContent=message;
   if(change.phase==='render'){
    startPreview(source,message,change.position);
   }
@@ -1654,58 +1786,59 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    change.position=validScrollSnapshot(d.position)?d.position:previewScroll;
    change.timer=setTimeout(()=>rejectTableChange('変更後のプレビューを確認できないため中止しました。'),2500);
    try{
-    const message=change.imageIndex!==null?'画像を挿入しました。右の［画像］でサイズを調整できます。':
+    const message=change.insertion?.kind==='image'?'画像を挿入しました。右の［画像］でサイズを調整できます。':
+     change.insertion?'段落を追加しました。右の［文章］で編集できます。':
      change.borders?'罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。':
      (change.sizePairs?'表のサイズ':change.label)+'を反映しました。プレビューを再読み込みしました。';
-    if(change.imageIndex!==null)$(change.statusId).textContent='スライド内に画像が収まるか確認しています。';
+    if(change.insertion)$(change.statusId).textContent='スライド内に'+change.label+'が収まるか確認しています。';
     change.expected=startPreview(change.next,message,
      tableScrollPosition(change.position,change.path),change.index);
-    if(change.imageIndex!==null){
-     frame.dataset.imageFit='size';
+    if(change.insertion){
+     frame.dataset.insertFit=change.insertion.kind==='image'?'size':'paragraph';
      layoutZoom();
     }
    }catch(err){rejectTableChange(err.message)}
   }else if(change.phase==='render'&&d.kind==='ready'){
    if(!matchesTableChange(d.table,change))return;
-   if(change.imageIndex!==null){
-    requestImageFit(change,'size');
+   if(change.insertion){
+    requestInsertionFit(change,frame.dataset.insertFit);
     return;
    }
    commitTablePreview(d,change);
-  }else if(change.phase==='render'&&change.imageIndex!==null&&d.kind==='image-fit'&&d.seq===change.seq&&d.phase===frame.dataset.imageFit){
+  }else if(change.phase==='render'&&change.insertion&&d.kind==='insertion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
    if(d.error){
-    rejectTableChange(d.error==='space'?'スライド内に画像を挿入できる余白がありません。':
-     d.error==='viewport'?'プレビューの寸法を確認できないため画像挿入を中止しました。':
-      '挿入位置の寸法や画像の収まりを確認できないため中止しました。');
+    rejectTableChange(d.error==='space'?'スライド内に'+change.label+'を挿入できる余白がありません。':
+     d.error==='viewport'?'プレビューの寸法を確認できないため'+change.label+'の挿入を中止しました。':
+      '挿入位置の寸法や'+change.label+'の収まりを確認できないため中止しました。');
     return;
    }
    if(frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
-    rejectTableChange('プレビューの寸法が変わったため画像挿入を中止しました。');return;
+    rejectTableChange('プレビューの寸法が変わったため'+change.label+'の挿入を中止しました。');return;
    }
    if(d.phase==='size'){
     if(!Number.isSafeInteger(d.width)||d.width<1||d.width>1e7){
      rejectTableChange('画像の挿入寸法を確認できないため中止しました。');return;
     }
     try{
-     const at=change.imageWidthStart;
+     const at=change.insertion.widthStart;
      change.next=change.next.slice(0,at)+d.width+change.next.slice(at+1);
      checkHtmlSize(change.next,editSizeError);
      change.expected=previewModel(change.next,attr).doc.body.outerHTML;
-     requestImageFit(change,'verify');
+     requestInsertionFit(change,'verify');
     }catch(err){rejectTableChange(err.message)}
     return;
    }
    if(matchesTableChange(d.markup,change))commitTablePreview(d,change);
   }
  }
- function requestImageFit(change,phase){
-  frame.dataset.imageFit=phase;
+ function requestInsertionFit(change,phase){
+  frame.dataset.insertFit=phase;
   layoutZoom();
-  $(change.statusId).textContent='スライド内に画像が収まるか確認しています。';
+  $(change.statusId).textContent='スライド内に'+change.label+'が収まるか確認しています。';
   clearTimeout(change.timer);
-  change.timer=setTimeout(()=>rejectTableChange('画像の収まりを確認できないため中止しました。'),5000);
+  change.timer=setTimeout(()=>rejectTableChange(change.label+'の収まりを確認できないため中止しました。'),5000);
   change.fitViewport={width:frame.clientWidth,height:frame.clientHeight};
-  frame.contentWindow.postMessage({key:session,kind:'image-fit',seq:change.seq,id:String(change.imageIndex),phase,viewport:change.fitViewport},'*');
+  frame.contentWindow.postMessage({key:session,kind:'insertion-fit',seq:change.seq,id:String(change.insertion.index),phase,viewport:change.fitViewport},'*');
  }
  function matchesTableChange(markup,change){
   if(markup===change.expected&&typeof markup==='string'&&source===change.before&&selected===change.target)return true;
@@ -1724,10 +1857,11 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    commitChange(change.next,null,change.path);
    rendered=source;pending=null;ready=true;
    clearSelection(sizeMessage||readyMessage);
-   if(change.imageIndex!==null){
-    delete frame.dataset.imageFit;
-    acceptSelection({id:String(change.imageIndex),selection:'image',value:null,revision:pageRevision});
-    if(selected?.kind==='image')$('status').textContent=readyMessage;
+   if(change.insertion){
+    delete frame.dataset.insertFit;
+    const {index,kind,value=null}=change.insertion;
+    acceptSelection({id:String(index),selection:kind,value,revision:pageRevision});
+    if(selected?.kind===kind)$('status').textContent=readyMessage;
    }
    refresh();
  }
@@ -1925,41 +2059,53 @@ function patchDesign(s,index,oldText,pairs){
  }
  let imageInsertRequest=null;
  function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragraphIndex)}
- function imageInsertBlocked(){
-  return !imageInsertScope()||!ready||!!pending||editingBlocked()||rendered!==source||draftDirty()||textComposing||codeComposing;
+ function insertionBlocked(){
+  return !ready||!!pending||editingBlocked()||rendered!==source||draftDirty()||textComposing||codeComposing||tableComposing;
  }
- function refreshImageInsertControls(){
-  $('imageInsertPanel').hidden=!imageInsertScope();
+ function imageInsertBlocked(){
+  return !imageInsertScope()||insertionBlocked();
+ }
+ function paragraphInsertBlocked(){return !selected?.paragraphInsertAllowed||insertionBlocked()}
+ function refreshInsertionControls(){
+  $('imageInsertStatus').hidden=!imageInsertScope();
   $('imageInsertPick').disabled=imageInsertBlocked();
+  $('addParagraph').disabled=paragraphInsertBlocked();
  }
  function clearImageInsert(){imageInsertRequest=null;$('imageInsertStatus').textContent=''}
- function locateParagraphEnd(s,doc,paragraph,index,image){
+ function insertionNotice(message){
+  $('imageInsertStatus').textContent=message;
+  $('status').textContent=message;
+ }
+ function locateParagraphEnd(s,doc,paragraph,index){
   const ordinal=Array.from(doc.getElementsByTagName('p')).indexOf(paragraph);
   const ends=Array.from(s.matchAll(/<\/p[\t\n\f\r ]*>/gi),match=>match.index+match[0].length);
-  if(ends.length===0)throw Error('画像の位置を特定できません。終了タグを確認してください。');
+  const error='挿入位置を特定できません。段落の終了タグを確認してください。';
+  if(ends.length===0)throw Error(error);
   // Try the corresponding closing tag first. Extra literal tags in comments,
   // scripts or attributes can shift the ordinal, so verify each candidate by reparsing.
   const preferred=Math.min(ordinal,ends.length-1);
   const limit=Math.min(ends.length,probeLimit(s));
   const first=Math.max(0,Math.min(preferred-Math.floor(limit/2),ends.length-limit));
   const candidates=[ends[preferred],...ends.slice(first,preferred),...ends.slice(preferred+1,first+limit)];
-  paragraph.after(image);
-  const markup=image.outerHTML;
+  // A unique probe distinguishes adjacent paragraphs with identical content.
+  const token='hpe-insert-'+crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const probe=doc.createComment(token),markup='<!--'+token+'-->';
   const matches=end=>{
    try{return doc.isEqualNode(parse(s.slice(0,end)+markup+s.slice(end)))}catch{return false}
   };
-  const nearby=candidates.find(matches);
-  if(nearby!==undefined)return nearby;
-
-  // If many earlier tokens are not actual closing tags, anchor the search
-  // to the paragraph's verified source start instead of its ordinal.
-  image.remove();
-  const span=locateStartTag(s,doc,index,paragraph);
-  paragraph.after(image);
-  const start=ends.findIndex(end=>end>span.end);
-  const anchored=start===-1?undefined:ends.slice(start,start+limit).find(matches);
-  if(anchored!==undefined)return anchored;
-  throw Error('画像の位置を特定できません。終了タグを確認してください。');
+  paragraph.after(probe);
+  try{
+   const nearby=candidates.find(matches);
+   if(nearby!==undefined)return nearby;
+   // Literal closing tags can shift the ordinal. Retry from the verified opening tag.
+   probe.remove();
+   const span=locateStartTag(s,doc,index,paragraph);
+   paragraph.after(probe);
+   const start=ends.findIndex(end=>end>span.end);
+   const anchored=start===-1?undefined:ends.slice(start,start+limit).find(matches);
+   if(anchored!==undefined)return anchored;
+   throw Error(error);
+  }finally{probe.remove()}
  }
  function patchImageInsert(s,target,src){
   const doc=parse(s),el=all(doc)[target.paragraphIndex];
@@ -1968,7 +2114,8 @@ function patchDesign(s,index,oldText,pairs){
   const image=doc.createElement('img');
   image.alt='';
   // Locate the end of the paragraph without reparsing the image data for each candidate.
-  const end=locateParagraphEnd(s,doc,el,target.paragraphIndex,image);
+  const end=locateParagraphEnd(s,doc,el,target.paragraphIndex);
+  el.after(image);
   image.src=src;
   image.style.cssText='width: 1px; height: auto; aspect-ratio: auto; box-sizing: content-box;';
   if(targetKind(image)!=='image')throw Error('この段落の直後には編集可能な画像を挿入できません。');
@@ -1983,7 +2130,21 @@ function patchDesign(s,index,oldText,pairs){
   const imageIndex=all(doc).indexOf(image);
   // The newly inserted image must also work with the existing start-tag editor.
   locateStartTag(next,doc,imageIndex,image);
-  return {next,path:tableElementPath(el.parentElement),index:'body',imageIndex,imageWidthStart};
+  return {next,path:tableElementPath(el.parentElement),index:'body',insertion:{kind:'image',index:imageIndex,widthStart:imageWidthStart}};
+ }
+ function patchParagraphInsert(s,target,value){
+  const doc=parse(s),paragraph=all(doc)[target.paragraphIndex];
+  if(paragraph?.localName!=='p'||paragraph.namespaceURI!=='http://www.w3.org/1999/xhtml'||!lineAllowed(paragraph))
+   throw Error('この位置には段落を追加できません。');
+  const end=locateParagraphEnd(s,doc,paragraph,target.paragraphIndex);
+  const added=doc.createElement('p');
+  added.textContent=value;
+  paragraph.after(added);
+  if(targetKind(added)!=='text')throw Error('編集可能な段落を追加できません。');
+  const next=s.slice(0,end)+added.outerHTML+s.slice(end);
+  checkHtmlSize(next,editSizeError);
+  if(!doc.isEqualNode(parse(next)))throw Error('段落以外のHTML構造が変化するため中止しました。');
+  return {next,path:tableElementPath(paragraph.parentElement),index:'body',insertion:{kind:'text',index:all(doc).indexOf(added),value}};
  }
  function currentImageInsert(request){
   return request===imageInsertRequest&&selected===request.target&&source===request.before&&
@@ -2002,7 +2163,7 @@ function patchDesign(s,index,oldText,pairs){
    if(!currentImageInsert(request))return;
    beginTableChange(patchImageInsert(request.before,request.target,src),request.target,false);
   }catch(err){
-   if(currentImageInsert(request))status.textContent=err.message;
+   if(currentImageInsert(request))insertionNotice(err.message);
   }finally{
    if(imageInsertRequest===request){
     imageInsertRequest=null;
@@ -2242,7 +2403,31 @@ function validScrollSnapshot(v){
   const {host,label}=selLabel,cell=name!=='表',r=el.getBoundingClientRect();
   label.textContent=name;label.style.cssText='display:block;white-space:nowrap;font:600 11.5px/18px system-ui,"Segoe UI","Yu Gothic UI",sans-serif;padding:0 7px;border-radius:4px;'+(cell?'background:#fff;color:#164c9e;border:1.5px solid #1d5fc4':'background:#1d5fc4;color:#fff;border:1.5px solid #1d5fc4');
   host.style.display='block';const s=1/selZoom,h=host.offsetHeight*s;host.style.transform='scale('+s+')';host.style.left=(r.left-2)+'px';host.style.top=Math.max(0,r.top-4-h)+'px'}
- let markQueued=false;function placeMarks(){if(markQueued)return;markQueued=true;requestAnimationFrame(()=>{markQueued=false;placeResize();place('ctx');place('hover');place('sel');placeLabel();if(targets.sel||targets.hover)placeMarks()})}
+ let insertionTarget=null,lastGuide='';
+ function placeInsertionGuide(){
+  if(!insertionTarget)return;
+  const node=targets.sel,paragraph=(node?.nodeType===3?node.parentElement:node)?.closest('p');
+  let position=null;
+  if(paragraph?.isConnected){
+   const {left,right,bottom,width}=paragraph.getBoundingClientRect(),next=paragraph.nextElementSibling?.getBoundingClientRect();
+   const gap=next?.height>0?next.top-bottom:32/selZoom;
+   const top=bottom+Math.min(16/selZoom,gap/2);
+   if(width>0&&gap>=12/selZoom&&bottom>=0&&top<innerHeight&&paragraph.checkVisibility({opacityProperty:true,visibilityProperty:true})){
+    let start=left,end=right,visible=true;
+    for(let parent=paragraph.parentElement;parent&&parent!==document.body;parent=parent.parentElement){
+     const css=getComputedStyle(parent);
+     if(css.overflowX==='visible'&&css.overflowY==='visible')continue;
+     const box=parent.getBoundingClientRect();
+     if(css.overflowY!=='visible'&&(top<box.top||top>=box.bottom)){visible=false;break}
+     if(css.overflowX!=='visible'){start=Math.max(start,box.left);end=Math.min(end,box.right)}
+    }
+    if(visible)position=[start,end,top];
+   }
+  }
+  const key=JSON.stringify(position);
+  if(key!==lastGuide){lastGuide=key;send('insert-guide',{target:insertionTarget,position})}
+ }
+ let markQueued=false;function placeMarks(){if(markQueued)return;markQueued=true;requestAnimationFrame(()=>{markQueued=false;placeResize();place('ctx');place('hover');place('sel');placeLabel();placeInsertionGuide();if(targets.sel||targets.hover)placeMarks()})}
  // All pointer positions and target geometry here use iframe CSS pixels.
  let resizePermit=null, resizeDrag=null, resizeOverlay=null, resizeOperation=0, resizeClick=null;
  const resizeHandles=new Map();
@@ -2509,8 +2694,9 @@ function validScrollSnapshot(v){
      }
     }
    }
-   function imageFitLayout(image,phase){
-    const parent=image.parentElement,paragraph=image.previousElementSibling,next=image.nextSibling;
+   function insertionFitLayout(element,phase){
+    const isImage=phase!=='paragraph';
+    const parent=element.parentElement,paragraph=element.previousElementSibling,next=element.nextSibling;
     const root=parent.closest('['+pageAttribute+']')??parent.closest('.slide,.page')??document.body;
     if(paragraph?.localName!=='p'||!pageVisible(root))return {error:'layout'};
     const epsilon=1/32;
@@ -2567,9 +2753,9 @@ function validScrollSnapshot(v){
      return {bounds,content,style,clip,visibleRects};
     }
     const originalPosition=scrollState();
-    const reconnect=()=>parent.insertBefore(image,next);
+    const reconnect=()=>parent.insertBefore(element,next);
     try{
-     image.remove();
+     element.remove();
      const base=layout(),parentBox=contentBox(parent.getBoundingClientRect(),base.style(parent));
      if(!positive(base.content)||!positive(parentBox))return {error:'layout'};
      const nodes=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
@@ -2593,23 +2779,31 @@ function validScrollSnapshot(v){
      reconnect();
      // Rotated, masked or otherwise nonrectangular insertion regions cannot
      // be verified by CSS rectangles. Keep the original document in that case.
-     for(let el=image;el;el=el.parentElement){
+     for(let el=element;el;el=el.parentElement){
       const css=getComputedStyle(el);
       if([css.transform,css.scale,css.rotate,css.translate,css.perspective,css.offsetPath,css.clipPath,css.maskImage].some(v=>v&&v!=='none')||
        css.zoom&&css.zoom!=='normal'&&Number(css.zoom)!==1||css.clip!=='auto'||
        css.contentVisibility==='hidden'||Number(css.opacity)===0)return {error:'layout'};
      }
-     const ratio=image.naturalWidth/image.naturalHeight;
      function fits(width){
-      image.style.width=width+'px';
-      finishImageSizeTransitions(image);
-      const current=layout(),rect=image.getBoundingClientRect(),css=current.style(image);
-      const w=px(css.width),h=px(css.height);
-      if(css.visibility!=='visible'||css.boxSizing!=='content-box'||!same(w,width)||h<=0||
-       css.objectFit==='none'&&w<image.naturalWidth||
-       Math.abs(w/ratio-h)>epsilon||!positive(rect)||!same(base.bounds.width,current.bounds.width)||
+      if(isImage){
+       element.style.width=width+'px';
+       finishImageSizeTransitions(element);
+      }
+      const current=layout(),rect=element.getBoundingClientRect(),css=current.style(element);
+      if(css.visibility!=='visible'||!positive(rect)||!same(base.bounds.width,current.bounds.width)||
        !same(base.bounds.height,current.bounds.height)||!inside(rect,current.content)||!inside(rect,current.clip(parent))||
        !inside(rect,contentBox(parent.getBoundingClientRect(),current.style(parent))))return false;
+      if(isImage){
+       const w=px(css.width),h=px(css.height),ratio=element.naturalWidth/element.naturalHeight;
+       if(css.boxSizing!=='content-box'||!same(w,width)||h<=0||css.objectFit==='none'&&w<element.naturalWidth||
+        Math.abs(w/ratio-h)>epsilon)return false;
+      }else{
+       const range=document.createRange();
+       range.selectNodeContents(element);
+       const lines=Array.from(range.getClientRects());
+       if(!lines.some(positive)||lines.some(line=>positive(line)&&!inside(line,rect)))return false;
+      }
       return visible.every(([node,oldRects])=>{
        const rects=current.visibleRects(node);
        return oldRects.every((old,i)=>{
@@ -2635,47 +2829,47 @@ function validScrollSnapshot(v){
        });
       });
      }
-     if(phase==='verify'){
+     if(phase==='paragraph'||phase==='verify'){
       restoreScroll(originalPosition);
-      return fits(parseInt(image.style.width,10))?{markup:tableMarkup('body')}:{error:'space'};
+      return fits(isImage?parseInt(element.style.width,10):null)?{markup:tableMarkup('body')}:{error:'space'};
      }
      // For ordinary flow the required space grows with the image. Try the
      // intrinsic size first, then find the largest verified whole CSS pixel.
-     let high=Math.floor(Math.min(image.naturalWidth,base.content.width,parentBox.width));
+     let high=Math.floor(Math.min(element.naturalWidth,base.content.width,parentBox.width));
      if(high<1)return {error:'space'};
      if(fits(high))return {width:high};
-     image.style.width='1px';
-     finishImageSizeTransitions(image);
-     let low=Math.max(1,Math.ceil(px(getComputedStyle(image).width)));
+     element.style.width='1px';
+     finishImageSizeTransitions(element);
+     let low=Math.max(1,Math.ceil(px(getComputedStyle(element).width)));
      if(low>=high||!fits(low))return {error:'space'};
      while(high-low>1){
       const width=Math.floor((low+high)/2);
       if(fits(width))low=width;
       else high=width;
      }
-     image.style.width=low+'px';
+     element.style.width=low+'px';
      return {width:low};
     }finally{
-     if(!image.isConnected)reconnect();
+     if(!element.isConnected)reconnect();
      restoreScroll(originalPosition);
     }
    }
-   async function checkImageFit(d){
-    const reply=result=>send('image-fit',{seq:d.seq,phase:d.phase,...result});
-    const image=originals.get(d.id);
-    if(trustedPreview||kinds.get(d.id)!=='image'||unique(d.id)!==image)return reply({error:'layout'});
+   async function checkInsertionFit(d){
+    const reply=result=>send('insertion-fit',{seq:d.seq,phase:d.phase,...result});
+    const element=originals.get(d.id),isImage=d.phase!=='paragraph';
+    if(trustedPreview||kinds.get(d.id)!==(isImage?'image':'text')||unique(d.id)!==element||
+     !isImage&&element.localName!=='p')return reply({error:'layout'});
     try{
-     // The host decoded the data before staging this preview. Layout needs the
-     // intrinsic dimensions, which are available once the preview has loaded.
+     // Images and embedded fonts must have settled before measuring the insertion.
      if(document.readyState!=='complete')await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
-     if(!image.complete||!image.naturalWidth||!image.naturalHeight){reply({error:'layout'});return}
+     if(isImage&&(!element.complete||!element.naturalWidth||!element.naturalHeight)){reply({error:'layout'});return}
      await document.fonts.ready;
      // Resizing the iframe at a zoom change updates its viewport asynchronously.
      // Measure only after the child has received the requested layout size.
      const viewportMatches=()=>Math.abs(innerWidth-d.viewport.width)<=1&&Math.abs(innerHeight-d.viewport.height)<=1;
      const deadline=performance.now()+1000;
      while(!viewportMatches()&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
-     reply(viewportMatches()?imageFitLayout(image,d.phase):{error:'viewport'});
+     reply(viewportMatches()?insertionFitLayout(element,d.phase):{error:'viewport'});
     }catch{reply({error:'layout'})}
    }
    async function applyPreviewImage(d){
@@ -2769,8 +2963,8 @@ function validScrollSnapshot(v){
     }
     if(mode!=='edit')return;
     if(d.kind==='resize-config'){configureResize(d);return}
-    if(d.kind==='image-fit'&&typeof d.id==='string'&&typeof d.seq==='string'&&['size','verify'].includes(d.phase)){
-     void checkImageFit(d);return;
+    if(d.kind==='insertion-fit'&&typeof d.id==='string'&&typeof d.seq==='string'&&['size','verify','paragraph'].includes(d.phase)){
+     void checkInsertionFit(d);return;
     }
    if(d.kind==='check-table'&&typeof d.id==='string'&&typeof d.seq==='string'){
     send('table-checked',{seq:d.seq,markup:tableMarkup(d.id),position:scrollState()});return;
@@ -2782,6 +2976,8 @@ function validScrollSnapshot(v){
     if(targets.hover===targets.sel)targets.hover=null;
     targets.ctx=targets.sel?.nodeType===1&&/^t[dh]$/.test(targets.sel.localName)?targets.sel.closest('table'):null;
     if(typeof d.zoom==='number'&&Number.isFinite(d.zoom)&&d.zoom>=.25&&d.zoom<=2)selZoom=d.zoom;
+    insertionTarget=!trustedPreview&&typeof d.insertion==='string'?d.insertion:null;
+    lastGuide='';
     placeMarks();
     return;
    }
@@ -2837,6 +3033,15 @@ function validScrollSnapshot(v){
   pages.forEach((p,i)=>p.setAttribute(marker,String(i)));
   return {signature,count:pages.length,initial:active[0]??0};
  }
+ function sanitizePreview(doc,allowScripts){
+  // The thumbnail and the main preview use the same offline resource policy.
+  for(const e of doc.querySelectorAll('base,iframe,frame,frameset,object,embed,portal,link,meta[http-equiv],noscript'))e.remove();
+  if(!allowScripts){
+   for(const e of doc.querySelectorAll('script'))e.remove();
+   for(const el of all(doc))for(const a of Array.from(el.attributes))if(/^on/i.test(a.name)||a.name==='srcdoc')el.removeAttribute(a.name);
+  }
+  for(const e of doc.querySelectorAll('a,area')){e.removeAttribute('href');e.removeAttributeNS('http://www.w3.org/1999/xlink','href');e.removeAttribute('ping')}
+ }
  function previewModel(s,attribute){
   const doc=parse(s),elements=all(doc),notice=[warnings(doc),documentModeNotice(doc)].filter(Boolean).join('\n');
   const candidates=[];
@@ -2845,14 +3050,11 @@ function validScrollSnapshot(v){
    if(kind){const id=String(i);elements[i].setAttribute(attribute,id);candidates.push(slots.length?[id,kind,slots]:[id,kind])}
   }
   const pages=staticPagePlan(doc,attribute);
- // Strip active elements/redirects in preview only. Original source is untouched. Trusted mode still restricts network and navigation.
- for(const e of doc.querySelectorAll('base,iframe,frame,frameset,object,embed,portal,link,meta[http-equiv],noscript'))e.remove();
- if(!trusted){for(const e of doc.querySelectorAll('script'))e.remove();for(const el of all(doc))for(const a of Array.from(el.attributes))if(/^on/i.test(a.name)||a.name==='srcdoc')el.removeAttribute(a.name)}
- for(const e of doc.querySelectorAll('a,area')){e.removeAttribute('href');e.removeAttributeNS('http://www.w3.org/1999/xlink','href');e.removeAttribute('ping')}
+  sanitizePreview(doc,trusted);
   return {doc,elements,candidates,notice,pages};
  }
  function startPreview(s,msg,position,tableIndex=null){
-  if(frame.hasAttribute('data-image-fit')){delete frame.dataset.imageFit;layoutZoom()}
+  if(frame.hasAttribute('data-insert-fit')){delete frame.dataset.insertFit;layoutZoom()}
   cancelResize();
    if(modeRequest)clearTimeout(modeRequest.timer);modeRequest=null;interactionMode='edit';interactionRevision=0;
    if(pageRequest)clearTimeout(pageRequest.timer);pageRequest=null;pageRevision=0;frame.inert=false;
@@ -2913,7 +3115,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    cancelText();textGroup=null;textComposing=false;
    const paragraph=!trusted&&(isText||kind==='block')?el.closest('p'):null;
    const paragraphIndex=paragraph&&!paragraph.closest('svg,math,'+excluded)?elements.indexOf(paragraph):null;
-   selected={index,id:d.id,kind,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,table:isFragment?null:selectedTable(el,elements),lineAllowed:!isFragment&&lineAllowed(el),paragraphIndex};
+   selected={index,id:d.id,kind,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,table:isFragment?null:selectedTable(el,elements),lineAllowed:!isFragment&&lineAllowed(el),paragraphIndex,paragraphInsertAllowed:paragraphIndex!==null&&lineAllowed(paragraph)};
    $('lineStatus').textContent='';
    updateSelectionStyle(d.current);
    clearDesign();
@@ -2930,6 +3132,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
  window.addEventListener('message',e=>{
   const d=e.data;
   if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
+  if(d.kind==='insert-guide'){showInsertionGuide(d);return}
   if(['resize-start','resize-end','resize-cancel'].includes(d.kind)){handleResize(d);return}
   if(d.kind==='scroll-position'){if(validScrollSnapshot(d.position))previewScroll=d.position;return}
   if(d.kind==='page-read'||d.kind==='page-shown'){handlePageResponse(d);return}
@@ -3090,10 +3293,9 @@ function setInteractionMode(mode){
    preparePageRequest('プレビュー準備中');
    frame.contentWindow.postMessage({key:session,kind:'read-page',seq},'*');
  }
- function movePage(delta){
-   if(trusted||pageRequest||!ready||!pageState||pending||textComposing||codeComposing||tableComposing||imageReading||![-1,1].includes(delta))return;
-   const index=pageState.index+delta;
-   if(index<0||index>=pageState.count||!discardDraftOK())return;
+ function showPage(index){
+   if(trusted||pageRequest||!ready||!pageState||pending||textComposing||codeComposing||tableComposing||imageReading)return;
+   if(!Number.isInteger(index)||index<0||index>=pageState.count||index===pageState.index||!discardDraftOK())return;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-'),revision=++pageRevision;
    pageRequest={kind:'show',seq,revision,index,timer:setTimeout(()=>{
     if(pageRequest?.seq===seq)render('ページ切替の応答がないため、変更前のページを再表示しました。');
@@ -3113,7 +3315,184 @@ function setInteractionMode(mode){
    clearTimeout(req.timer);pageRequest=null;pageState.index=d.index;frame.inert=false;highlighted='';
    $('status').textContent='ページを切り替えました。編集する要素をクリックしてください。';refresh();
  }
- $('pagePrev').onclick=()=>movePage(-1);$('pageNext').onclick=()=>movePage(1);
+ $('pagePrev').onclick=()=>showPage(pageState?.index-1);$('pageNext').onclick=()=>showPage(pageState?.index+1);
+
+ const slideRail=$('slideRail'),slideList=$('slideList'),slidesToggle=$('slidesToggle');
+ let slidesExpanded=!matchMedia('(max-width:600px)').matches,slideButtons=[],slideSignature=null,activeSlide=-1;
+ let thumbSource=null,thumbModel=null,thumbTimer=null;
+ const visibleThumbs=new Set();
+ const thumbObserver=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+   // Deliveries queued before a document change can reference removed cards.
+   if(!slideList.contains(target))continue;
+   if(isIntersecting)visibleThumbs.add(target);
+   else{
+    visibleThumbs.delete(target);
+    target.querySelector('iframe')?.remove();
+    delete target.dataset.rendered;
+   }
+  }
+  scheduleThumbnails();
+ },{root:slideList});
+ function syncSlideList(locked){
+  const available=!trusted&&!!pageState,open=available&&slidesExpanded;
+  slideRail.hidden=!open;
+  slideRail.parentElement.toggleAttribute('data-slides-open',open);
+  slidesToggle.setAttribute('aria-expanded',String(open));
+  slidesToggle.disabled=!available||!!pending||!!pageRequest;
+  slidesToggle.title=available?'スライド一覧を開く・閉じる':'対応する複数ページの資料を開くと使えます';
+  $('slidesClose').disabled=!!pending||!!pageRequest;
+  const signature=available?pageState.signature:null;
+  if(signature!==slideSignature){
+   thumbObserver.disconnect();
+   visibleThumbs.clear();
+   slideList.replaceChildren();
+   slideSignature=signature;
+   activeSlide=-1;
+   resetThumbnails();
+   slideButtons=Array.from({length:available?pageState.count:0},(_,index)=>{
+    const item=document.createElement('li'),button=document.createElement('button');
+    button.type='button';
+    button.className='slideJump';
+    button.dataset.index=String(index);
+    const number=document.createElement('span'),thumb=document.createElement('span'),label=document.createElement('span');
+    number.className='slideNumber';
+    number.textContent=String(index+1);
+    thumb.className='slideThumb';
+    thumb.setAttribute('aria-hidden','true');
+    label.className='slideThumbLabel';
+    thumb.append(label);
+    button.append(number,thumb);
+    button.onclick=()=>showPage(index);
+    item.append(button);
+    slideList.append(item);
+    thumbObserver.observe(button);
+    return button;
+   });
+  }
+  for(const [index,button] of slideButtons.entries()){
+   if(!button.hasAttribute('aria-label'))button.setAttribute('aria-label','スライド '+(index+1));
+   button.setAttribute('aria-disabled',String(locked||index===pageState.index));
+   if(index===pageState.index)button.setAttribute('aria-current','page');
+   else button.removeAttribute('aria-current');
+  }
+  if(open&&activeSlide!==pageState.index){
+   activeSlide=pageState.index;
+   slideButtons[activeSlide]?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  if(!open)activeSlide=-1;
+  if(thumbSource!==null&&(thumbSource!==source||!open))resetThumbnails();
+  scheduleThumbnails();
+ }
+ function resetThumbnails(){
+  thumbSource=null;
+  thumbModel=null;
+  for(const button of slideButtons){
+   button.querySelector('iframe')?.remove();
+   delete button.dataset.rendered;
+  }
+ }
+ function scheduleThumbnails(){
+  if(thumbTimer!==null||slideRail.hidden||!ready||pending||!visibleThumbs.size)return;
+  thumbTimer=setTimeout(()=>{
+   thumbTimer=null;
+   if(slideRail.hidden||!ready||pending)return;
+   if(thumbSource!==source){
+    thumbSource=source;
+    buildThumbnails();
+   }
+   if(thumbModel)for(const button of visibleThumbs)showThumbnail(button);
+  },80);
+ }
+ function buildThumbnails(){
+  const doc=parse(source);
+  sanitizePreview(doc,false);
+  const slides=Array.from(doc.querySelectorAll('section.slide'));
+  if(slides.length!==slideButtons.length)return;
+  doc.querySelectorAll('[autofocus],[autoplay]').forEach(el=>{el.removeAttribute('autofocus');el.removeAttribute('autoplay')});
+  const meta=doc.createElement('meta');
+  meta.httpEquiv='Content-Security-Policy';
+  meta.content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
+  doc.head.prepend(meta);
+  // Keep the document's styles and the position of each section. Only one
+  // section's contents are serialized into a given thumbnail.
+  const slideContents=slides.map((slide,index)=>{
+   const title=(slide.querySelector('h1,h2,h3,h4,h5,h6')?.textContent??'').trim().replace(/\s+/g,' ').slice(0,80);
+   const button=slideButtons[index];
+   button.setAttribute('aria-label','スライド '+(index+1)+(title?' '+title:''));
+   button.querySelector('.slideThumbLabel').textContent=title;
+   slide.classList.remove('on');
+   const range=doc.createRange();
+   range.selectNodeContents(slide);
+   return range.extractContents();
+  });
+  thumbModel={doc,slides,slideContents};
+ }
+ function showThumbnail(button){
+  if(button.dataset.rendered!==undefined)return;
+  button.dataset.rendered='';
+  const index=Number(button.dataset.index),{doc,slides,slideContents}=thumbModel;
+  const slide=slides[index],contents=slideContents[index];
+  slide.classList.add('on');
+  slide.append(contents);
+  const markup=doc.documentElement.outerHTML;
+  while(slide.firstChild)contents.append(slide.firstChild);
+  slide.classList.remove('on');
+  // Large pages keep their heading in the list without replicating their
+  // embedded assets across several live preview frames.
+  if(markup.length>2*MIB)return;
+  const thumb=button.querySelector('.slideThumb'),mini=document.createElement('iframe');
+  mini.title=button.getAttribute('aria-label');
+  // Same-origin lets the editor crop to the slide rectangle. Scripts,
+  // navigation and forms stay sandboxed, and the thumbnail CSP has no script source.
+  mini.setAttribute('sandbox','allow-same-origin');
+  mini.setAttribute('aria-hidden','true');
+  mini.tabIndex=-1;
+  mini.inert=true;
+  mini.style.width='1366px';
+  mini.style.height='900px';
+  mini.style.visibility='hidden';
+  mini.onload=async()=>{
+   const renderedSlide=mini.contentDocument?.querySelector('.slide.on');
+   if(!renderedSlide)return;
+   await renderedSlide.ownerDocument.fonts.ready;
+   if(mini.isConnected)fitThumbnail(mini,renderedSlide);
+  };
+  mini.srcdoc='<!doctype html>\n'+markup.replace(/\r/g,'&#13;');
+  thumb.append(mini);
+ }
+ function fitThumbnail(mini,slide){
+  const thumb=mini.parentElement;
+  let rect=slide.getBoundingClientRect();
+  // Let a fixed-size slide wider than the default miniature viewport lay out
+  // at its own size before scaling the frame around its border box.
+  if(rect.right>mini.clientWidth||rect.bottom>mini.clientHeight){
+   mini.style.width=Math.min(4096,Math.max(1366,Math.ceil(rect.right)))+'px';
+   mini.style.height=Math.min(4096,Math.max(900,Math.ceil(rect.bottom)))+'px';
+   rect=slide.getBoundingClientRect();
+  }
+  const width=thumb.clientWidth,height=thumb.clientHeight;
+  if(!rect.width||!rect.height||!width||!height)return;
+  const scale=Math.min(width/rect.width,height/rect.height);
+  const x=(width-rect.width*scale)/2-rect.left*scale,y=(height-rect.height*scale)/2-rect.top*scale;
+  mini.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+  mini.style.clipPath='inset('+Math.max(0,rect.top)+'px '+Math.max(0,mini.clientWidth-rect.right)+'px '+
+   Math.max(0,mini.clientHeight-rect.bottom)+'px '+Math.max(0,rect.left)+'px)';
+  mini.style.visibility='';
+ }
+ new ResizeObserver(()=>{
+  for(const button of visibleThumbs){
+   const mini=button.querySelector('iframe'),slide=mini?.contentDocument?.querySelector('.slide.on');
+   if(slide)fitThumbnail(mini,slide);
+  }
+ }).observe(slideRail);
+ function setSlides(open){
+  slidesExpanded=open;
+  syncSlideList(!ready||!!pending||!!pageRequest||textComposing||codeComposing||tableComposing||!!imageReading);
+  (open?slideButtons[pageState?.index]:slidesToggle)?.focus();
+ }
+ slidesToggle.onclick=()=>setSlides(slideRail.hidden);
+ $('slidesClose').onclick=()=>setSlides(false);
  $('safe').onclick=requestStopJS;
  $('trusted').onclick=()=>{if(!pending&&!pageRequest&&!textComposing&&!codeComposing&&!tableComposing&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){pageState=null;trusted=true;render()}};
 $('reset').onclick=()=>{if(pending||editingBlocked())return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original,null,null,true);pageState=null;trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending||pageRequest)return;if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
@@ -3143,18 +3522,47 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
  });
  $('imageClear').onclick=()=>{clearImage();refreshEditState()};
  $('imageApply').onclick=()=>{if(validFields($('imageFields'),'imageStatus'))applyImage()};
- $('imageInsertPick').onclick=()=>{
+ function pickImageToInsert(){
   if(imageInsertBlocked())return;
   clearImageInsert();
   imageInsertRequest={target:selected,before:source,session,loadEpoch};
   $('imageInsertFile').click();
- };
+ }
+ $('imageInsertPick').onclick=pickImageToInsert;
  $('imageInsertFile').addEventListener('change',e=>{
   const file=e.target.files[0],request=imageInsertRequest;
   e.target.value='';
   if(file&&request)void insertImageFile(file,request);
  });
  $('imageInsertFile').addEventListener('cancel',clearImageInsert);
+ const paragraphDialog=$('paragraphDialog'),paragraphValue=$('paragraphValue'),paragraphError=$('paragraphError');
+ let paragraphTarget=null;
+ function openParagraphDialog(fromGuide){
+  if(paragraphInsertBlocked())return;
+  paragraphTarget={target:selected,before:source,session,loadEpoch};
+  paragraphValue.value='';
+  paragraphError.hidden=true;
+  $('paragraphImage').hidden=!fromGuide;
+  paragraphDialog.showModal();
+  paragraphValue.focus();
+ }
+ $('addParagraph').onclick=()=>openParagraphDialog(false);
+ $('insertHere').onclick=()=>openParagraphDialog(true);
+ $('paragraphCancel').onclick=()=>paragraphDialog.close();
+ paragraphDialog.addEventListener('close',()=>{paragraphTarget=null});
+ paragraphValue.oninput=()=>{paragraphError.hidden=true};
+ $('paragraphImage').onclick=()=>{paragraphDialog.close();pickImageToInsert()};
+ $('paragraphAdd').onclick=()=>{
+  try{
+   const request=paragraphTarget,value=paragraphValue.value;
+   if(!value.trim())throw Error('追加する文章を入力してください。');
+   if(!request||paragraphInsertBlocked()||request.target!==selected||request.before!==source||
+    request.session!==session||request.loadEpoch!==loadEpoch)throw Error('編集中の資料が変化しました。段落を選び直してください。');
+   const change=patchParagraphInsert(source,selected,value);
+   beginTableChange(change,selected,false);
+   paragraphDialog.close();
+  }catch(err){paragraphError.textContent=err.message;paragraphError.hidden=false}
+ };
  for(const button of tableActions)button.onclick=()=>applyTableAction(button.dataset.tableAction);
  $('tablePick').onclick=()=>{
   const row=$('tableRowNumber'),column=$('tableColumnNumber');
@@ -3206,7 +3614,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
  set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',fragment);set('boxSelected',selected?.kind==='box');set('blockSelected',block);
  $('blockHint').hidden=!block;$('fragmentHint').hidden=!fragment;
  set('busy',!!pending);set('trusted',trusted);set('interactionBlocked',editingBlocked());
-  set('staticPages',!trusted&&!!pageState);document.querySelector('.interactionChoice').hidden=!trusted;document.querySelector('.pageChoice').hidden=trusted||!pageState;$('pageNumber').textContent=pageState?(pageState.index+1)+' / '+pageState.count:'—';
+  document.querySelector('.interactionChoice').hidden=!trusted;document.querySelector('.pageChoice').hidden=trusted||!pageState;$('pageNumber').textContent=pageState?(pageState.index+1)+' / '+pageState.count:'—';
   $('runMode').textContent=!trusted?'ページ編集':modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集（文章）';set('diff',source!==saved);set('notice',!!$('notice').textContent);
  set('textDirty',textDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());set('imageDirty',imageDirty());$('imagePanel').hidden=selected?.kind!=='image';
  set('tableDirty',tableDirty());set('tableSizeDirty',tableSizeDirty());
@@ -3235,14 +3643,13 @@ function syncGuide(){const sample=original===fixture,set=(k,v)=>{if(v)document.b
 $('emptyOpen').onclick=()=>$('open').click();$('emptyPaste').onclick=()=>$('paste').click();$('emptyStopJs').onclick=()=>$('safe').click();
 $('emptyOpenCode').onclick=()=>{$('codePanel').open=true;$('code').focus()};
 $('imagePick').onclick=()=>$('imageFile').click();
-// Issue #11 layout chrome: panel and code drawer toggles, the "more" menu and the kind icon. Display state only.
-const kindIcons={table:'table',td:'table',th:'table',tr:'table',img:'image',hr:'line',div:'box',section:'box',article:'box',aside:'box',header:'box',footer:'box',main:'box',figure:'box'};
+// Display state for the panel, code drawer and menu.
 function syncLayout(){const b=document.body.dataset,open=!('panelClosed' in b);
  if(textDirty()||designDirty()||imageDirty()||tableDirty()||tableSizeDirty())b.anyDirty='';else delete b.anyDirty;
  $('panelToggle').setAttribute('aria-pressed',String(open));$('panelToggle').setAttribute('aria-expanded',String(open));
  $('codeToggle').setAttribute('aria-pressed',String($('codePanel').open));$('codeToggle').setAttribute('aria-expanded',String($('codePanel').open));
-syncSegs();
- $('selKindIcon').setAttribute('href','#i-'+(!selected?'pointer':selected.kind==='box'?'box':kindIcons[selected.tag]||'text'))}
+ syncSegs();
+}
 function setPanel(open,focus){if(open)delete document.body.dataset.panelClosed;else document.body.dataset.panelClosed='';syncLayout();if(focus)$(focus).focus()}
 $('panelToggle').onclick=()=>setPanel('panelClosed' in document.body.dataset);
 $('panelClose').onclick=()=>setPanel(false,'panelToggle');
@@ -3282,7 +3689,28 @@ function validFields(scope,statusId){let bad=null;for(const el of scope.querySel
  bad.setAttribute('aria-invalid','true');$(statusId).textContent=name+'が範囲外です。'+bad.min+'〜'+bad.max+'の範囲で入力してください。';bad.focus();return false}
 document.addEventListener('input',e=>{if(e.target.getAttribute?.('aria-invalid'))e.target.removeAttribute('aria-invalid')},true);
 let highlighted='';
-function syncHighlight(){if(!ready||editingBlocked()||!frame.contentWindow)return;const k=session+'|'+(selected?selected.id+'|'+(selected.node??''):'')+'|'+zoom;if(k===highlighted)return;highlighted=k;frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?selected.id:null,node:selected?.node??null,zoom},'*')}
+function syncHighlight(){
+ const marker=$('insertMarker');
+ if(!ready||editingBlocked()||!frame.contentWindow){marker.hidden=true;return}
+ const insert=!paragraphInsertBlocked(),k=session+'|'+(selected?selected.id+'|'+(selected.node??''):'')+'|'+zoom+'|'+insert;
+ if(k===highlighted)return;
+ highlighted=k;
+ marker.hidden=true;
+ frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?.id??null,node:selected?.node??null,zoom,insertion:insert?k:null},'*');
+}
+function showInsertionGuide(d){
+ if(d.target!==highlighted||d.revision!==pageRevision||paragraphInsertBlocked())return;
+ const marker=$('insertMarker');
+ marker.hidden=true;
+ if(!Array.isArray(d.position)||d.position.length!==3||!d.position.every(Number.isFinite))return;
+ const [left,right,top]=d.position.map(n=>n*zoom),width=stage.clientWidth;
+ const start=Math.max(4,left),end=Math.min(width-4,right);
+ if(end-start<106||top<12||top>stage.clientHeight-12)return;
+ marker.style.left=start+'px';
+ marker.style.width=end-start+'px';
+ marker.style.top=top+'px';
+ marker.hidden=false;
+}
 // The color picker only assists the HEX field: it writes a value only when the user picks a color. Empty still means "no change".
 for(const id of ['fontColor','bgColor']){$(id+'Pick').addEventListener('input',e=>{$(id).value=e.target.value;$(id).dispatchEvent(new Event('input',{bubbles:true}))});$(id).addEventListener('input',()=>syncSwatch(id))}
 // Values reported by the preview are display hints only: strings are bounded, rendered as text, and never written into the source.
@@ -3348,7 +3776,7 @@ for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=
 // Preview zoom: scale the iframe box like browser zoom. The document lays out for the scaled viewport; source and scroll handling are unchanged.
 const stage=$('stage'),zoomLevels=Array.from($('zoomLevel').options,o=>Number(o.value));let zoom=1;
 let lastPreviewLayout='';
-function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,z=frame.dataset.imageFit==='size'?1:zoom,key=w+'|'+h+'|'+z;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}if(!w||!h)return;if(z===1){frame.style.width=frame.style.height=frame.style.transform='';delete stage.dataset.zoomed;return}frame.style.width=Math.floor(w/z)+'px';frame.style.height=Math.floor(h/z)+'px';frame.style.transform='scale('+z+')';stage.dataset.zoomed=''}
+function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,z=frame.dataset.insertFit==='size'?1:zoom,key=w+'|'+h+'|'+z;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}if(!w||!h)return;if(z===1){frame.style.width=frame.style.height=frame.style.transform='';return}frame.style.width=Math.floor(w/z)+'px';frame.style.height=Math.floor(h/z)+'px';frame.style.transform='scale('+z+')'}
 function setZoom(z){zoom=Math.min(2,Math.max(0.25,Math.round(z*100)/100));const sel=$('zoomLevel');let opt=Array.from(sel.options).find(o=>Number(o.value)===zoom);if(!opt){opt=sel.querySelector('option[data-custom]')||document.createElement('option');opt.dataset.custom='';opt.value=String(zoom);opt.textContent=Math.round(zoom*100)+'%';sel.prepend(opt)}sel.value=opt.value;$('zoomOut').disabled=zoom<=0.25;$('zoomIn').disabled=zoom>=2;layoutZoom();syncHighlight()}
 // Auto-fit: only for the preview of a newly loaded document, shrink only, and only until the user zooms or starts editing.
 // Partial updates keep the preview session, so any edit (pending change, changed source or unapplied input) ends it.

@@ -1613,6 +1613,7 @@ test('40 表全体・外枠と内側の境界・一括Undo', async (page) => {
   const raw=html('<style>table{border-collapse:collapse}td{padding:12px}</style><table id="t"><tr><td id="a">A</td><td id="b">B</td></tr><tr><td id="c">C</td><td id="d">D</td></tr></table><table id="other"><tr><td>E</td></tr></table>');
   await paste(page,raw);
   await pick(page,'#a','A');await tableSelection(page,'表').click();
+  await status(page,'selKindText',/^表（table）$/);
   await openTableBorder(page);
   await click(page,'tableBorderOuter');
   await click(page,'tableBorderApply');await status(page,'status',/罫線を反映しました/);
@@ -1623,6 +1624,7 @@ test('40 表全体・外枠と内側の境界・一括Undo', async (page) => {
   assert.equal(await preview(page).locator('#other').getAttribute('style'),null);
   await history(page,1,0);
   await pick(page,'#a','A');await tableSelection(page,'表').click();
+  await status(page,'selKindText',/^表（table）$/);
   if(!(await field(page,'tableBorderAll').isVisible()))await openTableBorder(page);
   await click(page,'tableBorderAll');await click(page,'tableBorderApply');await status(page,'status',/罫線を反映しました/);
   assert.deepEqual(await styles(),Array.from({length:4},()=>Array(4).fill('solid')));
@@ -1960,7 +1962,7 @@ test('50 拡大縮小時のクリックと枠の一致・スクロール・表�
     await checkMarks(index, 'dashed');
     await page.mouse.click(...pointer);
     await status(page, 'selKindText', /文章の一部分/);
-    assert.equal(await field(page, 'value').inputValue(), value);
+    await until(async () => assert.equal(await field(page, 'value').inputValue(), value));
     assert.equal(await field(page, 'selectionPath').locator('[aria-current]').innerText(), '文章の一部分');
     await checkMarks(index, 'solid');
     if (index === 0) await screenshot(page, '26-mixed-text-wrapped-zoom');
@@ -3341,7 +3343,7 @@ test('81 狭い画面のコード欄と編集パネル・メニューの収ま�
       assert.ok(column.bottom <= aside.y + 1, 'preview column overlaps the panel at ' + width + 'x' + height);
       assert.equal(await reachable(page, 'code'), true, 'code box not reachable at ' + width + 'x' + height);
       assert.equal(await shown('.runBand'), true, 'JS band hidden at ' + width + 'x' + height);
-      assert.equal(await shown('.zoom'), true, 'zoom hidden at ' + width + 'x' + height);
+      assert.equal(await reachable(page, 'zoomFit'), true, 'zoom hidden at ' + width + 'x' + height);
       if(width===800)assert.ok((await boxOf(page,'stage')).h>=100,'preview too short with both panels open');
       assert.equal(await field(page, 'previewColumn').evaluate((el) => el.scrollTop), 0);
     });
@@ -4104,7 +4106,7 @@ test('94 JS停止時のページ復元・曖昧時の初期表示・切替保護
   await f.evaluate(d=>parent.postMessage(d,'*'),old);await delay(80);
   assert.equal(await field(page,'value').isDisabled(),true);assert.equal(await source(page),raw);await history(page,0,0);
   await pick(page,'#third','第3ページの文章');await field(page,'value').fill('確定');
-  const gate=await page.evaluate(()=>{document.getElementById('apply').click();movePage(-1);return {pending:!!pending,request:!!pageRequest,disabled:document.getElementById('pagePrev').disabled}});
+  const gate=await page.evaluate(()=>{document.getElementById('apply').click();showPage(pageState.index-1);return {pending:!!pending,request:!!pageRequest,disabled:document.getElementById('pagePrev').disabled}});
   assert.deepEqual(gate,{pending:true,request:false,disabled:true});await status(page,'status',/^反映しました。/);
   const expected=raw.replace('第3ページの文章','確定');assert.equal(await source(page),expected);
   await trusted(page);await demoPage(page,1);await interaction(page,'operate');
@@ -4122,7 +4124,7 @@ test('94 JS停止時のページ復元・曖昧時の初期表示・切替保護
   // Lost show-page ACK must not expose an editable but mismatched page.
   assert.deepEqual(await page.evaluate(()=>window.qaDroppedPageResponses),['page-read']);
   await page.evaluate(()=>{window.qaDropPageResponse='page-shown'});
-  const blocked=await page.evaluate(()=>{movePage(1);return {inert:document.getElementById('preview').inert,request:!!pageRequest,codeLocked:document.getElementById('code').readOnly}});
+  const blocked=await page.evaluate(()=>{document.getElementById('pageNext').click();return {inert:document.getElementById('preview').inert,request:!!pageRequest,codeLocked:document.getElementById('code').readOnly}});
   assert.deepEqual(blocked,{inert:true,request:true,codeLocked:true});
   await staticPage(page,1,3);await status(page,'status',/ページ切替の応答がない/);
   assert.deepEqual(await page.evaluate(()=>window.qaDroppedPageResponses),['page-read','page-shown']);
@@ -4143,8 +4145,8 @@ test('95 資料右下のページ送りと倍率操作の非重複',async page=>
       const stage=await field(page,'stage').boundingBox();
       const zoom=await page.locator('.zoom').boundingBox();
       assert.ok(stage&&zoom&&stage.height>0&&zoom.height>0);
-      assert.ok(zoom.y>=stage.y+stage.height-0.5,'zoom covers the document viewport');
-      assert.ok(zoom.x>=stage.x-0.5&&zoom.x+zoom.width<=stage.x+stage.width+0.5,'zoom outside preview column');
+      assert.ok(zoom.y+zoom.height<=stage.y+0.5,'zoom covers the document viewport');
+      assert.ok(zoom.x>=0&&zoom.x+zoom.width<=page.viewportSize().width+0.5,'zoom outside the window');
       for(const id of ['zoomOut','zoomLevel','zoomIn','zoomFit'])assert.equal(await reachable(page,id),true,id);
     });
   };
@@ -4660,10 +4662,128 @@ test('103 画像の自動縮小・ページ寸法と後続要素の保持・余�
   assert.ok(textBoxes[0].bottom <= textBoxes[1].top + 1 / 32, JSON.stringify(textBoxes));
 });
 
+test('104 スライド一覧の描画・移動・開閉と未反映入力の保護', async page => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const pages = Array.from({ length: 14 }, (_, i) =>
+    '<section class="slide"><h2>見出し '+(i+1)+'</h2><p id="body'+i+'">本文 '+(i+1)+'</p></section>');
+  const raw = html(pageCss + pages.join('') + '<script>document.body.dataset.executed="yes"</script>');
+  await paste(page, raw);
+  await staticPage(page, 1, 14);
+  const cards = page.locator('#slideList button');
+  await until(async () => {
+    assert.equal(await cards.count(), 14);
+    const first = cards.first();
+    assert.equal(await first.getAttribute('aria-current'), 'page');
+    assert.match(await first.getAttribute('aria-label'), /見出し 1$/);
+    assert.deepEqual(await first.evaluate(button => {
+      const mini = button.querySelector('iframe'), doc = mini?.contentDocument;
+      return [mini?.getAttribute('sandbox'), doc?.querySelector('.slide.on h2')?.textContent,
+        doc?.querySelectorAll('script').length, doc?.body.dataset.executed, mini?.style.visibility];
+    }), ['allow-same-origin', '見出し 1', 0, undefined, '']);
+  });
+  assert.equal(await cards.last().locator('iframe').count(), 0);
+  await cards.nth(1).press('Enter');
+  await staticPage(page, 2, 14);
+  assert.equal(await cards.nth(1).getAttribute('aria-current'), 'page');
+  await manualMode(page);
+  await pick(page, '#body1', '本文 2');
+  await field(page, 'value').fill('未反映');
+  await Promise.all([answer(page, false, /未反映|反映していない/), cards.nth(2).click()]);
+  await staticPage(page, 2, 14);
+  assert.equal(await field(page, 'value').inputValue(), '未反映');
+  await Promise.all([answer(page, true, /未反映|反映していない/), cards.nth(2).click()]);
+  await staticPage(page, 3, 14);
+  await click(page, 'slidesClose');
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  assert.equal(await field(page, 'slidesToggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(await cards.locator('iframe').count(), 0);
+  await click(page, 'slidesToggle');
+  assert.equal(await cards.nth(2).getAttribute('aria-current'), 'page');
+  await click(page, 'pageNext');
+  await staticPage(page, 4, 14);
+  assert.equal(await cards.nth(3).getAttribute('aria-current'), 'page');
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  await trusted(page);
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  assert.equal(await field(page, 'slidesToggle').isDisabled(), true);
+  await click(page, 'safe');
+  await staticPage(page, 1, 14);
+  assert.equal(await field(page, 'slideRail').isVisible(), true);
+  await paste(page, html('<p>単一ページの資料</p>'));
+  assert.equal(await field(page, 'slidesToggle').isDisabled(), true);
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+});
+
+test('105 挿入ガイド・段落の追加・上部からの画像挿入・履歴と保存', async page => {
+  await page.setViewportSize({ width: 1672, height: 941 });
+  const css = '<style>body{background:#e1e7f0}.slide{display:none;width:1100px;height:620px;box-sizing:border-box;' +
+    'padding:42px;margin:44px auto;border-left:20px solid #03565e;background:white}.slide.on{display:block}' +
+    '.slide h2{color:#03565e;font:700 48px system-ui;margin:0 0 44px}.slide p{margin:36px 0;font:30px/42px system-ui}</style>';
+  const anchor = '<p id="insertAfter">選んだ段落</p>';
+  const raw = staticDeck('<h2>研修の進め方</h2>'+anchor+'<p>次の段落</p>', css);
+  await loadPayload(page, 'insert-tools.html', raw);
+  await staticPage(page, 1, 3);
+  assert.equal(await field(page, 'addParagraph').isDisabled(), true);
+  await page.locator('#slideList button').nth(1).click();
+  await staticPage(page, 2, 3);
+  await field(page, 'zoomLevel').selectOption('0.75');
+  await pick(page, '#insertAfter', '選んだ段落');
+  await field(page, 'insertHere').waitFor({ state: 'visible' });
+  await screenshot(page, '105-editor-toolbar');
+  await click(page, 'insertHere');
+  assert.equal(await field(page, 'paragraphImage').isVisible(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  await click(page, 'addParagraph');
+  assert.equal(await field(page, 'paragraphImage').isVisible(), false);
+  await field(page, 'paragraphValue').fill('追加した <文章> & 説明');
+  await click(page, 'paragraphAdd');
+  await status(page, 'status', /段落を追加しました/);
+  assert.equal(await field(page, 'value').inputValue(), '追加した <文章> & 説明');
+  const inserted = raw.replace(anchor, '$&<p>追加した &lt;文章&gt; &amp; 説明</p>');
+  await staticPage(page, 2, 3);
+  assert.equal(await source(page), inserted);
+  await history(page, 1, 0);
+  const bytes = Buffer.from((await imageData(page, 'image/png', 20, 10)).split(',')[1], 'base64');
+  const chooser = page.waitForEvent('filechooser');
+  await click(page, 'imageInsertPick');
+  await (await chooser).setFiles({ name: 'toolbar.png', mimeType: 'image/png', buffer: bytes });
+  await insertedImage(page);
+  assert.equal(await preview(page).locator('#insertAfter + p + img').count(), 1);
+  const withImage = await source(page);
+  await history(page, 2, 0);
+  await click(page, 'undo'); await staticPage(page, 2, 3); assert.equal(await source(page), inserted);
+  await click(page, 'undo'); await staticPage(page, 2, 3); assert.equal(await source(page), raw);
+  await click(page, 'redo'); await staticPage(page, 2, 3); assert.equal(await source(page), inserted);
+  await click(page, 'redo'); await staticPage(page, 2, 3); assert.equal(await source(page), withImage);
+  assert.deepEqual(await download(page, 'insert-tools-edited.html'), Buffer.from(withImage));
+});
+
+test('106 余白に収まらない段落の追加を取り消す', async page => {
+  const css = '<style>.slide{display:none;width:480px;height:160px;box-sizing:border-box;padding:10px;overflow:hidden}' +
+    '.slide.on{display:block}.slide p{height:48px;margin:10px 0;font:20px/30px system-ui}</style>';
+  const raw = staticDeck('<p id="anchor">選んだ段落</p><p>残す段落</p>', css);
+  await paste(page, raw);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  await pick(page, '#anchor', '選んだ段落');
+  await click(page, 'addParagraph');
+  await field(page, 'paragraphValue').fill('追加できない段落');
+  await click(page, 'paragraphAdd');
+  await status(page, 'status', /段落を挿入できる余白がありません/);
+  await staticPage(page, 2, 3);
+  assert.equal(await source(page), raw);
+  assert.equal(await preview(page).locator('#anchor + p').textContent(), '残す段落');
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '93', '96', '97', '98', '99', '100', '101', '102', '103']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
