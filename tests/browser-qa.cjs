@@ -5166,10 +5166,151 @@ test('115 不透明な前面要素に完全に覆われる場合だけ範囲指�
   await history(page, 1, 0);
 });
 
+async function copyImageToClipboard(page, width, height, text = null) {
+  await page.context().grantPermissions(['clipboard-write']);
+  const data = await imageData(page, 'image/png', width, height);
+  await page.evaluate(async ({ data, text }) => {
+    const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+    const png = new Blob([bytes], { type: 'image/png' });
+    const formats = { 'image/png': png };
+    if (text !== null) formats['text/plain'] = new Blob([text], { type: 'text/plain' });
+    await navigator.clipboard.write([new ClipboardItem(formats)]);
+  }, { data, text });
+}
+
+test('116 未選択で画像を貼り付けて範囲指定・Esc・別名保存', async page => {
+  const css = '<style>.slide{display:none;width:640px;height:400px}.slide.on{display:block}.slide p{margin:0}</style>';
+  const raw = staticDeck('<p>既存の段落</p>', css);
+  await loadPayload(page, 'clipboard-placement.html', raw);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  const slide = preview(page).locator('.slide').nth(1);
+  await copyImageToClipboard(page, 40, 20);
+  await field(page, 'pageNext').focus();
+  await page.keyboard.press('Control+v');
+  await status(page, 'status', /範囲をスライド上でドラッグ/);
+  await dragPlacement(page, slide, 1, [120, 100], [320, 260]);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await status(page, 'status', /範囲指定を取り消しました/);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+
+  // The preview has its own document and receives the actual key and paste events.
+  await preview(page).locator('html').click({ position: { x: 680, y: 430 } });
+  assert.equal(await field(page, 'preview').evaluate(el => document.activeElement === el), true);
+  await status(page, 'selKindText', /未選択/);
+  await page.keyboard.press('Control+v');
+  await status(page, 'status', /範囲をスライド上でドラッグ/);
+  await dragPlacement(page, slide, 1, [120, 100], [320, 260]);
+  await page.mouse.up();
+  await insertedImage(page);
+  const image = slide.locator('img');
+  const dimensions = () => image.evaluate(el => {
+    const r = el.getBoundingClientRect(), root = el.parentElement.getBoundingClientRect();
+    return [r.x - root.x, r.y - root.y, r.width, r.height];
+  });
+  const placed = await dimensions();
+  assert.ok(placed.every((n, i) => Math.abs(n - [120, 130, 200, 100][i]) <= 1), JSON.stringify(placed));
+  assert.equal(await preview(page).locator('.slide img').count(), 1);
+  const edited = await source(page);
+  await history(page, 1, 0);
+  await click(page, 'undo');
+  await staticPage(page, 2, 3);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 1);
+  await click(page, 'redo');
+  await staticPage(page, 2, 3);
+  assert.equal(await source(page), edited);
+  const saved = await download(page, 'clipboard-placement-edited.html');
+  assert.equal(saved.toString(), edited);
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'clipboard-reopened.html', saved)]);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  assert.deepEqual(await dimensions(), placed);
+});
+
+test('117 段落の直後に画像を貼り付け、自動選択した画像を貼り付けで差し替え', async page => {
+  const raw = html('<style>body{width:640px;height:400px}p{margin:0}</style><p id="anchor">挿入位置</p><p id="next">次の段落</p>');
+  await paste(page, raw);
+  await pick(page, '#anchor', '挿入位置');
+  await copyImageToClipboard(page, 40, 20);
+  await page.keyboard.press('Control+v');
+  await insertedImage(page);
+  const image = preview(page).locator('#anchor + img');
+  assert.deepEqual(await image.evaluate(el => [el.naturalWidth, el.naturalHeight, el.nextElementSibling?.id]), [40, 20, 'next']);
+  await status(page, 'selKindText', /画像/);
+  const inserted = await source(page);
+  const originalSrc = await image.getAttribute('src');
+  await history(page, 1, 0);
+
+  await copyImageToClipboard(page, 20, 60);
+  await page.keyboard.press('Control+v');
+  await status(page, 'status', /画像を反映しました/);
+  const replacement = await image.getAttribute('src');
+  assert.notEqual(replacement, originalSrc);
+  assert.equal(await preview(page).locator('img').count(), 1);
+  assert.equal(await source(page), inserted.replace(originalSrc, replacement));
+  assert.deepEqual(await image.evaluate(el => [el.naturalWidth, el.naturalHeight, el.width, el.height]), [20, 60, 40, 120]);
+  await history(page, 2, 0);
+  await click(page, 'undo');
+  await ready(page);
+  assert.equal(await source(page), inserted);
+  await history(page, 1, 1);
+  await click(page, 'redo');
+  await ready(page);
+  assert.equal(await image.getAttribute('src'), replacement);
+  await history(page, 2, 0);
+  const saved = await download(page, 'pasted-edited.html');
+  assert.equal(saved.toString(), await source(page));
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'clipboard-replaced.html', saved)]);
+  assert.equal(await image.getAttribute('src'), replacement);
+  assert.deepEqual(await image.evaluate(el => [el.width, el.height]), [40, 120]);
+});
+
+test('118 画像を含むクリップボードでも文章・HTML入力欄の通常貼り付けを優先', async page => {
+  const raw = html('<p id="anchor">挿入位置</p>');
+  await paste(page, raw);
+  await manualMode(page);
+  await pick(page, '#anchor', '挿入位置');
+  await copyImageToClipboard(page, 40, 20, '貼り付けた文字');
+  const value = field(page, 'value');
+  await value.selectText();
+  await page.keyboard.press('Control+v');
+  assert.equal(await value.inputValue(), '貼り付けた文字');
+  assert.equal(await source(page), raw);
+  await value.fill('挿入位置');
+  await click(page, 'codeToggle');
+  await field(page, 'codeLive').uncheck();
+  const code = field(page, 'code');
+  await code.selectText();
+  await page.keyboard.press('Control+v');
+  assert.equal(await code.inputValue(), '貼り付けた文字');
+  await click(page, 'codeDiscard');
+  assert.equal(await source(page), raw);
+  assert.equal(await preview(page).locator('img').count(), 0);
+  await history(page, 0, 0);
+});
+
+test('119 容量超過で画像を貼り付けられない場合にHTMLと履歴を保持', async page => {
+  const raw = html('<p id="anchor">挿入位置</p>');
+  const nearLimit = raw + '<!--' + 'a'.repeat(HTML_LIMIT - Buffer.byteLength(raw) - 12) + '-->';
+  await loadPayload(page, 'clipboard-near-limit.html', nearLimit);
+  await pick(page, '#anchor', '挿入位置');
+  await copyImageToClipboard(page, 40, 20);
+  await page.keyboard.press('Control+v');
+  await status(page, 'status', /20MiB/);
+  assert.equal(await source(page), nearLimit);
+  assert.equal(await preview(page).locator('img').count(), 0);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
