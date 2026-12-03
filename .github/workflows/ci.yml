@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  browser-tests:
+    name: Windows / ${{ matrix.browser }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ github.event_name == 'pull_request' && fromJSON('["msedge"]') || fromJSON('["msedge","chrome"]') }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check JavaScript syntax
+        run: |
+          node tests/check-js.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check tests/browser-qa.cjs
+      - name: Install the browser test driver
+        run: npm install --no-save --no-package-lock --prefix "${{ runner.temp }}/hpe-ci" playwright@1.62.1
+      - name: Run browser tests
+        env:
+          NODE_PATH: ${{ runner.temp }}/hpe-ci/node_modules
+          QA_CASE: ${{ github.event_name == 'pull_request' && 'smoke' || '' }}
+        run: node tests/browser-qa.cjs ${{ matrix.browser }}
