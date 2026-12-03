@@ -3120,8 +3120,12 @@ function validScrollSnapshot(v){
     finishImageSizeTransitions(image);
     const canvas=placementCanvas(root),rect=image.getBoundingClientRect(),css=getComputedStyle(image),epsilon=1/32;
     const near=(a,b)=>Math.abs(a-b)<=epsilon;
+    // An equal border box does not prove that the bitmap fills it:
+    // author !important rules can shrink or replace the image content.
+    const edges=['Top','Right','Bottom','Left'];
     if(!canvas||image.offsetParent!==root||css.position!=='absolute'||css.objectFit!=='contain'||
-     css.objectPosition!=='50% 50%'||css.borderRadius!=='0px'||
+     css.objectPosition!=='50% 50%'||css.borderRadius!=='0px'||css.content!=='normal'||
+     edges.some(side=>parseFloat(css['padding'+side])!==0||parseFloat(css['border'+side+'Width'])!==0)||
      !placementCanvas(image)||!near(rect.left-canvas.x,spec.left)||!near(rect.top-canvas.y,spec.top)||
      !near(rect.width,spec.width)||!near(rect.height,spec.height)||
      rect.left<canvas.left-epsilon||rect.top<canvas.top-epsilon||rect.right>canvas.right+epsilon||rect.bottom>canvas.bottom+epsilon)return false;

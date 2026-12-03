@@ -5086,10 +5086,29 @@ test('111 画像の範囲指定と他の編集操作の競合を取り消す', a
   await history(page, 1, 0);
 });
 
+test('112 画像の外寸が合ってもCSSで画像内容が縮小される場合は中止', async page => {
+  const css = '<style>.slide{display:none;width:640px;height:400px}.slide.on{display:block}' +
+    '.slide img{box-sizing:border-box!important;padding:10px!important}</style>';
+  const raw = staticDeck('<p>既存の段落</p>', css);
+  await paste(page, raw);
+  await staticPage(page, 1, 3);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  const slide = preview(page).locator('.slide').nth(1);
+  await choosePlacementImage(page, 40, 40);
+  await dragPlacement(page, slide, 1, [120, 100], [280, 260]);
+  await page.mouse.up();
+  await status(page, 'status', /既存要素の配置を保ったまま画像を挿入できません/);
+  await staticPage(page, 2, 3);
+  assert.equal(await slide.locator('img').count(), 0);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
