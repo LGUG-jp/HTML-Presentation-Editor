@@ -529,8 +529,7 @@ SOFTWARE.
   <button id="imagePlacementPick" type="button" title="スライド上でドラッグした範囲に画像を挿入" aria-label="画像を範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg><span class="toolbarLabel">画像を範囲指定</span></button>
   <button id="spacePlacementPick" type="button" title="スライド上でドラッグして透明なスペースを配置" aria-label="スペースを範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">スペース</span></button>
   <button id="spaceFlowPick" type="button" title="選択した段落の直後に空白を追加（ドラッグで寸法指定）" aria-label="段落の後に空白" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space-flow"/></svg><span class="toolbarLabel">段落の後に空白</span></button>
-  
-<input id="imagePlacementFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
+  <input id="imagePlacementFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
  </div>
  <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
  <button id="panelTab" type="button" aria-controls="inspector" title="編集パネルを開く"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg><span class="toolbarLabel">編集パネル</span><span class="pendDot" title="未反映の入力があります"></span></button>
@@ -713,8 +712,7 @@ SOFTWARE.
    </fieldset>
    <p id="spaceStatus" class="msg" role="status"></p>
   </section>
-  
-<section id="linePanel" class="card" hidden aria-labelledby="lineHead">
+  <section id="linePanel" class="card" hidden aria-labelledby="lineHead">
    <div class="row lineRow"><span class="cardHead" id="lineHead" title="選択したブロックと同じ階層に区切り線を挿入します"><svg class="ic" aria-hidden="true"><use href="#i-line"/></svg>区切り線</span><span class="grow"></span><button id="lineBefore" type="button">前に追加</button><button id="lineAfter" type="button">後ろに追加</button><button id="lineDelete" type="button" class="danger" hidden>区切り線を削除</button></div>
    <p id="lineStatus" class="msg" role="status" aria-live="polite"></p>
   </section>
@@ -3283,9 +3281,22 @@ function verifiedSpaceBox(element,spec){
   ![css.transform,css.scale,css.rotate,css.translate,css.perspective,css.offsetPath,css.clipPath,css.maskImage].some(v=>v&&v!=='none')&&
   (!css.zoom||css.zoom==='normal'||Number(css.zoom)===1)&&near(r.width,spec.width)&&near(r.height,spec.height);
 }
+function flowSpaceAnchor(element){
+ let previous=element.previousElementSibling;
+ while(previous){
+  const id=previous.getAttribute(attribute);
+  if(kinds.get(id)!=='space'||originals.get(id)!==previous||previous.style.position!=='static')break;
+  previous=previous.previousElementSibling;
+ }
+ return previous;
+}
+function hasBoxDecoration(css){
+ return css.backgroundColor!=='rgba(0, 0, 0, 0)'||css.backgroundImage!=='none'||css.boxShadow!=='none'||
+  ['Top','Right','Bottom','Left'].some(side=>parseFloat(css['border'+side+'Width'])>0);
+}
 function insertionFitLayout(element,phase,space=null){
     const isImage=phase==='size'||phase==='verify';
-    const parent=element.parentElement,paragraph=element.previousElementSibling,next=element.nextSibling;
+    const parent=element.parentElement,paragraph=space?flowSpaceAnchor(element):element.previousElementSibling,next=element.nextSibling;
     const root=parent.closest('['+pageAttribute+']')??parent.closest('.slide,.page')??document.body;
     if(paragraph?.localName!=='p'||!pageVisible(root))return {error:'layout'};
     if(space&&(parent!==root||root!==placementRoot()||!['block','flow-root'].includes(getComputedStyle(parent).display)||getComputedStyle(parent).columnCount!=='auto'||!['static','relative'].includes(getComputedStyle(paragraph).position)||getComputedStyle(paragraph).cssFloat!=='none'||!verifiedSpaceBox(element,space)))return {error:'layout'};
@@ -3363,9 +3374,12 @@ function insertionFitLayout(element,phase,space=null){
       if(!positioned.has(el))positioned.set(el,['absolute','fixed'].includes(base.style(el).position)||outOfFlow(el.parentElement));
       return positioned.get(el);
      }
-     // A fixed or absolutely positioned footer does not reserve flow space.
-     // Keep moved text and graphics from newly overlapping its visible content.
-     const underPositioned=visible.filter(([node])=>foreground(node)&&outOfFlow(node.nodeType===Node.TEXT_NODE?node.parentElement:node));
+     // Out-of-flow content does not reserve space. An empty decoration can
+     // still cover text that moves when a spacer is inserted.
+     const underPositioned=visible.filter(([node,rects])=>{
+      const el=node.nodeType===Node.TEXT_NODE?node.parentElement:node;
+      return rects.some(positive)&&outOfFlow(el)&&(foreground(node)||space&&hasBoxDecoration(base.style(el)));
+     });
      const anchoredNodes=new Set(underPositioned.map(([node])=>node));
      const spaceAnchored=space?new Set(visible.filter(([node])=>outOfFlow(node.nodeType===Node.TEXT_NODE?node.parentElement:node)).map(([node])=>node)):null;
      const appearances=space?new Map(visible.filter(([node])=>node.nodeType===Node.ELEMENT_NODE).map(([node])=>[node,spaceAppearance(node)])):null;

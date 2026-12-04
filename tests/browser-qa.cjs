@@ -6246,11 +6246,13 @@ test('137 スペースの取消・CSSによる既存配置の変化・収まら�
 });
 
 
-test('138 フロー型スペースで非表示要素・スライド背景・装飾の意図しない変更を拒否する', async page => {
+test('138 フロー型スペースで表示の変化や装飾への文字の重なりを拒否する', async page => {
   const examples = [
     ['#extra{display:none}body:has(>[data-hpe-space]) #extra{display:block}', '<p id="extra">隠している文章</p>'],
     ['body:has(>[data-hpe-space]){background-color:red}', ''],
-    ['#extra{width:40px;height:20px;background:blue}body:has(>[data-hpe-space]) #extra{width:80px}', '<div id="extra"></div>']
+    ['#extra{width:40px;height:20px;background:blue}body:has(>[data-hpe-space]) #extra{width:80px}', '<div id="extra"></div>'],
+    ['#cover{position:absolute;top:90px;left:0;width:200px;height:30px;background:#333;z-index:1}',
+      '<p>覆われる後続の文章</p><div id="cover"></div>']
   ];
   for (const [css,extra] of examples) {
     const raw = html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}p{margin:0;height:30px}'+css+'</style>'+
@@ -6268,10 +6270,49 @@ test('138 フロー型スペースで非表示要素・スライド背景・装�
   }
 });
 
+test('139 同じ段落に追加した複数の空白を個別に変更・削除できる', async page => {
+  const raw = html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}p{margin:0;height:30px}</style>' +
+    '<p id="anchor">先頭の文章</p><p id="next">後続の文章</p>');
+  await loadPayload(page, 'space-flow-group.html', raw);
+  const p = preview(page), body = p.locator('body'), next = p.locator('#next');
+  const nextTop = () => next.evaluate(el => el.getBoundingClientRect().top);
+  const spacers = p.locator('[data-hpe-space="1"]');
+  for (const [index, height] of [60, 40].entries()) {
+    await pick(page, '#anchor', '先頭の文章');
+    await chooseSpace(page, true);
+    await dragPlacement(page, body, 1, [100, 100], [200, 100 + height]);
+    await page.mouse.up();
+    await selectedSpace(page, index + 1);
+    await history(page, index + 1, 0);
+  }
+  assert.equal(await nextTop(), 130);
+
+  const marks = p.locator('hpe-space-marks button');
+  await marks.nth(1).click();
+  await status(page, 'spaceCurrent', /100 × 60 px/);
+  await field(page, 'spaceHeight').fill('90');
+  await click(page, 'spaceApply');
+  await history(page, 3, 0);
+  assert.deepEqual((await spaceRect(spacers.nth(1))).slice(2), [100, 90]);
+  assert.equal(await nextTop(), 160);
+
+  await click(page, 'spaceDelete');
+  await history(page, 4, 0);
+  assert.equal(await spacers.count(), 1);
+  assert.deepEqual((await spaceRect(spacers.first())).slice(2), [100, 40]);
+  assert.equal(await nextTop(), 70);
+  await marks.first().click();
+  await selectedSpace(page, 1);
+  await click(page, 'spaceDelete');
+  await history(page, 5, 0);
+  assert.equal(await source(page), raw);
+  assert.equal(await nextTop(), 30);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
