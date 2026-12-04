@@ -5005,7 +5005,7 @@ test('109 後続スライドで画像を範囲指定・倍率・縦横比・履�
   assert.equal(saved.toString(), await source(page));
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'placement-reopened.html', saved)]);
   await staticPage(page, 1, 3);
-  await click(page, 'pageNext');
+  await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
   assert.deepEqual(await imageBounds(), secondBounds);
   assert.deepEqual(await layout(), baseline);
@@ -5094,7 +5094,7 @@ test('112 画像の外寸が合ってもCSSで画像内容が縮小される場�
   const raw = staticDeck('<p>既存の段落</p>', css);
   await paste(page, raw);
   await staticPage(page, 1, 3);
-  await click(page, 'pageNext');
+  await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
   const slide = preview(page).locator('.slide').nth(1);
   await choosePlacementImage(page, 40, 40);
