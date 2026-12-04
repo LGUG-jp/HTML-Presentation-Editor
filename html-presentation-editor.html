@@ -77,7 +77,7 @@ header nav .menu button.danger{border-color:transparent;white-space:nowrap}
 .pendDot{display:none;position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--pending-fill);box-shadow:0 0 0 2px var(--surface)}
 body[data-panel-closed][data-any-dirty] .pendDot{display:block}
 /* ===== Editing toolbar, slide list, preview and inspector ===== */
-.editorToolbar{display:flex;align-items:center;gap:6px 12px;min-height:48px;padding:6px 12px;border-bottom:1px solid var(--line-strong);background:var(--surface);z-index:2}
+.editorToolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:48px;padding:6px 12px;border-bottom:1px solid var(--line-strong);background:var(--surface);z-index:2}
 .insertTools{display:flex;align-items:center;gap:6px;padding-left:12px;border-left:1px solid var(--line-strong)}
 #spacePanel[data-dirty] .actions{position:sticky;bottom:-12px;z-index:3;margin-inline:-12px;padding:8px 12px 12px;background:var(--pending-weak);border-top:1px solid var(--pending-line)}
 .insertTools button,#slidesToggle{font-weight:600}
@@ -335,7 +335,16 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 .lineRow .cardHead{margin:0}
 .row .danger.push{margin-left:auto}
 /* ===== Width steps ===== */
-@media (max-width:1180px){:root{--panel:288px}.brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (max-width:1180px){
+ :root{--panel:288px}
+ .brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ /* Keep room for the zoom controls when the inspector and insertion tools are visible. */
+ .editorToolbar{padding-inline:8px;gap:4px 8px}
+ .insertTools{padding-left:8px;gap:4px;min-width:0;flex-wrap:wrap}
+ .insertTools>span[aria-hidden]{display:none}
+ .insertTools button{width:34px;padding:0;flex:none}
+ .insertTools .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
 @media (max-width:980px){header nav .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}header nav .seg .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}header nav button:not(.primary){padding:0 7px}.seg .segLabel{display:none}.file{max-width:170px}}
 /* Narrow: the inspector becomes a bottom sheet so the preview and the selection stay visible together. */
 @media (max-width:860px){
@@ -345,12 +354,6 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  main{grid-template-columns:var(--slide-column,0px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,48%);grid-template-areas:"slides preview" "inspector inspector"}
  body[data-panel-closed] main{grid-template-rows:minmax(0,1fr) 0}
  aside{border-left:0;border-top:1px solid var(--line-strong);box-shadow:0 -8px 24px rgb(20 30 45 / .12)}
- .editorToolbar{padding-inline:8px;flex-wrap:wrap;gap:4px 8px}
- .insertTools{padding-left:8px;gap:4px;min-width:0}
- .insertTools>span[aria-hidden]{display:none}
- /* Keep the expanded insertion toolbar on one row in short PC windows. */
- .insertTools button{width:34px;padding:0;flex:none}
- .insertTools .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  /* The open code drawer shrinks and scrolls on its own, so it neither spills under the bottom sheet nor
     pushes the preview (with its JS-running band and zoom controls) out of the preview row. */
  #stageWrap{flex:1 0 auto;min-height:clamp(120px,46%,180px)}

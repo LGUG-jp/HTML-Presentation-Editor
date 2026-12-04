@@ -6311,7 +6311,7 @@ test('140 スペースによる疑似要素と他スライドの外観変更を�
   for(const flow of [false,true]){
     const raw=html('<style>body{margin:0;width:640px;height:400px;position:relative;overflow:hidden}p{margin:0;height:30px}'+
       '#anchor::before{content:"●";color:blue}body:has([data-hpe-space]) #anchor::before{color:red}</style><p id="anchor">先頭の文章</p>');
-    await loadPayload(page,'space-pseudo.html',raw);
+    await loadPayload(page,flow?'space-pseudo-flow.html':'space-pseudo-positioned.html',raw);
     if(flow)await pick(page,'#anchor','先頭の文章');
     await chooseSpace(page,flow);
     await dragPlacement(page,preview(page).locator('body'),1,[100,100],[200,160]);
