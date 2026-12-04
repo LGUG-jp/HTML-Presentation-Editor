@@ -3353,7 +3353,8 @@ function insertionFitLayout(element,phase,space=null){
      for(let node=nodes.nextNode();node;node=nodes.nextNode()){
       if(node.nodeType===Node.TEXT_NODE&&!node.data.trim())continue;
       const rects=base.visibleRects(node);
-      if(rects.some(positive))visible.push([node,rects]);
+      // A spacer can also make a previously hidden node visible through sibling or :has() selectors.
+      if(space||rects.some(positive))visible.push([node,rects]);
      }
      const foreground=node=>node.nodeType===Node.TEXT_NODE||node.matches('img,svg,canvas,video');
      const positioned=new Map();
@@ -3366,7 +3367,10 @@ function insertionFitLayout(element,phase,space=null){
      // Keep moved text and graphics from newly overlapping its visible content.
      const underPositioned=visible.filter(([node])=>foreground(node)&&outOfFlow(node.nodeType===Node.TEXT_NODE?node.parentElement:node));
      const anchoredNodes=new Set(underPositioned.map(([node])=>node));
+     const spaceAnchored=space?new Set(visible.filter(([node])=>outOfFlow(node.nodeType===Node.TEXT_NODE?node.parentElement:node)).map(([node])=>node)):null;
      const appearances=space?new Map(visible.filter(([node])=>node.nodeType===Node.ELEMENT_NODE).map(([node])=>[node,spaceAppearance(node)])):null;
+     // The slide and its ancestors may also react to the newly inserted child.
+     if(appearances)for(let el=root;el;el=el.parentElement)appearances.set(el,spaceAppearance(el));
      reconnect();
      // Rotated, masked or otherwise nonrectangular insertion regions cannot
      // be verified by CSS rectangles. Keep the original document in that case.
@@ -3395,21 +3399,20 @@ function insertionFitLayout(element,phase,space=null){
        const lines=Array.from(range.getClientRects());
        if(!lines.some(positive)||lines.some(line=>positive(line)&&!inside(line,rect)))return false;
       }
+      if(appearances)for(const [node,before] of appearances){
+       if(spaceAppearance(node).some((v,i)=>v!==before[i]))return false;
+      }
       return visible.every(([node,oldRects])=>{
        const rects=current.visibleRects(node);
-       if(space){
-        const before=appearances.get(node);
-        if(before&&spaceAppearance(node).some((v,i)=>v!==before[i]))return false;
-        if(rects.length!==oldRects.length)return false;
-       }
+       if(space&&(rects.length!==oldRects.length||rects.some((r,i)=>positive(r)!==positive(oldRects[i]))))return false;
        return oldRects.every((old,i)=>{
         if(!positive(old))return true;
         const r=rects[i];
         if(!r||old.width>r.width+epsilon||old.height>r.height+epsilon||
          inside(old,base.content)&&!inside(r,current.content))return false;
-        if(!foreground(node))return true;
         if(space&&(!same(old.width,r.width)||!same(old.height,r.height)||!same(old.left,r.left)||
-         ((element.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_PRECEDING)||anchoredNodes.has(node)?!same(old.top,r.top):r.top<old.top-epsilon)))return false;
+         ((element.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_PRECEDING)||spaceAnchored.has(node)?!same(old.top,r.top):r.top<old.top-epsilon)))return false;
+        if(!foreground(node))return true;
         const overlap=intersect(r,rect);
         if(overlap.width>epsilon&&overlap.height>epsilon)return false;
         if(anchoredNodes.has(node))return true;

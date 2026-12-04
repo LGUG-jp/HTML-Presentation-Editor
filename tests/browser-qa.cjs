@@ -6245,10 +6245,33 @@ test('137 スペースの取消・CSSによる既存配置の変化・収まら�
   await history(page,0,0);
 });
 
+
+test('138 フロー型スペースで非表示要素・スライド背景・装飾の意図しない変更を拒否する', async page => {
+  const examples = [
+    ['#extra{display:none}body:has(>[data-hpe-space]) #extra{display:block}', '<p id="extra">隠している文章</p>'],
+    ['body:has(>[data-hpe-space]){background-color:red}', ''],
+    ['#extra{width:40px;height:20px;background:blue}body:has(>[data-hpe-space]) #extra{width:80px}', '<div id="extra"></div>']
+  ];
+  for (const [css,extra] of examples) {
+    const raw = html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}p{margin:0;height:30px}'+css+'</style>'+
+      '<p id="anchor">先頭の文章</p>'+extra);
+    await loadPayload(page,'space-css-reject.html',raw);
+    const body = preview(page).locator('body');
+    await preview(page).locator('#anchor').click();
+    await chooseSpace(page,true);
+    await dragPlacement(page,body,1,[100,100],[200,160]);
+    await page.mouse.up();
+    await status(page,'status',/余白がありません|収まりを確認できない/);
+    await history(page,0,0);
+    assert.equal(await source(page),raw);
+    assert.equal(await body.locator('[data-hpe-space="1"]').count(),0);
+  }
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
