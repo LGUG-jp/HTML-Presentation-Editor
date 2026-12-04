@@ -6156,8 +6156,7 @@ test('135 自由配置スペースの逆方向ドラッグ・倍率・リサイ�
 
   await clickPreviewPoint(page,'#anchor',0.5);
   await until(async () => assert.equal(await field(page, 'spacePanel').isHidden(), true));
-  const mark = 'hpe-space-marks button';
-  await clickPreviewPoint(page,mark,0.5);
+  await click(page,'spaceSelectNext');
   await selectedSpace(page, 1);
   await click(page, 'spaceDelete');
   await history(page, 4, 0);
@@ -6179,7 +6178,7 @@ test('135 自由配置スペースの逆方向ドラッグ・倍率・リサイ�
   await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
   await until(async () => assert.equal(await spacer.count(),1));
-  await clickPreviewPoint(page,mark,Number(await field(page,'zoomLevel').inputValue()));
+  await click(page,'spaceSelectNext');
   await selectedSpace(page, 1);
   assert.deepEqual((await spaceRect(spacer)).slice(2), [120,70]);
 });
@@ -6287,8 +6286,7 @@ test('139 同じ段落に追加した複数の空白を個別に変更・削除�
   }
   assert.equal(await nextTop(), 130);
 
-  const marks = p.locator('hpe-space-marks button');
-  await marks.nth(1).click();
+  await click(page,'spaceSelectNext');
   await status(page, 'spaceCurrent', /100 × 60 px/);
   await field(page, 'spaceHeight').fill('90');
   await click(page, 'spaceApply');
@@ -6301,7 +6299,7 @@ test('139 同じ段落に追加した複数の空白を個別に変更・削除�
   assert.equal(await spacers.count(), 1);
   assert.deepEqual((await spaceRect(spacers.first())).slice(2), [100, 40]);
   assert.equal(await nextTop(), 70);
-  await marks.first().click();
+  await click(page,'spaceSelectNext');
   await selectedSpace(page, 1);
   await click(page, 'spaceDelete');
   await history(page, 5, 0);
@@ -6309,10 +6307,75 @@ test('139 同じ段落に追加した複数の空白を個別に変更・削除�
   assert.equal(await nextTop(), 30);
 });
 
+test('140 スペースによる疑似要素と他スライドの外観変更を拒否する', async page => {
+  for(const flow of [false,true]){
+    const raw=html('<style>body{margin:0;width:640px;height:400px;position:relative;overflow:hidden}p{margin:0;height:30px}'+
+      '#anchor::before{content:"●";color:blue}body:has([data-hpe-space]) #anchor::before{color:red}</style><p id="anchor">先頭の文章</p>');
+    await loadPayload(page,'space-pseudo.html',raw);
+    if(flow)await pick(page,'#anchor','先頭の文章');
+    await chooseSpace(page,flow);
+    await dragPlacement(page,preview(page).locator('body'),1,[100,100],[200,160]);
+    await page.mouse.up();
+    await status(page,'status',/既存要素の配置|余白がありません|収まりを確認できない/);
+    await history(page,0,0);
+    assert.equal(await source(page),raw);
+  }
+  const css='<style>.slide{display:none;width:640px;height:400px;position:relative;overflow:hidden}.slide.on{display:block}'+
+    'p{margin:0;height:30px}body:has([data-hpe-space]) .slide:last-child{background-color:red}</style>';
+  const raw=staticDeck('<p id="anchor">先頭の文章</p>',css);
+  await loadPayload(page,'space-other-slide.html',raw);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  await pick(page,'#anchor','先頭の文章');
+  await chooseSpace(page,true);
+  await dragPlacement(page,preview(page).locator('.slide').nth(1),1,[100,100],[200,160]);
+  await page.mouse.up();
+  await status(page,'status',/余白がありません|収まりを確認できない/);
+  await history(page,0,0);
+  assert.equal(await source(page),raw);
+  await click(page,'pageNext');
+  await staticPage(page,3,3);
+  assert.equal(await preview(page).locator('.slide').nth(2).evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+});
+
+test('141 重複スペースを個別に選び、文章のクリックを妨げない', async page => {
+  const raw=html('<style>body{margin:0;width:640px;height:400px;position:relative;overflow:hidden}p{margin:0;height:30px}</style><p id="anchor">先頭の文章</p>');
+  await loadPayload(page,'space-overlap.html',raw);
+  const p=preview(page),body=p.locator('body');
+  for(let i=0;i<2;i++){
+    await chooseSpace(page);
+    await dragPlacement(page,body,1,[0,0],[100,60]);
+    await page.mouse.up();
+    await selectedSpace(page,i+1);
+    await history(page,i+1,0);
+  }
+  const first=await page.evaluate(()=>selected.id);
+  await click(page,'spaceSelectNext');
+  await until(async()=>assert.notEqual(await page.evaluate(()=>selected.id),first));
+  await click(page,'spaceSelectNext');
+  await until(async()=>assert.equal(await page.evaluate(()=>selected.id),first));
+  await until(async()=>assert.equal(await p.locator('hpe-space-marks span').count(),2));
+  assert.equal(await p.locator('hpe-space-marks span').first().evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+  const label=await p.locator('hpe-space-marks span').first().boundingBox();
+  await page.mouse.click(label.x+label.width/2,label.y+label.height/2);
+  await until(async()=>assert.equal(await field(page,'value').inputValue(),'先頭の文章'));
+  await click(page,'spaceSelectNext');
+  await selectedSpace(page,2);
+  await click(page,'spaceDelete');
+  await history(page,3,0);
+  assert.equal(await p.locator('[data-hpe-space="1"]').count(),1);
+  await click(page,'spaceSelectNext');
+  await selectedSpace(page,1);
+  await click(page,'spaceDelete');
+  await history(page,4,0);
+  assert.equal(await source(page),raw);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

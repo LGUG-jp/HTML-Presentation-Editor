@@ -529,6 +529,7 @@ SOFTWARE.
   <button id="imagePlacementPick" type="button" title="スライド上でドラッグした範囲に画像を挿入" aria-label="画像を範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg><span class="toolbarLabel">画像を範囲指定</span></button>
   <button id="spacePlacementPick" type="button" title="スライド上でドラッグして透明なスペースを配置" aria-label="スペースを範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">スペース</span></button>
   <button id="spaceFlowPick" type="button" title="選択した段落の直後に空白を追加（ドラッグで寸法指定）" aria-label="段落の後に空白" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space-flow"/></svg><span class="toolbarLabel">段落の後に空白</span></button>
+  <button id="spaceSelectNext" type="button" title="現在のスライドのスペースを順番に選択（重複していても選択可能）" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">次のスペース</span></button>
   <input id="imagePlacementFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
  </div>
  <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
@@ -2425,6 +2426,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   return trusted||!!imageReading||!!resizeLoading||document.hidden||insertionBlocked()||!!document.querySelector('dialog[open]');
  }
  function syncImagePlacementButton(){
+   $('spaceSelectNext').disabled=imagePlacementBlocked()||!!imagePlacement||imageReadInProgress()||!!directEdit;
   for(const [id,mode] of [['imagePlacementPick',null],['spacePlacementPick','absolute'],['spaceFlowPick','flow']]){
     const button=$(id),active=!!imagePlacement&&(imagePlacement.space??null)===mode;
     const flow=mode==='flow',scope=!flow||!!selected?.paragraphInsertAllowed;
@@ -2791,16 +2793,16 @@ function validScrollSnapshot(v){
      if(!spaceOverlay){
       spaceOverlay=document.createElement('hpe-space-marks');
       spaceOverlay.style.cssText='all:initial;position:fixed;inset:0;display:block;overflow:hidden;contain:strict;pointer-events:none;z-index:2147483645';
+      spaceOverlay.setAttribute('aria-hidden','true');
       spaceOverlay.attachShadow({mode:'open'});
       document.documentElement.append(spaceOverlay);
      }
      mark=document.createElement('div');
      mark.style.cssText='position:absolute;box-sizing:border-box;border:1px dashed #1d5fc4;pointer-events:none';
-     const button=document.createElement('button');
-     button.type='button';button.textContent='スペース';
-     button.style.cssText='position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:auto;cursor:pointer;border:1px solid #1d5fc4;border-radius:2px;background:white;color:#174a96;padding:1px 4px;white-space:nowrap;font:12px system-ui,sans-serif';
-     button.addEventListener('click',e=>{if(e.isTrusted&&mode==='edit'&&!placement){e.preventDefault();reportSelection(originals.get(id))}});
-     mark.append(button);spaceOverlay.shadowRoot.append(mark);spaceMarks.set(id,mark);
+     const label=document.createElement('span');
+     label.textContent='スペース';
+     label.style.cssText='position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;border:1px solid #1d5fc4;border-radius:2px;background:white;color:#174a96;padding:1px 4px;white-space:nowrap;font:12px system-ui,sans-serif';
+     mark.append(label);spaceOverlay.shadowRoot.append(mark);spaceMarks.set(id,mark);
     }
     Object.assign(mark.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',borderWidth:1/selZoom+'px'});
     mark.firstChild.style.transform='scale('+1/selZoom+')';
@@ -3267,8 +3269,14 @@ let insertionTarget=null,lastGuide='';
     }
    }
    function spaceAppearance(node){
+ const pseudo=name=>{
+  const css=getComputedStyle(node,name);
+  if(['none','normal'].includes(css.content))return css.content;
+  const props=['content','display','visibility','color','background-color','background-image','background-size','background-position','background-repeat','border-color','border-style','border-width','border-radius','opacity','font','line-height','letter-spacing','white-space','text-decoration','text-shadow','box-shadow','filter','transform','rotate','scale','translate','z-index','position','top','right','bottom','left','width','height','min-width','min-height','max-width','max-height','margin','padding','box-sizing','float','overflow','clip-path','mask-image','animation-name'];
+  return JSON.stringify(props.map(p=>css.getPropertyValue(p)));
+ };
  const s=getComputedStyle(node);
- return [s.color,s.backgroundColor,s.backgroundImage,s.backgroundSize,s.backgroundPosition,s.borderColor,s.borderStyle,s.borderRadius,s.opacity,s.font,s.textDecorationLine,s.textShadow,s.boxShadow,s.filter,s.transform,s.rotate,s.translate,s.scale,s.zIndex,s.pointerEvents,s.content,s.visibility,s.display,s.objectFit,s.objectPosition,s.clipPath,s.maskImage,getComputedStyle(node,'::before').content,getComputedStyle(node,'::after').content];
+ return [s.color,s.backgroundColor,s.backgroundImage,s.backgroundSize,s.backgroundPosition,s.borderColor,s.borderStyle,s.borderRadius,s.opacity,s.font,s.textDecorationLine,s.textShadow,s.boxShadow,s.filter,s.transform,s.rotate,s.translate,s.scale,s.zIndex,s.pointerEvents,s.content,s.visibility,s.display,s.objectFit,s.objectPosition,s.clipPath,s.maskImage,pseudo('::before'),pseudo('::after')];
 }
 function verifiedSpaceBox(element,spec){
  const css=getComputedStyle(element),r=element.getBoundingClientRect(),near=(a,b)=>Math.abs(a-b)<=1/32;
@@ -3385,6 +3393,23 @@ function insertionFitLayout(element,phase,space=null){
      const appearances=space?new Map(visible.filter(([node])=>node.nodeType===Node.ELEMENT_NODE).map(([node])=>[node,spaceAppearance(node)])):null;
      // The slide and its ancestors may also react to the newly inserted child.
      if(appearances)for(let el=root;el;el=el.parentElement)appearances.set(el,spaceAppearance(el));
+     // Compare other slides and siblings even when they are currently hidden.
+     const external=[];
+     const externalGeometry=node=>{
+      if(node.nodeType===Node.TEXT_NODE){
+       const range=document.createRange();range.selectNodeContents(node);
+       return Array.from(range.getClientRects(),r=>[r.x,r.y,r.width,r.height]).flat();
+      }
+      return [...spaceAppearance(node),node.clientWidth,node.clientHeight,node.scrollWidth,node.scrollHeight,
+       ...Array.from(node.getClientRects(),r=>[r.x,r.y,r.width,r.height]).flat()];
+     };
+     if(space&&root!==document.body){
+      const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+       acceptNode:node=>node===root?NodeFilter.FILTER_REJECT:
+        (node.nodeType===Node.ELEMENT_NODE&&node.contains(root)||node.nodeType===Node.TEXT_NODE&&!node.data.trim())?NodeFilter.FILTER_SKIP:NodeFilter.FILTER_ACCEPT
+      });
+      for(let node=walk.nextNode();node;node=walk.nextNode())external.push([node,externalGeometry(node)]);
+     }
      reconnect();
      // Rotated, masked or otherwise nonrectangular insertion regions cannot
      // be verified by CSS rectangles. Keep the original document in that case.
@@ -3416,6 +3441,10 @@ function insertionFitLayout(element,phase,space=null){
       if(appearances)for(const [node,before] of appearances){
        if(spaceAppearance(node).some((v,i)=>v!==before[i]))return false;
       }
+      if(external.some(([node,before])=>{
+       const after=externalGeometry(node);
+       return before.length!==after.length||before.some((v,i)=>typeof v==='number'?!same(v,after[i]):v!==after[i]);
+      }))return false;
       return visible.every(([node,oldRects])=>{
        const rects=current.visibleRects(node);
        if(space&&(rects.length!==oldRects.length||rects.some((r,i)=>positive(r)!==positive(oldRects[i]))))return false;
@@ -3690,6 +3719,19 @@ function insertionFitLayout(element,phase,space=null){
      send('interaction-ack',{mode});return;
     }
     if(mode!=='edit')return;
+    if(d.kind==='space-select-next'){
+     if(trustedPreview||placement||resizeDrag||d.revision!==revision)return;
+     const root=placementRoot(),canvas=root&&placementCanvas(root);
+     const items=canvas?spaceIds.filter(id=>{
+      const el=originals.get(id);
+      if(!el||!root.contains(el)||!pageVisible(el.parentElement)||unique(id)!==el)return false;
+      const r=el.getBoundingClientRect(),epsilon=1/32;
+      return r.width>0&&r.height>0&&r.left>=canvas.left-epsilon&&r.top>=canvas.top-epsilon&&r.right<=canvas.right+epsilon&&r.bottom<=canvas.bottom+epsilon;
+     }):[];
+     if(!items.length){send('space-selection-empty');return}
+     reportSelection(originals.get(items[(items.indexOf(d.id)+1)%items.length]));
+     return;
+    }
     if(d.kind==='resize-config'){configureResize(d);return}
     if(d.kind==='placement-config'){configurePlacement(d);placeMarks();return}
     if(d.kind==='insertion-fit'&&typeof d.id==='string'&&typeof d.seq==='string'&&['size','verify','paragraph-base','paragraph','placement-base','placement'].includes(d.phase)){
@@ -3894,6 +3936,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    }
    if(['selected','unselected','parent-unavailable'].includes(d.kind)&&(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision)))return;
   if(ready&&!pending){
+   if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='現在のスライドに選択可能なスペースがありません。';return}
    if(d.kind==='selected'){cancelResize();acceptSelection(d);syncResize();return}
    if(d.kind==='parent-unavailable'&&selected?.id===d.from){$('status').textContent='表示要素が変化したため、親を選択できません。';return}
    if(d.kind==='unselected'){
@@ -4480,6 +4523,10 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
    if(imagePlacement?.space===mode){endImagePlacement('スペースの範囲指定を取り消しました。');return}
    if(imagePlacementBlocked()||imageReadInProgress()||mode==='flow'&&!selected?.paragraphInsertAllowed)return;
    armImagePlacement(beginImagePlacement(mode));
+  };
+  $('spaceSelectNext').onclick=()=>{
+   if($('spaceSelectNext').disabled||imagePlacementBlocked()||imagePlacement)return;
+   frame.contentWindow.postMessage({key:session,kind:'space-select-next',id:selected?.id??null,revision:pageRevision},'*');
   };
   for(const id of ['spaceWidth','spaceHeight'])$(id).addEventListener('input',()=>{cancelText();cancelCode();$('spaceStatus').textContent='';refreshEditState()});
   $('spaceClear').onclick=()=>{clearSpaceDraft();refreshEditState()};
