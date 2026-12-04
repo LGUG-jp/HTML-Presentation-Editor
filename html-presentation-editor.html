@@ -3922,6 +3922,19 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      const box=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
      const same=(a,b)=>a.length===b.length&&a.every((v,i)=>typeof v==='number'?near(v,b[i]):v===b[i]);
      const animating=()=>document.getAnimations().some(a=>a.playState==='running'||a.pending);
+     // First-letter/first-line can change paint without changing the element's
+     // computed style or geometry. Only inspect these pseudos when authored
+     // rules use them, avoiding extra CSSOM reads for ordinary documents.
+     const textPseudos=new Set();
+     function collectTextPseudos(rules){
+      for(const rule of rules){
+       for(const name of ['first-letter','first-line']){
+        if(rule.selectorText&&new RegExp('::?'+name+'\\b','i').test(rule.selectorText))textPseudos.add('::'+name);
+       }
+       if(rule.cssRules)collectTextPseudos(rule.cssRules);
+      }
+     }
+     if(deletion.object)for(const sheet of document.styleSheets)collectTextPseudos(sheet.cssRules);
      function measure(node){
       if(node.nodeType===Node.TEXT_NODE){
        if(!deletion.object)return [];
@@ -3930,12 +3943,14 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       }
       if(!deletion.object)return spaceAppearance(node);
       const style=getComputedStyle(node),values=[];
-      for(const pseudo of [null,'::before','::after',...(style.display==='list-item'?['::marker']:[])]){
+      for(const pseudo of [null,'::before','::after',...(style.display==='list-item'?['::marker']:[]),...textPseudos]){
        const css=pseudo?getComputedStyle(node,pseudo):style;
        if(pseudo){
         values.push(css.content);
         if(/\bcounters?\(/i.test(css.content))throw Error();
-        if(['none','normal'].includes(css.content))continue;
+        // A native marker or text pseudo may paint with content: normal.
+        if((pseudo==='::before'||pseudo==='::after')&&['none','normal'].includes(css.content)||
+         pseudo==='::marker'&&css.content==='none')continue;
        }
        for(const prop of css)values.push(css.getPropertyValue(prop));
       }
