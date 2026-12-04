@@ -292,6 +292,12 @@ body[data-trusted] .jsChip .off{display:none}
 dialog{width:min(820px,calc(100% - 32px));max-height:90vh;border:1px solid var(--line);border-radius:12px;padding:18px 20px;color:inherit;background:var(--surface);box-shadow:0 12px 40px #1f2a3740}
 dialog::backdrop{background:#1f2a3780}
 dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
+#directTextDialog{position:fixed;inset:auto;margin:0;max-width:calc(100% - 16px);max-height:calc(100% - 16px);padding:10px 12px;overflow:auto;box-shadow:0 6px 24px #1f2a3750}
+#directTextDialog::backdrop{background:transparent}
+#directTextValue{display:block;width:100%;min-height:60px;max-height:40vh;resize:vertical;padding:8px;border:2px solid var(--accent);border-radius:var(--r-ctl);font-family:inherit;line-height:1.45;color:var(--text);background:var(--surface)}
+#directTextError{color:var(--danger);overflow-wrap:anywhere;white-space:pre-wrap;margin:6px 0}
+#directTextDialog .dlgNote{margin:4px 0 6px}
+#directTextDialog .dlgActions{margin-top:8px}
 #paragraphDialog{width:min(450px,calc(100% - 32px))}
 #paragraphDialog .dlgActions{margin-top:12px}
 #paragraphImage{margin-right:auto}
@@ -528,7 +534,7 @@ SOFTWARE.
   <div class="banner" role="note"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg><p id="notice"></p></div>
   <div id="stageWrap">
   <div class="runBand"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span id="runMode" role="status">JS実行中・編集中</span><div class="interactionChoice" role="group" aria-label="JS実行中の操作"><button id="interactionEdit" type="button" aria-pressed="true" title="文章を選択して編集">編集</button><button id="interactionOperate" type="button" aria-pressed="false" title="資料のページ送りやボタンを操作">資料操作</button></div></div>
-  <div id="stage"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe><div id="insertMarker" hidden><button id="insertHere" class="primary" type="button" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>ここに挿入</button></div></div>
+  <div id="stage" tabindex="-1"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe><div id="insertMarker" hidden><button id="insertHere" class="primary" type="button" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>ここに挿入</button></div></div>
   <div class="pageChoice" role="group" aria-label="静的ページの移動" hidden><button id="pagePrev" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>前へ</button><span id="pageNumber" role="status">—</span><button id="pageNext" type="button" disabled>次へ<svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
   </div>
   <details id="codePanel"><summary><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソース<span class="badge" data-for="code">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-up"/></svg></summary><div class="codeBody">
@@ -694,6 +700,7 @@ SOFTWARE.
 <footer><p id="status" role="status" aria-live="polite">準備中</p><p id="editState" aria-live="polite"></p><span class="jsChip" title="資料のJavaScriptの状態"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="off">JS停止中</span><span class="on">JS実行中</span></span></footer>
 <dialog id="pasteDialog" aria-labelledby="pasteTitle"><h2 id="pasteTitle"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>HTMLを貼り付け</h2><p class="dlgNote">HTML文書全体、またはMarkdownの html コードブロック</p><textarea id="pasteSource" aria-label="貼り付けるHTMLソース" spellcheck="false" autocapitalize="off" placeholder="&lt;!DOCTYPE html&gt;"></textarea><p id="pasteError" role="alert"></p><div id="pasteActions"><button id="pasteCancel">キャンセル</button><button id="pasteLoad" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>読み込む</button></div></dialog>
 <dialog id="paragraphDialog" aria-labelledby="paragraphTitle"><h2 id="paragraphTitle">段落を追加</h2><label for="paragraphValue" class="dlgNote">選択した段落の直後に入れる文章</label><textarea id="paragraphValue" required></textarea><p id="paragraphError" class="msg" role="alert" hidden></p><div class="dlgActions"><button id="paragraphImage" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を挿入</button><button id="paragraphCancel" type="button">キャンセル</button><button id="paragraphAdd" type="button" class="primary">追加</button></div></dialog>
+<dialog id="directTextDialog" aria-labelledby="directTextTitle"><h2 id="directTextTitle">文章の直接編集</h2><p id="directTextHint" class="dlgNote">確定するまで資料は変わりません。</p><textarea id="directTextValue" aria-label="編集する文章" aria-describedby="directTextHint" spellcheck="false"></textarea><p id="directTextError" role="alert" hidden></p><div class="dlgActions"><button id="directTextCancel" type="button">キャンセル</button><button id="directTextApply" type="button" class="primary">確定</button></div></dialog>
 <dialog id="diffDialog" aria-labelledby="diffTitle"><h2 id="diffTitle"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg>原本との差分</h2><p id="diffSummary"></p><p class="dlgNote">最初から最後の変更までの範囲を表示（途中の未変更部分を含む）</p><h3 class="before">変更前</h3><pre id="diffBefore"></pre><h3 class="after">変更後</h3><pre id="diffAfter"></pre><div class="dlgActions"><button id="diffClose">閉じる</button></div></dialog>
 <pre id="source" hidden aria-hidden="true"></pre>
 <script>
@@ -740,6 +747,7 @@ function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）
 const editSizeError='変更後のHTMLが'+maxLabel+'を超えるため中止しました。';
 document.querySelector('.file').title='編集中の資料。自己完結型のUTF-8 HTML（'+maxLabel+'まで）。信頼できる資料だけを開いてください。';
 let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted=false, session='', attr='', pending=null, selected=null, ready=false, loadEpoch=0, rendered=null, baseNotice='', readyMessage='';
+ let directEdit=null;
  // Interaction state is preview-only; independent of page visibility and source.
  let interactionMode='edit',interactionRevision=0,modeRequest=null;
  let pagePlan=null,pageState=null,pageWanted=null,pageRequest=null,pageRevision=0;
@@ -858,7 +866,7 @@ function discardDraftOK(includeImage=false){
 function imageSaveBlocked(){return !!(imageInsertRequest||imageReading)}
 function imageReadInProgress(){return imageSaveBlocked()||!!(imagePlacement&&!imagePlacement.image)}
 function discardImageReadOK(){return !imageReadInProgress()||confirm('処理中の画像を取り消しますか？')}
-function syncSaveButton(){$('save').disabled=!!(pending||pageRequest)||imageSaveBlocked()}
+function syncSaveButton(){$('save').disabled=!!(pending||pageRequest||directEdit)||imageSaveBlocked()}
 function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
@@ -3018,6 +3026,27 @@ function validScrollSnapshot(v){
  document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
  let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics()})});
   function pickClick(e){const hit=hitFragment(e);if(!(hit?reportSelection(hit.el,undefined,false,hit.index):reportSelection(e.target)))send('unselected',{table:!!e.target.closest?.('table')})}
+   // Match the existing exact text-node selection. Never make the document editable.
+   function directTextTarget(e){
+    const hit=hitFragment(e),el=hit?.el??e.target;
+    if(!selectable(el)||unique(el.getAttribute(attribute))!==el)return null;
+    const id=el.getAttribute(attribute);
+    if(!hit&&kinds.get(id)!=='text')return null;
+    const node=hit?.node??el.firstChild;
+    if(node?.nodeType!==3||!node.data.trim())return null;
+    return {id,node:hit?.index??null,value:node.data,el,textNode:node};
+   }
+   if(!trustedPreview)document.addEventListener('dblclick',e=>{
+    if(!e.isTrusted||e.button!==0||mode!=='edit'||placement||resizeDrag||resizeClick!==null)return;
+    const target=directTextTarget(e);
+    if(!target)return;
+    const range=document.createRange();range.selectNodeContents(target.textNode);
+    const r=range.getBoundingClientRect();
+    if(!r.width||!r.height)return;
+    e.preventDefault();window.getSelection()?.removeAllRanges();
+    send('direct-text',{id:target.id,node:target.node,value:target.value,
+     rect:[r.left,r.top,r.width,r.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize)});
+   },true);
    // Registered before document scripts. Only actual primary input in trusted edit mode is intercepted.
    if(trustedPreview){
     const capture={capture:true,passive:false};
@@ -3031,7 +3060,7 @@ function validScrollSnapshot(v){
      if(mode==='edit'&&e.isTrusted&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&pageKeys.has(e.key))suppress(e);
     },capture);
    }
-   document.addEventListener('click',e=>{if(!e.isTrusted)return;if(placement||placementClick!==null&&e.pointerId===placementClick){placementClick=null;e.preventDefault();return}if(e.target===resizeOverlay||resizeClick!==null&&e.pointerId===resizeClick){resizeClick=null;e.preventDefault();return}const link=e.target.closest?.('a,area');if(link)e.preventDefault();if(!trustedPreview)pickClick(e)},true);
+   document.addEventListener('click',e=>{if(!e.isTrusted)return;if(placement||placementClick!==null&&e.pointerId===placementClick){placementClick=null;e.preventDefault();return}if(e.target===resizeOverlay||resizeClick!==null&&e.pointerId===resizeClick){resizeClick=null;e.preventDefault();return}const link=e.target.closest?.('a,area');if(link)e.preventDefault();if(!trustedPreview&&!(e.detail===2&&directTextTarget(e)))pickClick(e)},true);
  document.addEventListener('submit',e=>e.preventDefault(),true);
    function finishImageSizeTransitions(el){
     // Only settle size transitions in the editor preview; keep the original
@@ -3566,7 +3595,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
    $('value').value=isText?d.value:'';
    $('value').disabled=!isText;
-   $('status').textContent=isText?'文章を選択しました。右の欄で修正できます。':kind==='block'?tagLabels[el.localName]+'を選択しました。右の文字・デザインで書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右のデザインで色や余白を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':'選択しました。';
+   $('status').textContent=isText?(trusted?'文章を選択しました。右の欄で修正できます。':'文章を選択しました。ダブルクリックまたは右の欄で修正できます。'):kind==='block'?tagLabels[el.localName]+'を選択しました。右の文字・デザインで書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右のデザインで色や余白を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':'選択しました。';
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPath').querySelector('button:last-of-type')||$('showElementCode')).focus();
@@ -3575,6 +3604,8 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
  window.addEventListener('message',e=>{
   const d=e.data;
   if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
+  if(d.kind==='direct-text'){beginDirectText(d);return}
+  if(directEdit&&['selected','unselected','parent-unavailable'].includes(d.kind))return;
   if(d.kind==='image-paste'){
    if(!trusted&&d.revision===pageRevision&&document.activeElement===frame&&d.file instanceof File&&d.file.type.startsWith('image/'))pasteImage(d.file);
    return;
@@ -3645,7 +3676,113 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    $('value').disabled=$('apply').disabled=false;$('status').textContent='反映しました。';refresh();if(textDirty())scheduleText();
   }else if(d.kind==='reject'){render('表示要素が変化したため更新を中止しました。',false,previewScroll)}
  });
-function applyText(group=null){cancelText();if(editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;checkHtmlSize(next,editSizeError);const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
+function applyText(group=null){cancelText();if(editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;checkHtmlSize(next,editSizeError);const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*');return true}catch(err){$('status').textContent=err.message;refreshEditState();return false}}
+
+ // Host-owned modal textarea positioned over the selected preview text.
+ // Its draft is independent of the original DOM and the side panel.
+ const directDialog=$('directTextDialog'),directValue=$('directTextValue'),directError=$('directTextError');
+ let directComposing=false,directImeEscape=false,directOutside=false;
+ function directDirty(){return !!directEdit&&(directComposing||directValue.value!==normalizeText(directEdit.target.old))}
+ function directTextAvailable(){
+  return !trusted&&!insertionBlocked()&&!imageReadInProgress()&&!imagePlacement&&!resizeLoading&&!document.hidden;
+ }
+ function positionDirectText(){
+  if(!directEdit)return;
+  const fr=frame.getBoundingClientRect(),[left,top,width,height]=directEdit.rect;
+  const sx=fr.width/Math.max(1,frame.clientWidth),sy=fr.height/Math.max(1,frame.clientHeight);
+  const vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  directDialog.style.width=clamp(width*sx+28,Math.min(320,vw-16),Math.min(640,vw-16))+'px';
+  directValue.style.fontSize=clamp(directEdit.fontSize*sx,14,36)+'px';
+  directValue.style.height=clamp(height*sy+18,60,Math.max(60,Math.min(200,vh*.4)))+'px';
+  directDialog.style.left=clamp(fr.left+left*sx-12,8,Math.max(8,vw-directDialog.offsetWidth-8))+'px';
+  directDialog.style.top=clamp(fr.top+top*sy-50,8,Math.max(8,vh-directDialog.offsetHeight-8))+'px';
+ }
+ function directNotice(message){
+  directError.textContent=message;directError.hidden=!message;
+  if(directEdit){
+   const limit=Math.max(8,document.documentElement.clientHeight-directDialog.offsetHeight-8);
+   directDialog.style.top=Math.min(parseFloat(directDialog.style.top)||8,limit)+'px';
+  }
+ }
+ function syncDirectControls(){
+  $('directTextApply').disabled=directComposing;
+  $('directTextCancel').disabled=directComposing;
+ }
+ function beginDirectText(d){
+  if(trusted||d.revision!==pageRevision||document.activeElement!==frame||directEdit||document.querySelector('dialog[open]'))return;
+  if(!textSelection()||selected.id!==d.id||selected.node!==d.node||selected.old!==d.value)return;
+  if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
+  const rect=d.rect;
+  if(!Array.isArray(rect)||rect.length!==4||!rect.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<1e7)||
+   rect[2]<=0||rect[3]<=0||rect[0]+rect[2]<=0||rect[1]+rect[3]<=0||rect[0]>=frame.clientWidth||rect[1]>=frame.clientHeight||
+   !Number.isFinite(d.fontSize)||d.fontSize<=0)return;
+  // Prove the source span before showing the editor as well as at commit.
+  try{
+   if(selected.kind==='fragment')locateFragment(source,selected.index,selected.node,selected.old);
+   else locate(source,selected.index,selected.old);
+  }catch(err){$('status').textContent=err.message;return}
+  cancelText();cancelCode();cancelResize();textGroup=codeGroup=null;autoFit=null;
+  directEdit={target:selected,before:source,session,revision:pageRevision,loadEpoch,rect,fontSize:d.fontSize};
+  directComposing=directImeEscape=directOutside=false;
+  directValue.value=normalizeText(selected.old);directNotice('');
+  $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' Escで取消。';
+  syncDirectControls();directDialog.showModal();positionDirectText();syncSaveButton();
+  directValue.focus();directValue.setSelectionRange(0,directValue.value.length);
+ }
+ function closeDirectText(message){
+  directEdit=null;directComposing=directImeEscape=directOutside=false;
+  directDialog.close();directValue.value='';directNotice('');syncDirectControls();syncSaveButton();
+  // The next Ctrl+Z/Y should use document history, not textarea history.
+  $('stage').focus({preventScroll:true});
+  if(message)$('status').textContent=message;
+ }
+ function finishDirectText(){
+  const request=directEdit;
+  if(!request||directComposing)return;
+  if(request.target!==selected||request.before!==source||request.session!==session||
+   request.revision!==pageRevision||request.loadEpoch!==loadEpoch||!directTextAvailable()){
+   directNotice('編集中に資料の状態が変わったため反映できません。入力をコピーしてキャンセルしてください。');return;
+  }
+  const value=directValue.value,side=$('value'),previous=side.value;
+  if(value===normalizeText(selected.old)){closeDirectText('変更はありません。');return}
+  side.value=value;
+  // Reuse source escaping, exact DOM verification, acknowledgement and history.
+  if(applyText(null)){closeDirectText();return}
+  const error=$('status').textContent;
+  side.value=previous;refreshEditState();
+  directNotice(error||'反映できません。入力を確認してください。');
+  directValue.focus();
+ }
+ $('directTextApply').onclick=finishDirectText;
+ $('directTextCancel').onclick=()=>{if(!directComposing)closeDirectText('文章の直接編集を取り消しました。')};
+ directValue.addEventListener('input',()=>directNotice(''));
+ directValue.addEventListener('compositionstart',()=>{directComposing=true;syncDirectControls()});
+ directValue.addEventListener('compositionend',()=>{directComposing=false;syncDirectControls()});
+ directDialog.addEventListener('keydown',e=>{
+  directImeEscape=e.key==='Escape'&&(e.isComposing||e.keyCode===229||directComposing);
+  if(e.isComposing||e.keyCode===229||directComposing)return;
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key==='Enter'){e.preventDefault();finishDirectText()}
+ },true);
+ directDialog.addEventListener('cancel',e=>{
+  e.preventDefault();
+  if(directComposing||directImeEscape){directImeEscape=false;return}
+  closeDirectText('文章の直接編集を取り消しました。');
+ });
+ // Only a deliberate backdrop click commits, not a drag out of the textarea
+ // or a click that began while the IME was composing.
+ function outsideDirect(e){
+  const r=directDialog.getBoundingClientRect();
+  return e.target===directDialog&&(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom);
+ }
+ directDialog.addEventListener('pointerdown',e=>{directOutside=e.isTrusted&&e.button===0&&!directComposing&&outsideDirect(e)});
+ directDialog.addEventListener('click',e=>{
+  const commit=directOutside&&e.isTrusted&&outsideDirect(e);directOutside=false;
+  if(commit&&!directComposing)finishDirectText();
+ });
+ directDialog.addEventListener('pointercancel',()=>{directOutside=false});
+ window.addEventListener('resize',positionDirectText);
+
 function discardOK(){
  const reading=imageReadInProgress();
  return (source===saved&&!draftDirty()&&!reading)||confirm(reading?
@@ -3688,7 +3825,7 @@ function discardOK(){
 function validateInput(s){checkHtmlSize(s);if(!s.trim())throw Error('HTMLソースを入力してください。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!isHtmlDocument(s,doc))throw Error('自己完結したHTML資料を入力してください。文書構造を確認してください。');}
 function acceptInput(s,inputName){editHistory.clear();pageState=null;source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;render();armAutoFit()}
 async function loadFile(file){
- if(!file||pending||pageRequest)return;
+ if(!file||pending||pageRequest||directEdit)return;
  if(!/\.html?$/i.test(file.name)){$('status').textContent='HTMLファイルを選択してください。';return}
  if(file.size>MAX){$('status').textContent='読み込みできません：HTMLの上限は'+maxLabel+'です（UTF-8）。';return}
  if(!discardOK())return;
@@ -3968,6 +4105,7 @@ $('reset').onclick=()=>{
  render('原本に戻しました。履歴があれば元に戻す操作で復元できます。');
 };
 function saveDocument(){
+ if(directEdit){directNotice('文章を確定またはキャンセルしてから保存してください。');return}
  if(pending||pageRequest)return;
  if(imageSaveBlocked()){$('status').textContent='画像の処理が完了してから保存してください。';return}
  endImagePlacement();
@@ -3978,7 +4116,7 @@ function saveDocument(){
  $('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';
 }
 $('save').onclick=saveDocument;
-window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending||imageSaveBlocked()){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||directDirty()||pending||imageSaveBlocked()){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
 function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()}
 for(const id of [...borderIds,'borderKind','borderWidth','borderColor'])$(id).addEventListener('input',borderChanged);
@@ -4179,7 +4317,7 @@ document.addEventListener('keydown',e=>{
  }
  if(!e.isTrusted||e.isComposing||e.keyCode===229||!(e.ctrlKey||e.metaKey)||e.altKey)return;
  const key=e.key.toLowerCase(),dialogOpen=!!document.querySelector('dialog[open]');
- if(key==='s'&&!e.shiftKey){e.preventDefault();if(!dialogOpen)saveDocument();return}
+ if(key==='s'&&!e.shiftKey){e.preventDefault();if(!dialogOpen||directEdit)saveDocument();return}
  const undo=key==='z'&&!e.shiftKey,redo=key==='y'&&!e.shiftKey||key==='z'&&e.shiftKey;
  if(!undo&&!redo||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
  e.preventDefault();if(pending||dialogOpen)return;const b=$(undo?'undo':'redo');if(!b.disabled)b.click()});
