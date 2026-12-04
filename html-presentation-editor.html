@@ -3027,6 +3027,7 @@ function validScrollSnapshot(v){
  let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics()})});
   function pickClick(e){const hit=hitFragment(e);if(!(hit?reportSelection(hit.el,undefined,false,hit.index):reportSelection(e.target)))send('unselected',{table:!!e.target.closest?.('table')})}
    // Match the existing exact text-node selection. Never make the document editable.
+   let lastDirectClick=null;
    function directTextTarget(e){
     const hit=hitFragment(e),el=hit?.el??e.target;
     if(!selectable(el)||unique(el.getAttribute(attribute))!==el)return null;
@@ -3039,7 +3040,7 @@ function validScrollSnapshot(v){
    if(!trustedPreview)document.addEventListener('dblclick',e=>{
     if(!e.isTrusted||e.button!==0||mode!=='edit'||placement||resizeDrag||resizeClick!==null)return;
     const target=directTextTarget(e);
-    if(!target)return;
+    if(!target||lastDirectClick?.id!==target.id||lastDirectClick?.node!==target.node)return;
     const range=document.createRange();range.selectNodeContents(target.textNode);
     const r=range.getBoundingClientRect();
     if(!r.width||!r.height)return;
@@ -3060,7 +3061,12 @@ function validScrollSnapshot(v){
      if(mode==='edit'&&e.isTrusted&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&pageKeys.has(e.key))suppress(e);
     },capture);
    }
-   document.addEventListener('click',e=>{if(!e.isTrusted)return;if(placement||placementClick!==null&&e.pointerId===placementClick){placementClick=null;e.preventDefault();return}if(e.target===resizeOverlay||resizeClick!==null&&e.pointerId===resizeClick){resizeClick=null;e.preventDefault();return}const link=e.target.closest?.('a,area');if(link)e.preventDefault();if(!trustedPreview&&!(e.detail===2&&directTextTarget(e)))pickClick(e)},true);
+   document.addEventListener('click',e=>{if(!e.isTrusted)return;if(placement||placementClick!==null&&e.pointerId===placementClick){placementClick=null;e.preventDefault();return}if(e.target===resizeOverlay||resizeClick!==null&&e.pointerId===resizeClick){resizeClick=null;e.preventDefault();return}const link=e.target.closest?.('a,area');if(link)e.preventDefault();if(!trustedPreview){
+     const target=e.button===0?directTextTarget(e):null;
+     const same=target&&lastDirectClick?.id===target.id&&lastDirectClick?.node===target.node;
+     if(!(e.detail===2&&same))pickClick(e);
+     lastDirectClick=target;
+    }},true);
  document.addEventListener('submit',e=>e.preventDefault(),true);
    function finishImageSizeTransitions(el){
     // Only settle size transitions in the editor preview; keep the original
@@ -3671,13 +3677,30 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
   }
   if(d.kind==='patched'&&pending.kind===undefined){
    clearTimeout(pending.timer);
-   if(source!==pending.before||!selected||selected.id!==pending.id||selected.node!==pending.node||(pending.node!==null&&d.node!==pending.node)){render('変更状態が一致しないため更新を中止しました。',false,previewScroll);return}
+   if(source!==pending.before||!selected||selected.id!==pending.id||selected.node!==pending.node||(pending.node!==null&&d.node!==pending.node)||
+    pending.direct&&(pending.direct!==directEdit||d.revision!==pageRevision||d.node!==pending.node)){rejectTextPatch('変更状態が一致しないため更新を中止しました。');return}
+   const direct=pending.direct;
    commitChange(pending.next,pending.group);selected.old=pending.value;rendered=source;pending=null;
+   if(direct)closeDirectText();
    $('value').disabled=$('apply').disabled=false;$('status').textContent='反映しました。';refresh();if(textDirty())scheduleText();
-  }else if(d.kind==='reject'){render('表示要素が変化したため更新を中止しました。',false,previewScroll)}
+  }else if(d.kind==='reject'){rejectTextPatch('表示要素が変化したため更新を中止しました。')}
  });
-function applyText(group=null){cancelText();if(editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;checkHtmlSize(next,editSizeError);const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*');return true}catch(err){$('status').textContent=err.message;refreshEditState();return false}}
+function applyText(group=null,direct=null){cancelText();if((directEdit&&directEdit!==direct)||editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;checkHtmlSize(next,editSizeError);const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,direct,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>rejectTextPatch('応答がないため変更を取り消しました。'),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*');return true}catch(err){$('status').textContent=err.message;refreshEditState();return false}}
 
+ function rejectTextPatch(message){
+  const request=pending?.direct;
+  if(request&&request===directEdit){
+   request.awaiting=false;request.failed=true;
+  }
+  // A lost acknowledgement may mean the iframe already changed. Rebuild it
+  // from committed source, without discarding the independent direct draft.
+  render(message,false,previewScroll);
+  if(request&&request===directEdit){
+   syncDirectControls();
+   directNotice(message+' 入力は保持しています。コピーしてからキャンセルし、再度編集してください。');
+   directValue.focus();
+  }
+ }
  // Host-owned modal textarea positioned over the selected preview text.
  // Its draft is independent of the original DOM and the side panel.
  const directDialog=$('directTextDialog'),directValue=$('directTextValue'),directError=$('directTextError');
@@ -3706,8 +3729,11 @@ function applyText(group=null){cancelText();if(editingBlocked()||tableDirty()||t
   }
  }
  function syncDirectControls(){
-  $('directTextApply').disabled=directComposing;
-  $('directTextCancel').disabled=directComposing;
+  const waiting=!!directEdit?.awaiting;
+  $('directTextApply').disabled=directComposing||waiting||!!directEdit?.failed;
+  $('directTextCancel').disabled=directComposing||waiting;
+  $('directTextApply').textContent=waiting?'反映中…':'確定';
+  directValue.readOnly=waiting;
  }
  function beginDirectText(d){
   if(trusted||d.revision!==pageRevision||document.activeElement!==frame||directEdit||document.querySelector('dialog[open]'))return;
@@ -3739,7 +3765,7 @@ function applyText(group=null){cancelText();if(editingBlocked()||tableDirty()||t
  }
  function finishDirectText(){
   const request=directEdit;
-  if(!request||directComposing)return;
+  if(!request||directComposing||request.awaiting||request.failed)return;
   if(request.target!==selected||request.before!==source||request.session!==session||
    request.revision!==pageRevision||request.loadEpoch!==loadEpoch||!directTextAvailable()){
    directNotice('編集中に資料の状態が変わったため反映できません。入力をコピーしてキャンセルしてください。');return;
@@ -3748,15 +3774,17 @@ function applyText(group=null){cancelText();if(editingBlocked()||tableDirty()||t
   if(value===normalizeText(selected.old)){closeDirectText('変更はありません。');return}
   side.value=value;
   // Reuse source escaping, exact DOM verification, acknowledgement and history.
-  if(applyText(null)){closeDirectText();return}
+  if(applyText(null,request)){
+   request.awaiting=true;syncDirectControls();return;
+  }
   const error=$('status').textContent;
   side.value=previous;refreshEditState();
   directNotice(error||'反映できません。入力を確認してください。');
   directValue.focus();
  }
  $('directTextApply').onclick=finishDirectText;
- $('directTextCancel').onclick=()=>{if(!directComposing)closeDirectText('文章の直接編集を取り消しました。')};
- directValue.addEventListener('input',()=>directNotice(''));
+ $('directTextCancel').onclick=()=>{if(directEdit&&!directComposing&&!directEdit.awaiting)closeDirectText('文章の直接編集を取り消しました。')};
+ directValue.addEventListener('input',()=>{if(!directEdit?.failed)directNotice('')});
  directValue.addEventListener('compositionstart',()=>{directComposing=true;syncDirectControls()});
  directValue.addEventListener('compositionend',()=>{directComposing=false;syncDirectControls()});
  directDialog.addEventListener('keydown',e=>{
@@ -3766,7 +3794,7 @@ function applyText(group=null){cancelText();if(editingBlocked()||tableDirty()||t
  },true);
  directDialog.addEventListener('cancel',e=>{
   e.preventDefault();
-  if(directComposing||directImeEscape){directImeEscape=false;return}
+  if(directComposing||directImeEscape||directEdit?.awaiting){directImeEscape=false;return}
   closeDirectText('文章の直接編集を取り消しました。');
  });
  // Only a deliberate backdrop click commits, not a drag out of the textarea
@@ -4105,7 +4133,7 @@ $('reset').onclick=()=>{
  render('原本に戻しました。履歴があれば元に戻す操作で復元できます。');
 };
 function saveDocument(){
- if(directEdit){directNotice('文章を確定またはキャンセルしてから保存してください。');return}
+ if(directEdit){if(!directEdit.failed)directNotice(directEdit.awaiting?'文章の反映が完了してから保存してください。':'文章を確定またはキャンセルしてから保存してください。');return}
  if(pending||pageRequest)return;
  if(imageSaveBlocked()){$('status').textContent='画像の処理が完了してから保存してください。';return}
  endImagePlacement();

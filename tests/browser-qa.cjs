@@ -5493,6 +5493,32 @@ test('123 資料のJS実行中は画像を貼り付けず、停止後に挿入�
 });
 
 
+
+async function doubleClickText(page, selector, nodeIndex=0) {
+  const target=preview(page).locator(selector);
+  await target.scrollIntoViewIfNeeded();
+  const point=await until(async()=>{
+    const local=await target.evaluate((el,index)=>{
+      const node=el.childNodes[index];
+      if(node?.nodeType!==3)throw Error('Expected text node');
+      const range=document.createRange();range.selectNodeContents(node);
+      const r=Array.from(range.getClientRects()).find(r=>r.width>0&&r.height>0&&r.left<innerWidth&&r.right>0&&r.top<innerHeight&&r.bottom>0);
+      if(!r)throw Error('Expected visible text rectangle');
+      const x=(Math.max(0,r.left)+Math.min(innerWidth,r.right))/2,y=(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2;
+      if(document.elementFromPoint(x,y)!==el)throw Error('Text is covered');
+      return {x,y};
+    },nodeIndex);
+    const f=field(page,'preview'),box=await f.boundingBox();
+    const size=await f.evaluate(el=>({width:el.clientWidth,height:el.clientHeight}));
+    assert.ok(box&&size.width&&size.height);
+    const x=box.x+local.x*box.width/size.width,y=box.y+local.y*box.height/size.height;
+    await page.mouse.move(x,y);
+    assert.ok(await target.evaluate(el=>el.matches(':hover')),'Pointer did not reach '+selector);
+    return {x,y};
+  });
+  await page.mouse.dblclick(point.x,point.y);
+}
+
 test('124 文章の直接編集・確定・取消・保存・履歴', async page => {
   const raw = staticDeck('<h2 id="direct">元の文章</h2><p id="neighbor">変更しない文章</p>');
   await loadPayload(page, 'direct-text.html', raw);
@@ -5502,7 +5528,7 @@ test('124 文章の直接編集・確定・取消・保存・履歴', async page
   await field(page, 'zoomLevel').selectOption('0.5');
   const target = preview(page).locator('#direct');
   const dialog = field(page, 'directTextDialog'), input = field(page, 'directTextValue');
-  await target.dblclick();
+  await doubleClickText(page, '#direct');
   await dialog.waitFor({ state: 'visible' });
   assert.equal(await input.inputValue(), '元の文章');
   assert.equal(await input.evaluate(el => document.activeElement === el), true);
@@ -5516,7 +5542,7 @@ test('124 文章の直接編集・確定・取消・保存・履歴', async page
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
-  await target.dblclick();
+  await doubleClickText(page, '#direct');
   await dialog.waitFor({ state: 'visible' });
   await input.fill('新しい <文章> & 内容');
   await click(page, 'directTextApply');
@@ -5584,12 +5610,12 @@ test('126 無変更確定・通常貼り付け・枠外確定・未反映入力�
   const raw = html('<style>body{width:640px;height:400px}</style><p id="direct">元の文章</p>');
   await paste(page, raw);
   const target = preview(page).locator('#direct'), dialog = field(page, 'directTextDialog'), input = field(page, 'directTextValue');
-  await target.dblclick();
+  await doubleClickText(page, '#direct');
   await dialog.waitFor({ state: 'visible' });
   await click(page, 'directTextApply');
   await dialog.waitFor({ state: 'hidden' });
   await history(page, 0, 0);
-  await target.dblclick();
+  await doubleClickText(page, '#direct');
   await dialog.waitFor({ state: 'visible' });
   await copyImageToClipboard(page, 40, 20, '貼り付けた文字');
   await input.selectText();
@@ -5598,7 +5624,7 @@ test('126 無変更確定・通常貼り付け・枠外確定・未反映入力�
   assert.equal(await preview(page).locator('img').count(), 0);
   await click(page, 'directTextCancel');
   await dialog.waitFor({ state: 'hidden' });
-  await target.dblclick();
+  await doubleClickText(page, '#direct');
   await dialog.waitFor({ state: 'visible' });
   await input.fill('枠外で確定');
   await page.mouse.click(1, 1);
@@ -5610,30 +5636,84 @@ test('126 無変更確定・通常貼り付け・枠外確定・未反映入力�
   await manualMode(page);
   await pick(page, '#direct', '元の文章');
   await field(page, 'value').fill('右側の未反映入力');
-  await target.dblclick();
+  await doubleClickText(page, '#direct');
   await status(page, 'status', /未反映の入力を確認/);
   assert.equal(await dialog.isVisible(), false);
   assert.equal(await field(page, 'value').inputValue(), '右側の未反映入力');
   await field(page, 'value').fill('元の文章');
   await trusted(page);
-  await target.dblclick();
+  // Confirm the existing trusted-mode selection using a single real click
+  // before testing that double-click cannot open the new direct editor.
+  await clickPreviewPoint(page, '#direct', Number(await field(page,'zoomLevel').inputValue()));
+  await until(async()=>assert.equal(await field(page, 'value').inputValue(), '元の文章'));
+  await doubleClickText(page, '#direct');
   await until(async()=>assert.equal(await field(page, 'value').inputValue(), '元の文章'));
   assert.equal(await dialog.isVisible(), false);
   assert.equal(await source(page), raw);
   await history(page, 0, 1);
   await click(page, 'safe');
   await ready(page);
-  await target.dblclick();
+  await doubleClickText(page, '#direct');
   await dialog.waitFor({ state: 'visible' });
   await click(page, 'directTextCancel');
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await source(page), raw);
 });
 
+
+test('127 直接編集の応答拒否・消失時に原本・履歴・入力を保持', async page => {
+  const raw=html('<p id="direct">元の文章</p>');
+  await paste(page,raw);
+  const dialog=field(page,'directTextDialog'), input=field(page,'directTextValue');
+  for(const kind of ['reject','patched']){
+    await doubleClickText(page,'#direct');
+    await dialog.waitFor({state:'visible'});
+    await input.fill('失ってはいけない文章');
+    if(kind==='reject'){
+      // Change the sandbox text after selection, so the existing patch
+      // validation refuses the update and the committed preview is rebuilt.
+      await preview(page).locator('#direct').evaluate(el=>{el.firstChild.data='不一致'});
+    }else{
+      await page.evaluate(()=>{window.qaDropDirectResponse=true});
+    }
+    await click(page,'directTextApply');
+    if(kind==='patched'){
+      await until(async()=>assert.equal(await page.evaluate(()=>window.qaDroppedDirectResponse),true));
+      assert.equal(await dialog.isVisible(),true);
+      assert.equal(await input.evaluate(el=>el.readOnly),true);
+      assert.equal(await field(page,'directTextCancel').isDisabled(),true);
+      await page.keyboard.press('Escape');
+      assert.equal(await dialog.isVisible(),true);
+      assert.equal(await source(page),raw);
+    }
+    await status(page,'directTextError',/入力は保持しています/);
+    await ready(page);
+    assert.equal(await dialog.isVisible(),true);
+    assert.equal(await input.inputValue(),'失ってはいけない文章');
+    assert.equal(await input.evaluate(el=>el.readOnly),false);
+    assert.equal(await field(page,'directTextApply').isDisabled(),true);
+    assert.equal(await field(page,'save').isDisabled(),true);
+    assert.equal(await source(page),raw);
+    assert.equal(await preview(page).locator('#direct').textContent(),'元の文章');
+    await history(page,0,0);
+    await click(page,'directTextCancel');
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await field(page,'save').isEnabled(),true);
+  }
+  await doubleClickText(page,'#direct');
+  await dialog.waitFor({state:'visible'});
+  await input.fill('再編集できた文章');
+  await click(page,'directTextApply');
+  await dialog.waitFor({state:'hidden'});
+  await status(page,'status',/^反映しました。/);
+  assert.equal(await source(page),raw.replace('元の文章','再編集できた文章'));
+  await history(page,1,0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
@@ -5661,6 +5741,13 @@ async function main() {
             const req=typeof pageRequest==='undefined'?null:pageRequest;
             if(!req||!window.qaDropPageResponse||e.source!==document.getElementById('preview')?.contentWindow||e.data?.key!==session||e.data?.seq!==req.seq||e.data?.kind!==window.qaDropPageResponse)return;
             window.qaDroppedPageResponses.push(e.data.kind);window.qaDropPageResponse=null;e.stopImmediatePropagation();
+          },true);
+        });
+        if(name.startsWith('127 '))await page.addInitScript(()=>{
+          window.addEventListener('message',e=>{
+            if(!window.qaDropDirectResponse||e.source!==document.getElementById('preview')?.contentWindow||
+              e.data?.key!==session||e.data?.kind!=='patched'||!pending?.direct||e.data.seq!==pending.seq)return;
+            window.qaDropDirectResponse=false;window.qaDroppedDirectResponse=true;e.stopImmediatePropagation();
           },true);
         });
         await page.goto(pathToFileURL(app).href, { timeout: 15000 });
