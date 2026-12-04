@@ -6763,7 +6763,9 @@ test('154 保存時だけ成立するCSSがある場合は削除を拒否する'
     ['p + a[href]{color:red}', '<a href="#dest">残すリンク</a>', false],
     ['p + a:any-link{color:red}', '<a href="#dest">残すリンク</a>', false],
     ['p + a[href]{color:red}', '<a>残すリンク</a>', true],
-    ['p + noscript + a{color:red}', '<noscript>補助情報</noscript><a>残すリンク</a>', false],
+    // Inert JSON is accepted by input validation but removed in the safe preview.
+    // Unlike noscript, it reaches the deletion guard rather than failing to load.
+    ['p + script + a{color:red}', '<script type="application/json">{}</script><a>残すリンク</a>', false],
   ];
   for (const [i, [css, after, allowed]] of examples.entries()) {
     const raw = html('<style>body{margin:0}p{margin:0;height:32px}a{display:block;color:black}' +
