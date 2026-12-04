@@ -6671,9 +6671,63 @@ test('150 自由配置要素の削除とUndo・Redoで前後のスクロール�
   assert.equal(await source(page), raw.replace(target, ''));
 });
 
+test('151 SVGのはみ出す描画やリストのマーカーが露出する削除を拒否する', async page => {
+  const cases = [
+    '<svg width="20" height="60" style="position:absolute;top:0;left:0;overflow:visible">' +
+     '<rect x="95" y="5" width="75" height="45" fill="lime"></rect></svg>',
+    '<ol style="position:absolute;left:190px;top:0;margin:0;padding:0"><li class="marker"></li></ol>',
+    '<svg width="20" height="60" style="position:absolute;top:0;left:0;overflow:hidden">' +
+     '<rect x="95" y="5" width="75" height="45" fill="lime"></rect></svg>',
+  ];
+  for (const [i, decoration] of cases.entries()) {
+    const raw = html('<style>body{margin:0;position:relative;width:600px;height:400px}' +
+      '.remove{position:absolute;left:90px;top:0;z-index:1;width:94px;height:60px;margin:0;background:red}' +
+      '.marker{height:45px;width:40px}.marker::marker{content:"MMMMMMMM";font:20px monospace;color:lime}' +
+      '</style>' + decoration + '<p class="remove">赤い段落</p>');
+    await loadPayload(page, 'delete-paint-' + i + '.html', raw);
+    await pick(page, '.remove', '赤い段落');
+    await click(page, 'textDelete');
+    if (i === 2) {
+      await history(page, 1, 0);
+      assert.doesNotMatch(await source(page), /赤い段落/);
+    } else {
+      await status(page, 'status', /配置や表示/);
+      await history(page, 0, 0);
+      assert.equal(await source(page), raw);
+    }
+  }
+});
+
+test('152 既存の自由配置スペースの削除・Undo・Redoでスクロール位置を維持する', async page => {
+  const space = await page.evaluate(() => createSpace(document, {
+    mode: 'absolute', left: 300, top: 180, width: 60, height: 30,
+  }).outerHTML);
+  const raw = html('<style>body{margin:0;position:relative;width:600px;height:400px}' +
+    '#scroller{width:180px;height:80px;overflow:auto}#scroller div{height:400px}</style>' +
+    space + '<div id="scroller"><div>後続のスクロール枠</div></div>');
+  await loadPayload(page, 'absolute-space-scroll.html', raw);
+  const scroller = preview(page).locator('#scroller');
+  await scroller.evaluate(el => { el.scrollTop = 140; });
+  await until(async () => assert.ok(await page.evaluate(() =>
+    previewScroll?.items.some(item => item.id === 'scroller' && item.y === 140))));
+  await click(page, 'spaceSelectNext');
+  await selectedSpace(page, 1);
+  await click(page, 'spaceDelete');
+  await history(page, 1, 0);
+  assert.equal(await source(page), raw.replace(space, ''));
+  const expectScroll = () => until(async () => assert.equal(await scroller.evaluate(el => el.scrollTop), 140));
+  await expectScroll();
+  await click(page, 'undo');
+  await history(page, 0, 1);
+  await expectScroll();
+  await click(page, 'redo');
+  await history(page, 1, 0);
+  await expectScroll();
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

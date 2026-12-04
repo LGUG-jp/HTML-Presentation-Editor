@@ -1838,13 +1838,13 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    $('tableStatus').textContent=err.message;refreshEditState();
   }
  }
- function beginTableChange({next,path,index,sizePairs=null,insertion=null,deletion=null},target,borders){
+ function beginTableChange({next,path,index,sizePairs=null,insertion=null,deletion=null,removedElement=null},target,borders){
    const model=previewModel(source,attr);
    const expected=index==='body'?model.doc.body.outerHTML:model.elements[index].outerHTML;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
    const label=deletion?objectDeleteLabel(target):insertion?.kind==='space'?'スペース':insertion?.kind==='image'?'画像':insertion?'段落':index==='body'?'区切り線':'表';
    const statusId=deletion?'status':insertion?.kind==='space'?'spaceStatus':insertion?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
-   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,insertion,deletion,
+   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,insertion,deletion,removedElement,
     timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため変更を中止しました。'),2500)};
    $(statusId).textContent=index==='body'?label+'の位置を照合しています。':'表を照合しています。';
    refresh();
@@ -2349,10 +2349,8 @@ function patchDesign(s,index,oldText,pairs){
  try{
   const target=selected,doc=parse(source),el=all(doc)[target.index],spec=spaceSpec(el);
   if(!spec||target.source!==source)throw Error('スペースを選択し直してください。');
-  const model=previewModel(source,attr),previewEl=model.elements[target.index],parent=previewEl?.parentElement;
-  if(!parent||!model.doc.body.contains(previewEl))throw Error('削除するスペースの位置を確認できません。');
-  const childIndex=Array.from(parent.childNodes).indexOf(previewEl),path=tableElementPath(parent);
-  if(!Array.isArray(path))throw Error('削除するスペースの位置を確認できません。');
+  const previewEl=previewModel(source,attr).elements[target.index];
+  const location=deletionLocation(previewEl),{parentPath,childIndex,elementIndex}=location;
   const {start,end}=locateStartTag(source,doc,target.index,el);
   const closing=new RegExp('^</'+el.localName+'[\\t\\n\\f\\r ]*>','i').exec(source.slice(end));
   if(!closing)throw Error('スペースの終了タグを確認できません。');
@@ -2365,12 +2363,13 @@ function patchDesign(s,index,oldText,pairs){
   validateInput(next);
   if(!doc.isEqualNode(parse(next)))throw Error('スペース以外のHTML構造が変化するため中止しました。');
   if(spec.replacement){
-   beginTableChange({next,path:null,index:'body',deletion:{...deletionLocation(previewEl),joinedText}},target,false);
+   beginTableChange({next,path:null,index:'body',deletion:{...location,joinedText}},target,false);
    return;
   }
-  const space={...spec,delete:true,parentPath:path,childIndex,style:spaceStyle(spec)};
+  const space={...spec,delete:true,parentPath,childIndex,style:spaceStyle(spec)};
   const placement=spec.mode==='absolute'?{...spec,addPosition:false}:null;
-  beginTableChange({next,path:null,index:'body',insertion:{kind:'space',index:null,space,placement}},target,false);
+  beginTableChange({next,path:null,index:'body',insertion:{kind:'space',index:null,space,placement},
+   removedElement:{parentPath,elementIndex}},target,false);
  }catch(err){$('spaceStatus').textContent=err.message}
 }
 function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragraphIndex)}
@@ -3823,7 +3822,11 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      range.selectNodeContents(node);
      return Array.from(range.getClientRects());
     };
-    const pseudoStyles=el=>['::before','::after'].map(pseudo=>getComputedStyle(el,pseudo));
+    const pseudoStyles=(el,css)=>['::before','::after',...(css.display==='list-item'?['::marker']:[])]
+     .map(pseudo=>getComputedStyle(el,pseudo));
+    const noClipBleed=css=>/^(?:0px|(?:content|padding|border)-box(?: 0px)?)$/.test(css.overflowClipMargin);
+    const svgClips=css=>['hidden','clip','scroll','auto'].includes(css.overflowX)&&
+     ['hidden','clip','scroll','auto'].includes(css.overflowY)&&noClipBleed(css);
     const visibleTree=new Map();
     function paintedTree(el){
      if(!el)return true;
@@ -3833,17 +3836,18 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      }
      return visibleTree.get(el);
     }
-    // CSSOM exposes the style of a pseudo-element, but not its paint bounds.
-    // Paint containment supplies a bound even for positioned pseudo-elements.
+    // CSSOM does not expose the paint bounds of generated content or
+    // overflowing SVG. Use an ancestor's paint clip where one is available.
     function paintBoundary(el){
      for(let p=el;p;p=p.parentElement){
       const css=getComputedStyle(p);
-      if(/(?:^| )(?:paint|content|strict)(?: |$)/.test(css.contain)&&css.overflowClipMargin==='0px')return p.getBoundingClientRect();
+      if(/(?:^| )(?:paint|content|strict)(?: |$)/.test(css.contain)&&noClipBleed(css)||
+       p.localName==='svg'&&svgClips(css))return p.getBoundingClientRect();
      }
      return null;
     }
     const originalStyle=getComputedStyle(original);
-    const uncertainOriginal=effects(originalStyle)||pseudoStyles(original).some(generated);
+    const uncertainOriginal=effects(originalStyle)||pseudoStyles(original,originalStyle).some(generated);
     const removedBoxes=uncertainOriginal?[paintBoundary(original.parentElement)].filter(Boolean):
      [original.getBoundingClientRect(),...(original.firstChild?.nodeType===Node.TEXT_NODE?textBoxes(original.firstChild):[])];
     const canOverlap=box=>!!box&&(uncertainOriginal&&!removedBoxes.length||removedBoxes.some(r=>overlaps(r,box)));
@@ -3854,11 +3858,12 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     return nodes.some(node=>{
      const text=node.nodeType===Node.TEXT_NODE,el=text?node.parentElement:node;
      if(!paintedTree(el))return false;
-     if(text)return visiblePaint(getComputedStyle(el))&&textBoxes(node).some(canOverlap);
-     // An ancestor's regular background is part of the canvas below its
-     // children. Its generated content can be a separate overlapping layer.
-     if(pseudoStyles(el).some(generated)&&unboundedCanOverlap(el))return true;
      const css=getComputedStyle(el);
+     if(text)return visiblePaint(css)&&textBoxes(node).some(canOverlap);
+     // Ancestor backgrounds are part of the canvas. Generated content can
+     // paint separately, as can SVG graphics outside their viewport.
+     if(pseudoStyles(el,css).some(generated)&&unboundedCanOverlap(el))return true;
+     if(el.localName==='svg'&&!svgClips(css)&&unboundedCanOverlap(el))return true;
      if(el.contains(original)||!visiblePaint(css))return false;
      if(effects(css)&&unboundedCanOverlap(el.parentElement))return true;
      return (el.matches('img,svg,canvas,video,audio,iframe,input,textarea,select,button')||hasBoxDecoration(css))&&
