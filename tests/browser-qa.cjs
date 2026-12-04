@@ -5896,10 +5896,145 @@ test('131 横スクロールした長い文章のクリック位置に入力欄�
   await history(page, 0, 0);
 });
 
+test('132 直接編集中の一時的な処理待ちと編集対象の失効を区別する', async page => {
+  const raw = html('<p id="direct">元の文章</p>');
+  await paste(page, raw);
+  const dialog = field(page, 'directTextDialog'), input = field(page, 'directTextValue');
+  const apply = field(page, 'directTextApply');
+  await doubleClickText(page, '#direct');
+  await dialog.waitFor({ state: 'visible' });
+  await input.fill('保持する入力');
+
+  await page.evaluate(() => { resizeLoading = loadEpoch; });
+  await click(page, 'directTextApply');
+  await status(page, 'directTextError', /一時的に反映できません/);
+  assert.equal(await apply.isEnabled(), true);
+  assert.equal(await input.inputValue(), '保持する入力');
+  assert.equal(await source(page), raw);
+  await page.evaluate(() => { resizeLoading = null; });
+  await click(page, 'directTextApply');
+  await dialog.waitFor({ state: 'hidden' });
+  const committed = raw.replace('元の文章', '保持する入力');
+  assert.equal(await source(page), committed);
+  await history(page, 1, 0);
+
+  await doubleClickText(page, '#direct');
+  await dialog.waitFor({ state: 'visible' });
+  await input.fill('別の入力');
+  // Simulate a superseded input generation while keeping the draft open.
+  await page.evaluate(() => { loadEpoch++; });
+  await click(page, 'directTextApply');
+  await status(page, 'directTextError', /資料の状態が変わった.*入力は保持/);
+  assert.equal(await apply.isDisabled(), true);
+  assert.equal(await field(page, 'directTextCancel').isEnabled(), true);
+  assert.equal(await input.inputValue(), '別の入力');
+  await page.keyboard.press('Control+Enter');
+  assert.equal(await dialog.isVisible(), true);
+  assert.equal(await source(page), committed);
+  await history(page, 1, 0);
+  await click(page, 'directTextCancel');
+  await dialog.waitFor({ state: 'hidden' });
+  await doubleClickText(page, '#direct');
+  await dialog.waitFor({ state: 'visible' });
+  assert.equal(await input.inputValue(), '保持する入力');
+  await click(page, 'directTextCancel');
+});
+
+test('133 遅れて届いた応答と重複応答は直接編集や履歴に影響しない', async page => {
+  const raw = html('<p id="first">文章Aの元の内容</p><p id="second">文章Bの元の内容</p>');
+  await paste(page, raw);
+  const dialog = field(page, 'directTextDialog'), input = field(page, 'directTextValue');
+  async function holdReply(selector, value, count) {
+    await doubleClickText(page, selector);
+    await dialog.waitFor({ state: 'visible' });
+    await input.fill(value);
+    await page.evaluate(() => { window.qaDropDirectResponse = true; });
+    await click(page, 'directTextApply');
+    await page.waitForFunction(n => window.qaDirectReplies.length === n, count);
+  }
+
+  await holdReply('#first', '確定してはいけない文章A', 1);
+  await status(page, 'directTextError', /応答がない.*入力は保持/);
+  assert.equal(await input.inputValue(), '確定してはいけない文章A');
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  await click(page, 'directTextCancel');
+  await dialog.waitFor({ state: 'hidden' });
+  await ready(page);
+
+  await holdReply('#second', '変更後の文章B', 2);
+  await page.evaluate(() => window.dispatchEvent(window.qaDirectReplies[0]));
+  assert.equal(await dialog.isVisible(), true);
+  assert.equal(await input.inputValue(), '変更後の文章B');
+  assert.equal(await input.evaluate(el => el.readOnly), true);
+  assert.equal(await source(page), raw);
+
+  await page.evaluate(() => {
+    window.dispatchEvent(window.qaDirectReplies[1]);
+    window.dispatchEvent(window.qaDirectReplies[1]);
+    window.dispatchEvent(window.qaDirectReplies[0]);
+  });
+  await dialog.waitFor({ state: 'hidden' });
+  const expected = raw.replace('文章Bの元の内容', '変更後の文章B');
+  assert.equal(await source(page), expected);
+  assert.equal(await preview(page).locator('#first').textContent(), '文章Aの元の内容');
+  assert.equal(await preview(page).locator('#second').textContent(), '変更後の文章B');
+  await history(page, 1, 0);
+  assert.equal((await download(page, 'pasted-edited.html')).toString(), expected);
+
+  // The preview is still in the same session. Only the request sequence distinguishes these replies.
+  await holdReply('#first', '改めて編集した文章A', 3);
+  await page.evaluate(() => window.dispatchEvent(window.qaDirectReplies[1]));
+  assert.equal(await dialog.isVisible(), true);
+  assert.equal(await input.evaluate(el => el.readOnly), true);
+  assert.equal(await source(page), expected);
+  await page.evaluate(() => window.dispatchEvent(window.qaDirectReplies[2]));
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await source(page), expected.replace('文章Aの元の内容', '改めて編集した文章A'));
+  await history(page, 2, 0);
+});
+
+test('134 資料のレイアウトが変わるリサイズでも直接編集中の入力と対象を保持する', async page => {
+  const raw = html('<style>#direct{margin:48px 0 12px 280px;width:380px;font-size:24px}' +
+    '@media (max-width:850px){#direct{margin:180px 0 12px 18px;width:110px;font-size:18px}}</style>' +
+    '<p id="direct">関係各課との調整を進めてください。</p><p id="neighbor">別の文章</p>');
+  await paste(page, raw);
+  const target = preview(page).locator('#direct');
+  assert.equal(await target.evaluate(el => getComputedStyle(el).fontSize), '24px');
+  await doubleClickText(page, '#direct');
+  const dialog = field(page, 'directTextDialog'), input = field(page, 'directTextValue');
+  await dialog.waitFor({ state: 'visible' });
+  await input.fill('リサイズ中も保持した文章');
+  await input.evaluate(el => el.setSelectionRange(2, 5));
+  await page.setViewportSize({ width: 780, height: 640 });
+  await until(async () => assert.equal(await target.evaluate(el => getComputedStyle(el).fontSize), '18px'));
+  await status(page, 'directTextHint', /表示領域が変わったため、入力欄を画面中央に移動/);
+
+  const box = await dialog.boundingBox();
+  assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 780 && box.y + box.height <= 640);
+  assert.ok(Math.abs(box.x + box.width / 2 - 390) < 12);
+  assert.equal(await input.inputValue(), 'リサイズ中も保持した文章');
+  assert.deepEqual(await input.evaluate(el => [document.activeElement === el, el.selectionStart, el.selectionEnd]), [true, 2, 5]);
+  assert.equal(await source(page), raw);
+  assert.equal(await field(page, 'directTextCancel').isEnabled(), true);
+  await click(page, 'directTextApply');
+  await dialog.waitFor({ state: 'hidden' });
+  const expected = raw.replace('関係各課との調整を進めてください。', 'リサイズ中も保持した文章');
+  assert.equal(await source(page), expected);
+  assert.equal(await preview(page).locator('#neighbor').textContent(), '別の文章');
+  await history(page, 1, 0);
+  await page.keyboard.press('Control+z');
+  await history(page, 0, 1);
+  assert.equal(await source(page), raw);
+  await page.keyboard.press('Control+y');
+  await history(page, 1, 0);
+  assert.equal(await source(page), expected);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
@@ -5929,10 +6064,12 @@ async function main() {
             window.qaDroppedPageResponses.push(e.data.kind);window.qaDropPageResponse=null;e.stopImmediatePropagation();
           },true);
         });
-        if(name.startsWith('127 '))await page.addInitScript(()=>{
+        if(/^(127|133) /.test(name))await page.addInitScript(()=>{
+          window.qaDirectReplies=[];
           window.addEventListener('message',e=>{
             if(!window.qaDropDirectResponse||e.source!==document.getElementById('preview')?.contentWindow||
               e.data?.key!==session||e.data?.kind!=='patched'||!pending?.direct||e.data.seq!==pending.seq)return;
+            window.qaDirectReplies.push(new MessageEvent('message',{data:e.data,source:e.source,origin:e.origin}));
             window.qaDropDirectResponse=false;window.qaDroppedDirectResponse=true;e.stopImmediatePropagation();
           },true);
         });

@@ -3700,17 +3700,10 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
 
  function rejectTextPatch(message){
   const request=pending?.direct;
-  if(request&&request===directEdit){
-   request.awaiting=false;request.failed=true;
-  }
   // A lost acknowledgement may mean the iframe already changed. Rebuild it
   // from committed source, without discarding the independent direct draft.
   render(message,false,previewScroll);
-  if(request&&request===directEdit){
-   syncDirectControls();
-   directNotice(message+' 入力は保持しています。コピーしてからキャンセルし、再度編集してください。');
-   directValue.focus();
-  }
+  if(request&&request===directEdit)invalidateDirectText(request,message);
  }
  // Host-owned modal textarea positioned over the selected preview text.
  // Its draft is independent of the original DOM and the side panel.
@@ -3723,17 +3716,26 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
  function positionDirectText(){
   if(!directEdit)return;
   const fr=frame.getBoundingClientRect(),[left,top]=directEdit.rect,[width,height]=directEdit.textSize;
-  const sx=fr.width/Math.max(1,frame.clientWidth),sy=fr.height/Math.max(1,frame.clientHeight);
+  const frameWidth=frame.clientWidth,frameHeight=frame.clientHeight;
+  const sx=fr.width/Math.max(1,frameWidth),sy=fr.height/Math.max(1,frameHeight);
   const vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  if(!directEdit.reflowed&&(frameWidth!==directEdit.frameWidth||frameHeight!==directEdit.frameHeight)){
+   // A responsive document may have moved the text. Its original rectangle is stale.
+   directEdit.reflowed=true;
+   $('directTextHint').textContent+=' 表示領域が変わったため、入力欄を画面中央に移動しました。';
+  }
   directDialog.style.width=clamp(width*sx+28,Math.min(320,vw-16),Math.min(640,vw-16))+'px';
   directValue.style.fontSize=clamp(directEdit.fontSize*sx,14,36)+'px';
   directValue.style.height=clamp(height*sy+18,60,Math.max(60,Math.min(200,vh*.4)))+'px';
-  const dialogWidth=directDialog.offsetWidth,lineLeft=fr.left+left*sx-12;
+  const dialogWidth=directDialog.offsetWidth,dialogHeight=directDialog.offsetHeight;
+  const lineLeft=fr.left+left*sx-12;
   // Keep the clicked portion in view even if a horizontal scroll clips the start of the line.
   const leftAtClick=fr.left+directEdit.clickX*sx-dialogWidth/2;
-  directDialog.style.left=clamp(Math.max(lineLeft,leftAtClick),8,Math.max(8,vw-dialogWidth-8))+'px';
-  directDialog.style.top=clamp(fr.top+top*sy-50,8,Math.max(8,vh-directDialog.offsetHeight-8))+'px';
+  const x=directEdit.reflowed?(vw-dialogWidth)/2:Math.max(lineLeft,leftAtClick);
+  const y=directEdit.reflowed?(vh-dialogHeight)/2:fr.top+top*sy-50;
+  directDialog.style.left=clamp(x,8,Math.max(8,vw-dialogWidth-8))+'px';
+  directDialog.style.top=clamp(y,8,Math.max(8,vh-dialogHeight-8))+'px';
  }
  function directNotice(message){
   directError.textContent=message;directError.hidden=!message;
@@ -3748,6 +3750,12 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
   $('directTextCancel').disabled=directComposing||waiting;
   $('directTextApply').textContent=waiting?'反映中…':'確定';
   directValue.readOnly=waiting;
+ }
+ function invalidateDirectText(request,message){
+  request.awaiting=false;request.failed=true;
+  syncDirectControls();
+  directNotice(message+' 入力は保持しています。コピーしてからキャンセルし、再度編集してください。');
+  directValue.focus();
  }
  function beginDirectText(d){
   if(trusted||d.revision!==pageRevision||document.activeElement!==frame||directEdit||document.querySelector('dialog[open]'))return;
@@ -3765,7 +3773,8 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
    else locate(source,selected.index,selected.old);
   }catch(err){$('status').textContent=err.message;return}
   cancelText();cancelCode();cancelResize();textGroup=codeGroup=null;autoFit=null;
-  directEdit={target:selected,before:source,session,revision:pageRevision,loadEpoch,rect,clickX,textSize,fontSize:d.fontSize};
+  directEdit={target:selected,before:source,session,revision:pageRevision,loadEpoch,rect,clickX,textSize,fontSize:d.fontSize,
+   frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false};
   directComposing=directImeEscape=false;directOutside=null;
   directValue.value=normalizeText(selected.old);directNotice('');
   $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' Escで取消。';
@@ -3783,8 +3792,11 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
   const request=directEdit;
   if(!request||directComposing||request.awaiting||request.failed)return;
   if(request.target!==selected||request.before!==source||request.session!==session||
-   request.revision!==pageRevision||request.loadEpoch!==loadEpoch||!directTextAvailable()){
-   directNotice('編集中に資料の状態が変わったため反映できません。入力をコピーしてキャンセルしてください。');return;
+   request.revision!==pageRevision||request.loadEpoch!==loadEpoch){
+   invalidateDirectText(request,'編集中に資料の状態が変わったため反映できません。');return;
+  }
+  if(!directTextAvailable()){
+   directNotice('一時的に反映できません。処理の完了後、編集画面で再度確定してください。');return;
   }
   const value=directValue.value,side=$('value'),previous=side.value;
   if(value===normalizeText(selected.old)){closeDirectText('変更はありません。');return}
@@ -4502,7 +4514,7 @@ $('zoomLevel').onchange=e=>{autoFit=null;setZoom(Number(e.target.value))};
 $('zoomIn').onclick=()=>{autoFit=null;setZoom(zoomLevels.find(z=>z>zoom+0.001)??2)};
 $('zoomOut').onclick=()=>{autoFit=null;setZoom([...zoomLevels].reverse().find(z=>z<zoom-0.001)??0.25)};
 $('zoomFit').onclick=()=>{autoFit=null;if(!docMetrics||docMetrics.session!==session){$('status').textContent='資料の幅を確認中です。もう一度お試しください。';return}const {sw,cw}=docMetrics;setZoom(sw>cw+1?zoom*cw/sw:1)};
-new ResizeObserver(layoutZoom).observe(stage);
+new ResizeObserver(()=>{layoutZoom();positionDirectText()}).observe(stage);
 for(const type of ['pointerdown','pointerup','pointercancel','click','input','change','drop','keydown','scroll'])document.addEventListener(type,cancelResizeForHostAction,true);
 // Chromium can route a pointer leaving the frame to the editor despite the frame's capture.
 document.addEventListener('pointermove',()=>{if(resizePermit?.operation!=null)cancelResizeForHostAction()},true);
