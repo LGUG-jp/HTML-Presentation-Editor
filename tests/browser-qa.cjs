@@ -6127,11 +6127,25 @@ test('135 自由配置スペースの逆方向ドラッグ・倍率・リサイ�
   assert.ok(second[2] > first[2] && second[3] > first[3]);
   assert.deepEqual(await layout(), before);
 
+  const beforeInvalid = await source(page);
   await field(page, 'spaceWidth').fill('10001');
   await click(page, 'spaceApply');
   await status(page, 'spaceStatus', /1〜10000px/);
-  await history(page, 2, 0);
+  // The dirty-input notice intentionally replaces the history label until
+  // the rejected input is cleared. Verify both the unchanged history and
+  // source directly, as well as the actual notice shown to the user.
+  await status(page, 'editState', /未反映の入力があります/);
+  assert.equal(await field(page,'spaceWidth').inputValue(),'10001');
+  assert.equal(await source(page),beforeInvalid);
+  assert.deepEqual(await spaceRect(spacer),second);
+  assert.deepEqual(await page.evaluate(() => {
+    const h=editHistory.state();
+    return [h.undo,h.redo];
+  }),[2,0]);
   await click(page, 'spaceClear');
+  await history(page, 2, 0);
+  assert.equal(await field(page,'spaceWidth').inputValue(),'');
+  assert.equal(await source(page),beforeInvalid);
   await field(page, 'spaceWidth').fill('120');
   await field(page, 'spaceHeight').fill('70');
   await click(page, 'spaceApply');
