@@ -5416,10 +5416,86 @@ test('121 画像読み込み中の離脱警告と、文章入力による挿入�
   await history(page, 1, 0);
 });
 
+test('122 画像読み込み中のHTML切替・原本復元を確認し、連続貼り付けは先行処理を維持', async page => {
+  const photo = await imageData(page, 'image/png', 20, 20);
+  const raw = html('<style>body{width:640px;height:400px}</style><p id="anchor">挿入位置</p>' +
+    '<img id="photo" width="40" height="20" src="' + photo + '">');
+  const other = html('<p>別の資料</p>');
+  await loadPayload(page, 'clipboard-draft.html', raw);
+  await delayClipboardImageRead(page);
+  for (const [selector, accept, action] of [
+    ['#anchor', false, 'file'],
+    ['#photo', false, 'reset'],
+    ['#photo', true, 'reset'],
+    ['#anchor', true, 'file'],
+  ]) {
+    if (selector === '#anchor') await pick(page, selector, '挿入位置');
+    else {
+      await clickPreviewPoint(page, selector);
+      await status(page, 'selKindText', /画像/);
+    }
+    await copyImageToClipboard(page, 40, 20);
+    await field(page, 'zoomIn').focus();
+    await page.keyboard.press('Control+v');
+    await page.waitForFunction(() => !!window.qaFinishImageRead);
+    await page.evaluate(() => { window.qaFirstImageRead = window.qaFinishImageRead; });
+    await copyImageToClipboard(page, 60, 30);
+    await page.keyboard.press('Control+v');
+    await status(page, 'status', /処理が完了してから、次の画像を貼り付け/);
+    assert.equal(await page.evaluate(() => window.qaFirstImageRead === window.qaFinishImageRead), true);
+
+    await Promise.all([answer(page, false, /処理中の画像を取り消し/), click(page, 'paste')]);
+    assert.equal(await field(page, 'pasteDialog').isVisible(), false);
+    if (action === 'file') {
+      await Promise.all([answer(page, accept, /処理中の画像を破棄/), loadPayload(page, 'other.html', other, accept)]);
+    } else {
+      await Promise.all([answer(page, accept, /原本に戻しますか/), clickReset(page)]);
+      if (accept) await ready(page);
+    }
+    const expected = accept && action === 'file' ? other : raw;
+    assert.equal(await source(page), expected);
+    await history(page, 0, 0);
+    await page.evaluate(() => window.qaFinishImageRead());
+    if (accept) {
+      assert.equal(await field(page, 'save').isEnabled(), true);
+      assert.equal(await source(page), expected);
+      await history(page, 0, 0);
+      continue;
+    }
+    await status(page, 'status', selector === '#anchor' ? /画像を挿入しました/ : /画像を反映しました/);
+    const image = preview(page).locator(selector === '#anchor' ? '#anchor + img' : selector);
+    assert.equal(await image.evaluate(el => el.naturalWidth), 40);
+    await history(page, 1, 0);
+    await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'clipboard-draft.html', raw, false)]);
+    await until(async () => assert.equal(await source(page), raw));
+    await ready(page);
+  }
+});
+
+test('123 資料のJS実行中は画像を貼り付けず、停止後に挿入できる', async page => {
+  const raw = html('<style>body{width:640px;height:400px}</style><p id="anchor">挿入位置</p>');
+  await loadPayload(page, 'clipboard-js.html', raw);
+  await trusted(page);
+  await copyImageToClipboard(page, 40, 20);
+  await field(page, 'zoomIn').focus();
+  await page.keyboard.press('Control+v');
+  await pick(page, '#anchor', '挿入位置');
+  await page.keyboard.press('Control+v');
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+  assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
+  await click(page, 'safe');
+  await ready(page);
+  await pick(page, '#anchor', '挿入位置');
+  await page.keyboard.press('Control+v');
+  await insertedImage(page);
+  await history(page, 1, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

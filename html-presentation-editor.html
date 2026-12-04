@@ -851,8 +851,13 @@ function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){
   }catch(err){$('status').textContent=err.message}
  }
 async function copyCode(){if(pending||draftDirty())return;const value=source;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);$('codeStatus').textContent='確定済みHTMLをコピーしました。';return}}catch{}const box=$('code');$('codePanel').open=true;box.focus();box.select();$('codeStatus').textContent='自動コピーが許可されませんでした。Ctrl+Cで選択中のHTMLをコピーしてください。改行はテキスト欄の形式になります。'}
-function discardDraftOK(){return !draftDirty()||confirm('まだ反映していない入力を破棄しますか？')}
+function discardDraftOK(includeImage=false){
+ if(includeImage&&imageReadInProgress())return confirm('未反映の入力や処理中の画像を破棄しますか？');
+ return !draftDirty()||confirm('まだ反映していない入力を破棄しますか？');
+}
 function imageSaveBlocked(){return !!(imageInsertRequest||imageReading)}
+function imageReadInProgress(){return imageSaveBlocked()||!!(imagePlacement&&!imagePlacement.image)}
+function discardImageReadOK(){return !imageReadInProgress()||confirm('処理中の画像を取り消しますか？')}
 function syncSaveButton(){$('save').disabled=!!(pending||pageRequest)||imageSaveBlocked()}
 function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
@@ -865,7 +870,7 @@ function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!
    $('pagePrev').disabled=pageLocked||pageState?.index===0;$('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
    syncSlideList(pageLocked);
    $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshInsertionControls();syncChrome();}
-function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK())return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
+function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK(true))return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;endImagePlacement();const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
  for(const [id,v,end] of [['diffBefore',original,d.endA],['diffAfter',source,d.endB]]){
@@ -2099,6 +2104,13 @@ function patchDesign(s,index,oldText,pairs){
   $('addParagraph').disabled=paragraphInsertBlocked();
  }
  function clearImageInsert(){imageInsertRequest=null;syncSaveButton();endImagePlacement();$('imageInsertStatus').textContent=''}
+ function cancelImageRead(){
+  if(!imageSaveBlocked()){endImagePlacement();return}
+  if(imageReading)$('imageStatus').textContent='';
+  imageReading=null;
+  clearImageInsert();
+  refreshEditState();
+ }
  function insertionNotice(message){
   $('imageInsertStatus').textContent=message;
   $('status').textContent=message;
@@ -2399,6 +2411,10 @@ function patchDesign(s,index,oldText,pairs){
  }
  function pasteImage(file){
   if(trusted||document.querySelector('dialog[open]'))return;
+  if(imageReadInProgress()){
+   $('status').textContent='画像の処理が完了してから、次の画像を貼り付けてください。';
+   return;
+  }
   if(imagePlacementBlocked()){
    $('status').textContent='処理や未反映の入力を確認してから、画像を貼り付けてください。';
    return;
@@ -3630,7 +3646,11 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
   }else if(d.kind==='reject'){render('表示要素が変化したため更新を中止しました。',false,previewScroll)}
  });
 function applyText(group=null){cancelText();if(editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;checkHtmlSize(next,editSizeError);const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>render('応答がないため変更を取り消しました。',false,previewScroll),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*')}catch(err){$('status').textContent=err.message;refreshEditState()}}
-function discardOK(){return (source===saved&&!draftDirty())||confirm('原本との差分や未反映の入力を破棄しますか？')}
+function discardOK(){
+ const reading=imageReadInProgress();
+ return (source===saved&&!draftDirty()&&!reading)||confirm(reading?
+  '原本との差分や未反映の入力、処理中の画像を破棄しますか？':'原本との差分や未反映の入力を破棄しますか？');
+}
 // Document evidence must come from real markup, not a tag-like string in a comment or script.
  // DOMParser always creates html/head/body, even for plain text; their presence alone proves nothing.
  function isHtmlDocument(s,doc){
@@ -3672,7 +3692,7 @@ async function loadFile(file){
  if(!/\.html?$/i.test(file.name)){$('status').textContent='HTMLファイルを選択してください。';return}
  if(file.size>MAX){$('status').textContent='読み込みできません：HTMLの上限は'+maxLabel+'です（UTF-8）。';return}
  if(!discardOK())return;
- endImagePlacement();
+ cancelImageRead();
  const epoch=++loadEpoch,previous=source,previousSession=session,previousSelection=selected,previousImageDraft=imageDraftVersion;
  resizeLoading=epoch;
  syncImagePlacementButton();
@@ -3692,11 +3712,11 @@ async function loadFile(file){
 function unwrapHtmlFence(s){const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);return match?match[1]:s}
 const pasteDialog=$('pasteDialog'),pasteSource=$('pasteSource'),pasteError=$('pasteError');
 pasteDialog.addEventListener('close',()=>{scheduleText();scheduleCode()});
-$('paste').onclick=()=>{if(pending||pageRequest){$('status').textContent='処理の完了後に貼り付けてください。';return}endImagePlacement();++loadEpoch;cancelText();cancelCode();pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
+$('paste').onclick=()=>{if(pending||pageRequest){$('status').textContent='処理の完了後に貼り付けてください。';return}if(!discardImageReadOK())return;cancelImageRead();++loadEpoch;cancelText();cancelCode();pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
 $('pasteCancel').onclick=()=>pasteDialog.close();
 pasteSource.oninput=()=>{pasteError.textContent=''};
 $('pasteLoad').onclick=()=>{if(pending||pageRequest){pasteError.textContent='処理中です。';return}try{const s=unwrapHtmlFence(pasteSource.value);validateInput(s);if(!discardOK())return;++loadEpoch;acceptInput(s,'pasted.html');pasteDialog.close();pasteSource.value='';pasteError.textContent=''}catch(err){pasteError.textContent='読み込みできません：'+err.message}};
-$('open').onclick=()=>{if(!pageRequest){endImagePlacement();$('file').click()}};$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
+$('open').onclick=()=>{if(!pageRequest){if(!imageReadInProgress())endImagePlacement();$('file').click()}};$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
 function setInteractionMode(mode){
   if(!trusted||!ready||pending||pageRequest||textComposing||codeComposing||tableComposing||imageReading||!['edit','operate'].includes(mode)||modeRequest&&modeRequest.timer!==null||!modeRequest&&mode===interactionMode)return;
   if(!discardDraftOK())return;
@@ -3729,7 +3749,7 @@ function setInteractionMode(mode){
  }
  function showPage(index){
    if(trusted||pageRequest||!ready||!pageState||pending||textComposing||codeComposing||tableComposing||imageReading)return;
-   if(!Number.isInteger(index)||index<0||index>=pageState.count||index===pageState.index||!discardDraftOK())return;
+   if(!Number.isInteger(index)||index<0||index>=pageState.count||index===pageState.index||!discardDraftOK(true))return;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-'),revision=++pageRevision;
    pageRequest={kind:'show',seq,revision,index,timer:setTimeout(()=>{
     if(pageRequest?.seq===seq)render('ページ切替の応答がないため、変更前のページを再表示しました。');
@@ -3937,8 +3957,16 @@ function setInteractionMode(mode){
  slidesToggle.onclick=()=>setSlides(slideRail.hidden);
  $('slidesClose').onclick=()=>setSlides(false);
  $('safe').onclick=requestStopJS;
- $('trusted').onclick=()=>{if(!pending&&!pageRequest&&!textComposing&&!codeComposing&&!tableComposing&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){pageState=null;trusted=true;render()}};
-$('reset').onclick=()=>{if(pending||editingBlocked())return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original,null,null,true);pageState=null;trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};
+ $('trusted').onclick=()=>{if(!pending&&!pageRequest&&!textComposing&&!codeComposing&&!tableComposing&&!trusted&&discardDraftOK(true)&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){pageState=null;trusted=true;render()}};
+$('reset').onclick=()=>{
+ if(pending||editingBlocked())return;
+ const reading=imageReadInProgress();
+ if((source!==original||draftDirty()||reading)&&!confirm(reading?
+  '読み込み時の原本に戻しますか？ 未反映の入力や処理中の画像は破棄されます。':'読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;
+ commitChange(original,null,null,true);
+ pageState=null;trusted=false;
+ render('原本に戻しました。履歴があれば元に戻す操作で復元できます。');
+};
 function saveDocument(){
  if(pending||pageRequest)return;
  if(imageSaveBlocked()){$('status').textContent='画像の処理が完了してから保存してください。';return}
