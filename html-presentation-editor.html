@@ -1101,13 +1101,17 @@ const all=d=>Array.from(d.querySelectorAll('*'));
 }
  function spaceSpec(el){
  if(!el||el.localName!=='div'||el.namespaceURI!=='http://www.w3.org/1999/xhtml'||el.getAttribute('data-hpe-space')!=='1'||el.getAttribute('aria-hidden')!=='true'||el.childNodes.length||el.attributes.length!==3)return null;
- const style=el.style,mode=style.position==='static'?'flow':style.position==='absolute'?'absolute':null;
- const n=p=>/^\d+(?:\.\d+)?px$/.test(style[p])?parseFloat(style[p]):NaN;
+ // CSSOM serializes lengths at limited precision (e.g. 200.1234px
+ // becomes 200.123px). Read the generated decimal values from the raw
+ // attribute; the full canonical-style comparison below still rejects edits.
+ const raw=el.getAttribute('style'),mode=el.style.position==='static'?'flow':el.style.position==='absolute'?'absolute':null;
+ if(raw===null)return null;
+ const n=p=>Number(new RegExp('(?:^|; )'+p+': (\\d+\\.\\d{4})px;').exec(raw)?.[1]);
  const spec={mode,width:n('width'),height:n('height')};
  if(mode==='absolute'){spec.left=n('left');spec.top=n('top')}
  if(!mode||![spec.width,spec.height].every(v=>Number.isFinite(v)&&v>=1&&v<=10000)||
   mode==='absolute'&&![spec.left,spec.top].every(v=>Number.isFinite(v)&&v>=0&&v<1e7))return null;
- return el.getAttribute('style')===spaceStyle(spec)?spec:null;
+ return raw===spaceStyle(spec)?spec:null;
 }
  function createSpace(doc,spec){
  const el=doc.createElement('div');

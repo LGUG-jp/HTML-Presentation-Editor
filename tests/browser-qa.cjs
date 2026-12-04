@@ -3318,8 +3318,9 @@ test('79 B-1 表・セルの札と表の点線・倍率・保存に混入しな�
   assert.doesNotMatch(saved.toString('utf8'), /hpe-|表のセル/);
 });
 
+const inView = (page, id) => field(page, id).evaluate((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5; });
+
 test('80 1093×614・760×900・390×844での操作到達', async (page) => {
-  const inView = (page, id) => field(page, id).evaluate((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5; });
   await page.setViewportSize({ width: 1093, height: 614 });
   await paste(page, uiDeck);
   await pick(page, '#title', '業務改善報告');
@@ -6060,6 +6061,22 @@ async function spaceRect(locator) {
 }
 
 test('135 自由配置スペースの逆方向ドラッグ・倍率・リサイズ・削除・保存', async page => {
+  // CSSOM rounds fractional CSS lengths. The exact serialized object must
+  // remain identifiable after parsing, without accepting altered markup.
+  const fractional = [
+    {mode:'absolute',width:200.1234,height:160.0001,left:199.9844,top:100.0001},
+    {mode:'flow',width:9999.9999,height:1},
+    {mode:'absolute',width:10000,height:1,left:9999999.9999,top:0}
+  ];
+  const roundTrips = await page.evaluate(specs => specs.map(spec => {
+    const doc = new DOMParser().parseFromString('<!doctype html><body></body>', 'text/html');
+    const generated = createSpace(doc,spec);
+    const copy = new DOMParser().parseFromString(generated.outerHTML,'text/html').body.firstElementChild;
+    const exact = spaceSpec(copy);
+    copy.setAttribute('style',copy.getAttribute('style')+' color: red;');
+    return {exact,altered:spaceSpec(copy)};
+  }),fractional);
+  assert.deepEqual(roundTrips,fractional.map(exact=>({exact,altered:null})));
   const css = '<style>.slide{display:none;position:relative;width:640px;height:400px;box-sizing:border-box;overflow:hidden;padding:20px;border:4px solid #333}' +
     '.slide.on{display:block}.slide p{margin:0}</style>';
   const raw = staticDeck('<p id="anchor">位置を維持する文章</p><p>次の段落</p>', css);
