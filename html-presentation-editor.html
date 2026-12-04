@@ -3049,7 +3049,7 @@ function validScrollSnapshot(v){
     const {left,top,width,height}=target.rect,bounds=range.getBoundingClientRect();
     e.preventDefault();window.getSelection()?.removeAllRanges();
     send('direct-text',{id:target.id,node:target.node,value:target.value,
-     rect:[left,top,width,height],textSize:[bounds.width,bounds.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize)});
+     rect:[left,top,width,height],clickX:e.clientX,textSize:[bounds.width,bounds.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize)});
    },true);
    // Registered before document scripts. Only actual primary input in trusted edit mode is intercepted.
    if(trustedPreview){
@@ -3729,7 +3729,10 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
   directDialog.style.width=clamp(width*sx+28,Math.min(320,vw-16),Math.min(640,vw-16))+'px';
   directValue.style.fontSize=clamp(directEdit.fontSize*sx,14,36)+'px';
   directValue.style.height=clamp(height*sy+18,60,Math.max(60,Math.min(200,vh*.4)))+'px';
-  directDialog.style.left=clamp(fr.left+left*sx-12,8,Math.max(8,vw-directDialog.offsetWidth-8))+'px';
+  const dialogWidth=directDialog.offsetWidth,lineLeft=fr.left+left*sx-12;
+  // Keep the clicked portion in view even if a horizontal scroll clips the start of the line.
+  const leftAtClick=fr.left+directEdit.clickX*sx-dialogWidth/2;
+  directDialog.style.left=clamp(Math.max(lineLeft,leftAtClick),8,Math.max(8,vw-dialogWidth-8))+'px';
   directDialog.style.top=clamp(fr.top+top*sy-50,8,Math.max(8,vh-directDialog.offsetHeight-8))+'px';
  }
  function directNotice(message){
@@ -3750,9 +3753,10 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
   if(trusted||d.revision!==pageRevision||document.activeElement!==frame||directEdit||document.querySelector('dialog[open]'))return;
   if(!textSelection()||selected.id!==d.id||selected.node!==d.node||selected.old!==d.value)return;
   if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
-  const {rect,textSize}=d;
+  const {rect,clickX,textSize}=d;
   if(!Array.isArray(rect)||rect.length!==4||!rect.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<1e7)||
    rect[2]<=0||rect[3]<=0||rect[0]+rect[2]<=0||rect[1]+rect[3]<=0||rect[0]>=frame.clientWidth||rect[1]>=frame.clientHeight||
+   !Number.isFinite(clickX)||clickX<rect[0]||clickX>rect[0]+rect[2]||
    !Array.isArray(textSize)||textSize.length!==2||!textSize.every(n=>typeof n==='number'&&n>0&&n<1e7)||
    !Number.isFinite(d.fontSize)||d.fontSize<=0)return;
   // Prove the source span before showing the editor as well as at commit.
@@ -3761,7 +3765,7 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
    else locate(source,selected.index,selected.old);
   }catch(err){$('status').textContent=err.message;return}
   cancelText();cancelCode();cancelResize();textGroup=codeGroup=null;autoFit=null;
-  directEdit={target:selected,before:source,session,revision:pageRevision,loadEpoch,rect,textSize,fontSize:d.fontSize};
+  directEdit={target:selected,before:source,session,revision:pageRevision,loadEpoch,rect,clickX,textSize,fontSize:d.fontSize};
   directComposing=directImeEscape=false;directOutside=null;
   directValue.value=normalizeText(selected.old);directNotice('');
   $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' Escで取消。';

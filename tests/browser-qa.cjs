@@ -5857,10 +5857,49 @@ test('130 スクロールした段落はクリック行の近くで文章全体�
   assert.equal(await source(page), raw);
 });
 
+test('131 横スクロールした長い文章のクリック位置に入力欄を表示する', async page => {
+  const text = '横スクロールする文章　'.repeat(16) + '末尾の文字';
+  const raw = html('<div style="margin:180px 0 0 440px;width:330px;overflow:auto">' +
+    '<p id="direct" style="margin:0;white-space:pre">' + text + '</p></div>');
+  await paste(page, raw);
+  const target = preview(page).locator('#direct');
+  const point = await until(async () => {
+    const local = await target.evaluate(el => {
+      const scroller = el.parentElement;
+      scroller.scrollLeft = scroller.scrollWidth;
+      const clip = scroller.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(el.firstChild);
+      const line = range.getBoundingClientRect();
+      const x = clip.right - 22, y = line.top + line.height / 2;
+      if (line.left >= 0 || x >= line.right || document.elementFromPoint(x, y) !== el) {
+        throw Error('Expected clickable text with the line start hidden');
+      }
+      return { x, y };
+    });
+    const point = await previewClientPoint(page, local);
+    await page.mouse.move(point.x, point.y);
+    assert.ok(await target.evaluate(el => el.matches(':hover')));
+    return point;
+  });
+  await page.mouse.dblclick(point.x, point.y);
+  const dialog = field(page, 'directTextDialog'), input = field(page, 'directTextValue');
+  await dialog.waitFor({ state: 'visible' });
+  const box = await input.boundingBox();
+  assert.ok(box && box.x <= point.x && point.x < box.x + box.width,
+    `Textarea should cover the clicked column (click ${point.x}, textarea ${box?.x}–${box && box.x + box.width})`);
+  assert.equal(await input.inputValue(), text);
+  await input.fill('取り消す文章');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
