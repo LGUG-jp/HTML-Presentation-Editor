@@ -6725,9 +6725,61 @@ test('152 既存の自由配置スペースの削除・Undo・Redoでスクロ�
   await expectScroll();
 });
 
+test('153 標準の箇条書きマーカーの露出を拒否し、安全なケースでは削除できる', async page => {
+  const examples = [
+    ['ul', '', false],
+    ['ol', '', false],
+    ['ul', 'li{list-style:none}', true],
+    ['ul', 'li::marker{content:none}', true],
+    ['ul', 'ul{position:absolute;top:150px;left:0;width:150px;contain:paint}', true],
+  ];
+  for (const [i, [tag, extra, allowed]] of examples.entries()) {
+    const raw = html('<style>body{margin:0;position:relative;width:600px;height:400px}' +
+      'ul,ol{margin:0;padding-left:40px}li{line-height:24px}' +
+      '.remove{position:absolute;z-index:1;left:10px;top:0;width:26px;height:24px;margin:0;background:red;color:white;font-size:10px;line-height:24px}' +
+      extra + '</style><' + tag + '><li>残す項目</li></' + tag + '><p class="remove">削除</p>');
+    await loadPayload(page, 'native-marker-delete-' + i + '.html', raw);
+    await pick(page, '.remove', '削除');
+    await click(page, 'textDelete');
+    if (allowed) {
+      await history(page, 1, 0);
+      assert.equal(await source(page), raw.replace('<p class="remove">削除</p>', ''));
+    } else {
+      await status(page, 'status', /配置や表示/);
+      await history(page, 0, 0);
+      assert.equal(await source(page), raw);
+    }
+  }
+});
+
+test('154 保存時だけ成立するCSSがある場合は削除を拒否する', async page => {
+  const examples = [
+    ['p + a[href]{color:red}', '<a href="#dest">残すリンク</a>', false],
+    ['p + a:any-link{color:red}', '<a href="#dest">残すリンク</a>', false],
+    ['p + a[href]{color:red}', '<a>残すリンク</a>', true],
+    ['p + noscript + a{color:red}', '<noscript>補助情報</noscript><a>残すリンク</a>', false],
+  ];
+  for (const [i, [css, after, allowed]] of examples.entries()) {
+    const raw = html('<style>body{margin:0}p{margin:0;height:32px}a{display:block;color:black}' +
+      css + '</style><p class="remove">削除する段落</p>' + after + '<div id="dest">終点</div>');
+    await loadPayload(page, 'sanitized-delete-' + i + '.html', raw);
+    await pick(page, '.remove', '削除する段落');
+    await click(page, 'textDelete');
+    if (allowed) {
+      await history(page, 1, 0);
+      await selectedSpace(page, 1);
+      assert.doesNotMatch(await source(page), /削除する段落/);
+    } else {
+      await status(page, 'status', /保存後の表示を確認できず/);
+      await history(page, 0, 0);
+      assert.equal(await source(page), raw);
+    }
+  }
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
