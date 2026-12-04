@@ -1125,7 +1125,9 @@ test('29 箱の無効値・複雑なCSS・Flexと優先指定による表示差'
     assert.equal(await source(page), raw);
     await click(page, 'styleClear');
   }
-  await preview(page).locator('#complex').click({ position: { x: 2, y: 2 } });
+  await pick(page, '#complex p', '複雑');
+  await field(page, 'selectionPath').getByRole('button', { name: 'ブロック', exact: true }).last().click();
+  await status(page, 'selKindText', /ブロック/);
   await fillDesign(page, { boxWidth: '200' });
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /複雑なインラインCSS/);
@@ -5310,7 +5312,7 @@ test('119 容量超過で画像を貼り付けられない場合にHTMLと履歴
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
