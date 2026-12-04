@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
@@ -15,8 +16,12 @@ const scrollFixture = path.join(__dirname, 'fixtures', 'scroll-regression.html')
 const interactionFixture = path.join(__dirname, 'fixtures', 'preview-interaction-demo.html');
 const channel = process.argv[2] || 'chrome';
 const captures = process.env.QA_SCREENSHOTS;
+const smoke = process.env.QA_CASE === 'smoke';
 const cases = [];
 const test = (name, run) => cases.push({ name, run });
+const clipboardTest = (name, run, { fullOnly = false } = {}) => {
+  cases.push({ name, run, usesClipboard: true, fullOnly });
+};
 const html = (body) => '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"></head><body>' + body + '</body></html>';
 const source = (p) => p.locator('#source').textContent();
 const field = (p, id) => p.locator('#' + id);
@@ -569,7 +574,7 @@ test('12 コードの自動反映・IME待機・履歴集約・不正コード�
   assert.equal(await source(page), raw);
 });
 
-test('13 クリップボードの自動コピーと拒否時の選択', async (page) => {
+clipboardTest('13 クリップボードの自動コピーと拒否時の選択', async (page) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await field(page, 'codePanel').locator('summary').click();
   await click(page, 'copyCode');
@@ -1236,7 +1241,7 @@ test('31 画像の差し替え・比率を維持した幅と高さ・保存と�
   assert.deepEqual(await download(page, 'images-edited.html'), Buffer.from(second));
 });
 
-test('32 画像形式・デコード・埋め込み後の容量上限', async (page) => {
+test('32 画像形式・デコード' + (smoke ? '' : '・埋め込み後の容量上限'), async (page) => {
   const png = await imageData(page, 'image/png', 20, 10);
   const raw = html('<img id="photo" src="' + png + '" style="width:80px">');
   await paste(page, raw);
@@ -1246,8 +1251,8 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
   const badFiles = [
     [Buffer.from('<svg/>'), /PNG・JPEG・WebP/],
     [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), /デコードできません/],
-    [Buffer.alloc(Math.ceil(HTML_LIMIT * 3 / 4)), /20MiB/],
   ];
+  if (!smoke) badFiles.push([Buffer.alloc(Math.ceil(HTML_LIMIT * 3 / 4)), /20MiB/]);
   for (const [buffer, warning] of badFiles) {
     await field(page, 'imageFile').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer });
     await click(page, 'imageApply');
@@ -1269,6 +1274,8 @@ test('32 画像形式・デコード・埋め込み後の容量上限', async (p
     previous = data;
   }
   await history(page, 2, 0);
+  if (smoke) return;
+
   const nearLimit = raw + '<!--' + 'a'.repeat(HTML_LIMIT - Buffer.byteLength(raw) - 12) + '-->';
   await Promise.all([answer(page, true, /破棄/), openFile(page, {name:'limit.html',mimeType:'text/html',buffer:Buffer.from(nearLimit)})]);
   await clickPreviewPoint(page, '#photo');
@@ -4283,7 +4290,7 @@ test('96 後続ページの段落直後への画像挿入・自動選択・履�
   assert.equal(await source(page), withComment.replace(plain, '$&' + tag));
 });
 
-test('97 画像挿入のキャンセル・無効画像・容量超過・選択変更で正本を保持', async page => {
+test(`97 画像挿入のキャンセル・無効画像${smoke ? '' : '・容量超過'}・選択変更で正本を保持`, async page => {
   const png = await imageData(page, 'image/png', 20, 10);
   const bytes = Buffer.from(png.split(',')[1], 'base64');
   const raw = html('<p id="first">挿入候補</p><p id="other">別の段落</p>');
@@ -4302,15 +4309,16 @@ test('97 画像挿入のキャンセル・無効画像・容量超過・選択�
     assert.equal(await source(page), raw);
     await history(page, 0, 0);
   }
-  const nearLimit = raw + '<!--' + 'a'.repeat(HTML_LIMIT - Buffer.byteLength(raw) - 12) + '-->';
-  await loadPayload(page, 'insert-limit.html', nearLimit);
-  await pick(page, '#first', '挿入候補');
-  await chooseInsertedImage(page, bytes);
-  await status(page, 'imageInsertStatus', /20MiB/);
-  assert.equal(await source(page), nearLimit);
-  await history(page, 0, 0);
-
-  await paste(page, raw);
+  if (!smoke) {
+    const nearLimit = raw + '<!--' + 'a'.repeat(HTML_LIMIT - Buffer.byteLength(raw) - 12) + '-->';
+    await loadPayload(page, 'insert-limit.html', nearLimit);
+    await pick(page, '#first', '挿入候補');
+    await chooseInsertedImage(page, bytes);
+    await status(page, 'imageInsertStatus', /20MiB/);
+    assert.equal(await source(page), nearLimit);
+    await history(page, 0, 0);
+    await paste(page, raw);
+  }
   await pick(page, '#first', '挿入候補');
   await page.evaluate(() => {
     const read = File.prototype.arrayBuffer;
@@ -5180,7 +5188,7 @@ async function copyImageToClipboard(page, width, height, text = null) {
   }, { data, text });
 }
 
-test('116 未選択で画像を貼り付けて範囲指定・Esc・別名保存', async page => {
+clipboardTest('116 未選択で画像を貼り付けて範囲指定・Esc・別名保存', async page => {
   const css = '<style>.slide{display:none;width:640px;height:400px}.slide.on{display:block}.slide p{margin:0}</style>';
   const raw = staticDeck('<p>既存の段落</p>', css);
   await loadPayload(page, 'clipboard-placement.html', raw);
@@ -5234,7 +5242,7 @@ test('116 未選択で画像を貼り付けて範囲指定・Esc・別名保存'
   assert.deepEqual(await dimensions(), placed);
 });
 
-test('117 段落の直後に画像を貼り付け、自動選択した画像を貼り付けで差し替え', async page => {
+clipboardTest('117 段落の直後に画像を貼り付け、自動選択した画像を貼り付けで差し替え', async page => {
   const raw = html('<style>body{width:640px;height:400px}p{margin:0}</style><p id="anchor">挿入位置</p><p id="next">次の段落</p>');
   await paste(page, raw);
   await pick(page, '#anchor', '挿入位置');
@@ -5272,7 +5280,7 @@ test('117 段落の直後に画像を貼り付け、自動選択した画像を�
   assert.deepEqual(await image.evaluate(el => [el.width, el.height]), [40, 120]);
 });
 
-test('118 画像を含むクリップボードでも文章・HTML入力欄の通常貼り付けを優先', async page => {
+clipboardTest('118 画像を含むクリップボードでも文章・HTML入力欄の通常貼り付けを優先', async page => {
   const raw = html('<p id="anchor">挿入位置</p>');
   await paste(page, raw);
   await manualMode(page);
@@ -5296,7 +5304,7 @@ test('118 画像を含むクリップボードでも文章・HTML入力欄の通
   await history(page, 0, 0);
 });
 
-test('119 容量超過で画像を貼り付けられない場合にHTMLと履歴を保持', async page => {
+clipboardTest('119 容量超過で画像を貼り付けられない場合にHTMLと履歴を保持', async page => {
   const raw = html('<p id="anchor">挿入位置</p>');
   const nearLimit = raw + '<!--' + 'a'.repeat(HTML_LIMIT - Buffer.byteLength(raw) - 12) + '-->';
   await loadPayload(page, 'clipboard-near-limit.html', nearLimit);
@@ -5307,7 +5315,7 @@ test('119 容量超過で画像を貼り付けられない場合にHTMLと履歴
   assert.equal(await source(page), nearLimit);
   assert.equal(await preview(page).locator('img').count(), 0);
   await history(page, 0, 0);
-});
+}, { fullOnly: true });
 
 async function delayClipboardImageRead(page) {
   await page.evaluate(() => {
@@ -5324,7 +5332,7 @@ async function delayClipboardImageRead(page) {
   });
 }
 
-test('120 画像貼り付け中の保存を待たせ、反映・取消・エラー後に保存できる', async page => {
+clipboardTest('120 画像貼り付け中の保存を待たせ、反映・取消・エラー後に保存できる', async page => {
   const originalImage = await imageData(page, 'image/png', 40, 20);
   const raw = html('<style>body{width:640px;height:400px}</style><p id="anchor">挿入位置</p>' +
     '<img id="photo" width="40" height="20" src="' + originalImage + '">');
@@ -5381,7 +5389,7 @@ test('120 画像貼り付け中の保存を待たせ、反映・取消・エラ�
   await history(page, 2, 0);
 });
 
-test('121 画像読み込み中の離脱警告と、文章入力による挿入中止の案内', async page => {
+clipboardTest('121 画像読み込み中の離脱警告と、文章入力による挿入中止の案内', async page => {
   const raw = html('<style>body{width:640px;height:400px}</style><p id="anchor">挿入位置</p>');
   await loadPayload(page, 'clipboard-interrupted.html', raw);
   await pick(page, '#anchor', '挿入位置');
@@ -5416,7 +5424,7 @@ test('121 画像読み込み中の離脱警告と、文章入力による挿入�
   await history(page, 1, 0);
 });
 
-test('122 画像読み込み中のHTML切替・原本復元を確認し、連続貼り付けは先行処理を維持', async page => {
+clipboardTest('122 画像読み込み中のHTML切替・原本復元を確認し、連続貼り付けは先行処理を維持', async page => {
   const photo = await imageData(page, 'image/png', 20, 20);
   const raw = html('<style>body{width:640px;height:400px}</style><p id="anchor">挿入位置</p>' +
     '<img id="photo" width="40" height="20" src="' + photo + '">');
@@ -5472,7 +5480,7 @@ test('122 画像読み込み中のHTML切替・原本復元を確認し、連続
   }
 });
 
-test('123 資料のJS実行中は画像を貼り付けず、停止後に挿入できる', async page => {
+clipboardTest('123 資料のJS実行中は画像を貼り付けず、停止後に挿入できる', async page => {
   const raw = html('<style>body{width:640px;height:400px}</style><p id="anchor">挿入位置</p>');
   await loadPayload(page, 'clipboard-js.html', raw);
   await trusted(page);
@@ -5615,7 +5623,7 @@ test('125 装飾混在文章の直接編集・IME変換中の確定防止・検�
   assert.equal(await source(page), raw);
 });
 
-test('126 無変更確定・通常貼り付け・枠外確定・未反映入力とJS実行中の競合防止', async page => {
+clipboardTest('126 無変更確定・通常貼り付け・枠外確定・未反映入力とJS実行中の競合防止', async page => {
   const raw = html('<style>body{width:640px;height:400px}</style><p id="direct">元の文章</p>');
   await paste(page, raw);
   const target = preview(page).locator('#direct'), dialog = field(page, 'directTextDialog'), input = field(page, 'directTextValue');
@@ -6032,29 +6040,56 @@ test('134 資料のレイアウトが変わるリサイズでも直接編集中�
 });
 
 async function main() {
-  const os = require('node:os');
   const selection = process.env.QA_CASE;
   const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134']);
   const chosen = selection === 'smoke'
-    ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
+    ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
   assert.ok(chosen.length, 'No case matches QA_CASE');
-  const browser = await chromium.launch({ channel, headless: true, chromiumSandbox: true });
+  const started = performance.now();
+  const workers = process.env.QA_WORKERS ?? (smoke && !captures ? '2' : '1');
+  assert.ok(workers === '1' || workers === '2', 'QA_WORKERS must be 1 or 2');
+  console.log(`Running ${chosen.length} cases with up to ${workers} browser worker(s).`);
+
+  let passed = 0;
+  if (workers === '1') {
+    passed = await runCases(chosen);
+  } else {
+    // Workers take the next case from one iterator and each launches its own browser.
+    const parallel = chosen.filter(({ usesClipboard }) => !usesClipboard);
+    const queue = parallel.values();
+    const results = await Promise.all(Array.from({ length: Math.min(2, parallel.length) }, () => runCases(queue)));
+    passed = results.reduce((total, count) => total + count, 0);
+
+    // The OS clipboard is shared. Wait until both browsers close before opening another.
+    const clipboard = chosen.filter(({ usesClipboard }) => usesClipboard);
+    if (clipboard.length) passed += await runCases(clipboard);
+  }
+  console.log(passed + '/' + chosen.length + ' passed; passing cases had no uncaught page errors or HTTP(S) requests.');
+  console.log('Browser test total: ' + ((performance.now() - started) / 1000).toFixed(2) + 's');
+  if (passed !== chosen.length) process.exitCode = 1;
+}
+
+async function runCases(queue) {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'hpe-qa-'));
-  console.log(process.platform + ' / ' + os.release() + ' / ' + channel + ' ' + browser.version() + ' / file:// / offline');
+  let browser;
   let passed = 0;
   try {
-    for (const { name, run } of chosen) {
+    browser = await chromium.launch({ channel, headless: true, chromiumSandbox: true });
+    console.log(process.platform + ' / ' + os.release() + ' / ' + channel + ' ' + browser.version() + ' / file:// / offline');
+    for (const { name, run } of queue) {
+      const started = performance.now();
       const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 1200 } });
-      context.setDefaultTimeout(4500);
-      const page = await context.newPage();
-      const errors = [];
-      const network = [];
-      page.on('pageerror', (error) => errors.push(error.message));
-      context.on('request', (request) => {
-        if (/^https?:/i.test(request.url())) network.push(request.url());
-      });
+      let failure;
       try {
+        context.setDefaultTimeout(4500);
+        const page = await context.newPage();
+        const errors = [];
+        const network = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        context.on('request', (request) => {
+          if (/^https?:/i.test(request.url())) network.push(request.url());
+        });
         // Case 94 alone needs a capture listener registered before product JS.
         if(name.startsWith('94 '))await page.addInitScript(()=>{
           window.qaDroppedPageResponses=[];
@@ -6078,22 +6113,27 @@ async function main() {
         await run(page, tmp);
         assert.deepEqual(errors, [], 'Uncaught page errors');
         assert.deepEqual(network, [], 'HTTP(S) requests');
-        console.log('PASS ' + name);
-        passed++;
       } catch (error) {
-        console.error('FAIL ' + name + '\n' + error.stack);
+        failure = error?.stack ?? String(error);
       } finally {
         await context.close();
       }
+      const elapsed = ((performance.now() - started) / 1000).toFixed(2) + 's';
+      if (failure !== undefined) {
+        console.error('FAIL ' + name + ' (' + elapsed + ')\n' + failure);
+      } else {
+        console.log('PASS ' + name + ' (' + elapsed + ')');
+        passed++;
+      }
     }
   } finally {
-    await browser.close();
-    // Only files created by this run are present in this private directory.
-    for (const entry of await fs.readdir(tmp)) await fs.unlink(path.join(tmp, entry));
-    await fs.rmdir(tmp);
+    try {
+      await browser?.close();
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
   }
-  console.log(passed + '/' + chosen.length + ' passed; passing cases had no uncaught page errors or HTTP(S) requests.');
-  if (passed !== chosen.length) process.exitCode = 1;
+  return passed;
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });
