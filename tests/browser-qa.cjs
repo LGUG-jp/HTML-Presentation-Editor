@@ -6031,10 +6031,185 @@ test('134 資料のレイアウトが変わるリサイズでも直接編集中�
   assert.equal(await source(page), expected);
 });
 
+
+async function chooseSpace(page, flow = false) {
+  await click(page, flow ? 'spaceFlowPick' : 'spacePlacementPick');
+  await status(page, 'status', /スライド上でドラッグ/);
+  await preview(page).locator('hpe-image-placement').waitFor({ state: 'attached' });
+}
+
+async function selectedSpace(page, count) {
+  await until(async () => {
+    assert.equal(await preview(page).locator('[data-hpe-space="1"]').count(), count);
+    assert.equal(await field(page, 'spacePanel').isVisible(), true);
+    assert.equal(await field(page, 'spaceFields').isEnabled(), true);
+  });
+}
+
+async function spaceRect(locator) {
+  return locator.evaluate(el => {
+    const r = el.getBoundingClientRect(), parent = el.parentElement;
+    const p = parent.getBoundingClientRect(), css = getComputedStyle(parent);
+    return [r.x - p.x - parseFloat(css.borderLeftWidth), r.y - p.y - parseFloat(css.borderTopWidth), r.width, r.height];
+  });
+}
+
+test('135 自由配置スペースの逆方向ドラッグ・倍率・リサイズ・削除・保存', async page => {
+  const css = '<style>.slide{display:none;position:relative;width:640px;height:400px;box-sizing:border-box;overflow:hidden;padding:20px;border:4px solid #333}' +
+    '.slide.on{display:block}.slide p{margin:0}</style>';
+  const raw = staticDeck('<p id="anchor">位置を維持する文章</p><p>次の段落</p>', css);
+  await loadPayload(page, 'space-deck.html', raw);
+  await staticPage(page, 1, 3);
+  await field(page, 'pageNext').press('Enter');
+  await staticPage(page, 2, 3);
+  const p = preview(page), slide = p.locator('.slide').nth(1), spacer = slide.locator('[data-hpe-space="1"]');
+  const layout = () => slide.evaluate(el => [el, ...el.querySelectorAll('p')].map(n => {
+    const r = n.getBoundingClientRect();
+    return [r.x, r.y, r.width, r.height];
+  }));
+  await field(page, 'zoomLevel').selectOption('0.5');
+  await until(async () => assert.ok(await field(page, 'preview').evaluate(el => el.clientWidth) > 1200));
+  const before = await layout();
+  await chooseSpace(page);
+  await dragPlacement(page, slide, 0.5, [400, 260], [200, 100]);
+  await page.mouse.up();
+  await selectedSpace(page, 1);
+  await history(page, 1, 0);
+  const first = await spaceRect(spacer);
+  assert.ok(first.every((n, i) => Math.abs(n - [200,100,200,160][i]) <= 2), JSON.stringify(first));
+  assert.deepEqual(await layout(), before);
+  assert.deepEqual(await spacer.evaluate(el => {
+    const c = getComputedStyle(el);
+    return [c.visibility,c.opacity,c.pointerEvents,el.childNodes.length];
+  }), ['hidden','0','none',0]);
+  const firstSource = await source(page);
+  assert.match(firstSource, /data-hpe-space="1"/);
+  assert.doesNotMatch(firstSource, /data-hpe-[0-9a-f]{32}|hpe-space-marks|hpe-space-resize/);
+
+  const resize = p.locator('hpe-space-resize');
+  await until(async () => assert.equal(await resize.locator('button:visible').count(), 8));
+  const handle = resize.locator('[data-axis="nw"]');
+  const box = await handle.boundingBox();
+  assert.ok(box);
+  await page.mouse.move(box.x + box.width/2, box.y + box.height/2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width/2 - 10, box.y + box.height/2 - 10, {steps:5});
+  await page.mouse.up();
+  await history(page, 2, 0);
+  const second = await spaceRect(spacer);
+  assert.ok(Math.abs(second[0]+second[2]-first[0]-first[2]) <= 1/16);
+  assert.ok(Math.abs(second[1]+second[3]-first[1]-first[3]) <= 1/16);
+  assert.ok(second[2] > first[2] && second[3] > first[3]);
+  assert.deepEqual(await layout(), before);
+
+  await field(page, 'spaceWidth').fill('10001');
+  await click(page, 'spaceApply');
+  await status(page, 'spaceStatus', /1〜10000px/);
+  await history(page, 2, 0);
+  await click(page, 'spaceClear');
+  await field(page, 'spaceWidth').fill('120');
+  await field(page, 'spaceHeight').fill('70');
+  await click(page, 'spaceApply');
+  await history(page, 3, 0);
+  await selectedSpace(page, 1);
+  assert.deepEqual((await spaceRect(spacer)).slice(2), [120,70]);
+  const resized = await source(page);
+
+  await slide.locator('#anchor').click();
+  await until(async () => assert.equal(await field(page, 'spacePanel').isHidden(), true));
+  const mark = p.locator('hpe-space-marks').getByRole('button', {name:'スペース'});
+  await mark.click();
+  await selectedSpace(page, 1);
+  await click(page, 'spaceDelete');
+  await history(page, 4, 0);
+  assert.equal(await source(page), raw);
+  assert.deepEqual(await layout(), before);
+  await click(page, 'undo');
+  await staticPage(page, 2, 3);
+  await history(page, 3, 1);
+  assert.equal(await source(page), resized);
+  await click(page, 'redo');
+  await history(page, 4, 0);
+  assert.equal(await source(page), raw);
+  await click(page, 'undo');
+  await history(page, 3, 1);
+  const saved = await download(page, 'space-deck-edited.html');
+  assert.equal(saved.toString(), resized);
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'space-reopened.html', saved)]);
+  await staticPage(page, 1, 3);
+  await field(page, 'pageNext').press('Enter');
+  await staticPage(page, 2, 3);
+  await until(async () => assert.equal(await spacer.count(),1));
+  await mark.click();
+  await selectedSpace(page, 1);
+  assert.deepEqual((await spaceRect(spacer)).slice(2), [120,70]);
+});
+
+test('136 段落の後ろに空白を確保し、後続要素を調整して元に戻せる', async page => {
+  const raw = html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}p{margin:0;height:30px}</style>' +
+    '<p id="anchor">先頭の文章</p><p id="next">後続の文章</p>');
+  await loadPayload(page, 'space-flow.html', raw);
+  const p = preview(page), body = p.locator('body'), first = p.locator('#anchor'), next = p.locator('#next');
+  const y = el => el.evaluate(node => node.getBoundingClientRect().top);
+  const original = [await y(first), await y(next)];
+  await first.click();
+  await until(async () => assert.equal(await field(page, 'spaceFlowPick').isEnabled(), true));
+  await chooseSpace(page, true);
+  await dragPlacement(page, body, 1, [100,100], [200,160]);
+  await page.mouse.up();
+  await selectedSpace(page, 1);
+  await history(page, 1, 0);
+  const spacer = p.locator('[data-hpe-space="1"]');
+  assert.deepEqual((await spaceRect(spacer)).slice(2), [100,60]);
+  assert.deepEqual([await y(first),await y(next)], [original[0],original[1]+60]);
+  assert.equal(await spacer.evaluate(el=>el.previousElementSibling.id), 'anchor');
+  await until(async () => assert.equal(await p.locator('hpe-space-resize button:visible').count(),3));
+  await field(page, 'spaceHeight').fill('90');
+  await click(page, 'spaceApply');
+  await history(page, 2, 0);
+  assert.equal(await y(next), original[1]+90);
+  await click(page, 'spaceDelete');
+  await history(page, 3, 0);
+  assert.equal(await source(page), raw);
+  assert.deepEqual([await y(first),await y(next)],original);
+});
+
+test('137 スペースの取消・CSSによる既存配置の変化・収まらない空白を拒否する', async page => {
+  const raw = html('<style>body{margin:0;width:640px;height:400px;position:relative;overflow:hidden}' +
+    'p{height:30px;margin:0}body>p:last-child{margin-left:24px}</style><p id="anchor">元の文章</p>');
+  await loadPayload(page, 'space-reject.html', raw);
+  const body = preview(page).locator('body');
+  await chooseSpace(page);
+  await dragPlacement(page, body, 1, [120,100], [260,200]);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await status(page, 'status', /スペースの範囲指定を取り消しました/);
+  assert.equal(await source(page), raw);
+  await history(page,0,0);
+  await chooseSpace(page);
+  await dragPlacement(page, body, 1, [120,100], [260,200]);
+  await page.mouse.up();
+  await status(page, 'status', /既存要素の配置を保ったままスペースを変更できません/);
+  await history(page,0,0);
+  assert.equal(await source(page), raw);
+  assert.equal(await body.locator('[data-hpe-space="1"]').count(),0);
+
+  const overflow = html('<style>body{margin:0;width:640px;height:200px;overflow:hidden}p{margin:0;height:80px}</style>' +
+    '<p id="anchor">最初の文章</p><p>次の文章</p>');
+  await loadPayload(page, 'space-overflow.html',overflow);
+  await preview(page).locator('#anchor').click();
+  await chooseSpace(page,true);
+  await dragPlacement(page,body,1,[100,20],[200,140]);
+  await page.mouse.up();
+  await status(page,'status',/余白がありません|収まりを確認できない/);
+  assert.equal(await source(page),overflow);
+  await history(page,0,0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
