@@ -2189,10 +2189,11 @@ function patchDesign(s,index,oldText,pairs){
    if(!currentImageInsert(request))return;
    status.textContent=checking;
    const image=await readInsertImage(file,()=>currentImageInsert(request));
-   if(!currentImageInsert(request))return;
+   if(request!==imageInsertRequest)return;
+   if(!currentImageInsert(request))throw Error('画像の読み込み中に編集状態が変わったため、挿入を中止しました。');
    beginTableChange(patchImageInsert(request.before,request.target,image.src),request.target,false);
   }catch(err){
-   if(currentImageInsert(request))insertionNotice(err.message);
+   if(request===imageInsertRequest)insertionNotice(err.message);
   }finally{
    if(imageInsertRequest===request){
     imageInsertRequest=null;
@@ -3949,7 +3950,7 @@ function saveDocument(){
  $('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';
 }
 $('save').onclick=saveDocument;
-window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending||imageSaveBlocked()){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
 function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()}
 for(const id of [...borderIds,'borderKind','borderWidth','borderColor'])$(id).addEventListener('input',borderChanged);

@@ -5309,6 +5309,21 @@ test('119 容量超過で画像を貼り付けられない場合にHTMLと履歴
   await history(page, 0, 0);
 });
 
+async function delayClipboardImageRead(page) {
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      if (!this.type.startsWith('image/')) return read.call(this);
+      return new Promise(resolve => {
+        window.qaFinishImageRead = bytes => {
+          delete window.qaFinishImageRead;
+          resolve(bytes ? Uint8Array.from(bytes).buffer : read.call(this));
+        };
+      });
+    };
+  });
+}
+
 test('120 画像貼り付け中の保存を待たせ、反映・取消・エラー後に保存できる', async page => {
   const originalImage = await imageData(page, 'image/png', 40, 20);
   const raw = html('<style>body{width:640px;height:400px}</style><p id="anchor">挿入位置</p>' +
@@ -5323,17 +5338,8 @@ test('120 画像貼り付け中の保存を待たせ、反映・取消・エラ�
   await choosePlacementImage(page, 40, 20);
   assert.equal((await download(page, 'clipboard-save-edited.html')).toString(), raw);
   assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
+  await delayClipboardImageRead(page);
   await page.evaluate(() => {
-    const read = File.prototype.arrayBuffer;
-    File.prototype.arrayBuffer = function () {
-      if (!this.type.startsWith('image/')) return read.call(this);
-      return new Promise(resolve => {
-        window.qaFinishImageRead = bytes => {
-          delete window.qaFinishImageRead;
-          resolve(bytes ? Uint8Array.from(bytes).buffer : read.call(this));
-        };
-      });
-    };
     window.qaSaveAttempts = 0;
     const click = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function () {
@@ -5375,10 +5381,45 @@ test('120 画像貼り付け中の保存を待たせ、反映・取消・エラ�
   await history(page, 2, 0);
 });
 
+test('121 画像読み込み中の離脱警告と、文章入力による挿入中止の案内', async page => {
+  const raw = html('<style>body{width:640px;height:400px}</style><p id="anchor">挿入位置</p>');
+  await loadPayload(page, 'clipboard-interrupted.html', raw);
+  await pick(page, '#anchor', '挿入位置');
+  await manualMode(page);
+  await copyImageToClipboard(page, 40, 20);
+  await delayClipboardImageRead(page);
+  await field(page, 'zoomIn').focus();
+  await page.keyboard.press('Control+v');
+  await page.waitForFunction(() => !!window.qaFinishImageRead);
+
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await Promise.all([answer(page, false, /^$/, 'beforeunload'), cdp.send('Page.reload')]);
+  } finally {
+    await cdp.detach();
+  }
+  assert.equal(await source(page), raw);
+  await field(page, 'value').fill('未反映の文章');
+  await page.evaluate(() => window.qaFinishImageRead());
+  await status(page, 'status', /編集状態が変わったため、挿入を中止/);
+  assert.equal(await source(page), raw);
+  assert.equal(await field(page, 'value').inputValue(), '未反映の文章');
+  assert.equal(await preview(page).locator('img').count(), 0);
+
+  await field(page, 'value').fill('挿入位置');
+  await history(page, 0, 0);
+  await field(page, 'zoomIn').focus();
+  await page.keyboard.press('Control+v');
+  await page.waitForFunction(() => !!window.qaFinishImageRead);
+  await page.evaluate(() => window.qaFinishImageRead());
+  await insertedImage(page);
+  await history(page, 1, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
