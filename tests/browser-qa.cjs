@@ -5494,6 +5494,14 @@ test('123 資料のJS実行中は画像を貼り付けず、停止後に挿入�
 
 
 
+async function previewClientPoint(page, local) {
+  const iframe = field(page, 'preview');
+  const box = await iframe.boundingBox();
+  const size = await iframe.evaluate(el => ({ width: el.clientWidth, height: el.clientHeight }));
+  assert.ok(box && size.width && size.height);
+  return { x: box.x + local.x * box.width / size.width, y: box.y + local.y * box.height / size.height };
+}
+
 async function directTextPoint(page, selector, nodeIndex=0) {
   const target=preview(page).locator(selector);
   await target.scrollIntoViewIfNeeded();
@@ -5508,10 +5516,7 @@ async function directTextPoint(page, selector, nodeIndex=0) {
       if(document.elementFromPoint(x,y)!==el)throw Error('Text is covered');
       return {x,y};
     },nodeIndex);
-    const f=field(page,'preview'),box=await f.boundingBox();
-    const size=await f.evaluate(el=>({width:el.clientWidth,height:el.clientHeight}));
-    assert.ok(box&&size.width&&size.height);
-    const x=box.x+local.x*box.width/size.width,y=box.y+local.y*box.height/size.height;
+    const {x,y}=await previewClientPoint(page,local);
     await page.mouse.move(x,y);
     assert.ok(await target.evaluate(el=>el.matches(':hover')),'Pointer did not reach '+selector);
     return {x,y};
@@ -5759,10 +5764,103 @@ test('128 装飾境界をまたぐ連続クリックと枠外ドラッグによ�
   await history(page,1,0);
 });
 
+test('129 段落の余白は選択でき、文字上だけで直接編集を開く', async page => {
+  const raw = html('<p id="direct" style="width:320px;padding:40px;background:#eee">短い見出し</p>');
+  await paste(page, raw);
+  const target = preview(page).locator('#direct');
+  const dialog = field(page, 'directTextDialog');
+  await page.evaluate(() => {
+    window.addEventListener('message', e => {
+      if (e.source === document.getElementById('preview').contentWindow && e.data === 'qa-padding-dblclick') {
+        window.qaPaddingDoubleClick = true;
+      }
+    });
+  });
+  const padding = await until(async () => {
+    const local = await target.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el.firstChild);
+      const text = range.getBoundingClientRect(), paragraph = el.getBoundingClientRect();
+      const x = paragraph.right - 16, y = text.top + text.height / 2;
+      if (x <= text.right || document.elementFromPoint(x, y) !== el) throw Error('Expected paragraph padding');
+      return { x, y };
+    });
+    const point = await previewClientPoint(page, local);
+    await page.mouse.move(point.x, point.y);
+    assert.ok(await target.evaluate(el => el.matches(':hover')));
+    return point;
+  });
+  // The bubble listener posts after the editor's capture handler, so the host
+  // has handled any direct-edit request by the time this marker reaches it.
+  await target.evaluate(el => el.addEventListener('dblclick', e => {
+    if (e.isTrusted) parent.postMessage('qa-padding-dblclick', '*');
+  }, { once: true }));
+  await page.mouse.click(padding.x, padding.y);
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), '短い見出し'));
+  await page.mouse.dblclick(padding.x, padding.y);
+  await page.waitForFunction(() => window.qaPaddingDoubleClick === true);
+  assert.equal(await dialog.isVisible(), false);
+
+  await doubleClickText(page, '#direct');
+  await dialog.waitFor({ state: 'visible' });
+  assert.equal(await field(page, 'directTextValue').inputValue(), '短い見出し');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
+test('130 スクロールした段落はクリック行の近くで文章全体を編集できる', async page => {
+  const lines = Array.from({ length: 24 }, (_, i) => 'ここは資料の文章です。行番号 ' + (i + 1));
+  const raw = html('<div style="margin-top:240px;height:220px;overflow:auto">' +
+    '<p id="direct" style="margin:0;white-space:pre-line;line-height:24px">' + lines.join('\n') + '</p></div>');
+  await paste(page, raw);
+  await field(page, 'zoomLevel').selectOption('0.75');
+  const target = preview(page).locator('#direct');
+  const point = await until(async () => {
+    const local = await target.evaluate(el => {
+      const scroller = el.parentElement;
+      scroller.scrollTop = scroller.scrollHeight;
+      const clip = scroller.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(el.firstChild);
+      if (range.getBoundingClientRect().top >= 0) throw Error('Expected the first line above the viewport');
+      const rect = Array.from(range.getClientRects()).filter(r => r.width > 0 && r.height > 0 &&
+        r.top >= clip.top && r.bottom < Math.min(clip.bottom, innerHeight)).at(-1);
+      if (!rect) throw Error('Expected a visible line');
+      const x = (Math.max(clip.left, rect.left) + Math.min(clip.right, rect.right)) / 2;
+      const y = rect.top + rect.height / 2;
+      if (document.elementFromPoint(x, y) !== el) throw Error('Expected a clickable line');
+      return { x, y };
+    });
+    const point = await previewClientPoint(page, local);
+    await page.mouse.move(point.x, point.y);
+    assert.ok(await target.evaluate(el => el.matches(':hover')));
+    return point;
+  });
+  await page.mouse.dblclick(point.x, point.y);
+  const dialog = field(page, 'directTextDialog'), input = field(page, 'directTextValue');
+  await dialog.waitFor({ state: 'visible' });
+  const box = await input.boundingBox();
+  assert.ok(box && Math.abs(box.y - point.y) < 40, `Editor should open near the clicked line (click ${point.y}, textarea ${box?.y})`);
+  assert.ok(box.height >= 140, 'Multiline text should retain a tall textarea');
+  assert.equal(await input.inputValue(), lines.join('\n'));
+  const edited = '最後の行を変更しました。';
+  await input.fill([...lines.slice(0, -1), edited].join('\n'));
+  await page.keyboard.press('Control+Enter');
+  await dialog.waitFor({ state: 'hidden' });
+  await status(page, 'status', /^反映しました。/);
+  assert.equal(await source(page), raw.replace(lines.at(-1), edited));
+  await history(page, 1, 0);
+  await page.keyboard.press('Control+z');
+  await history(page, 0, 1);
+  assert.equal(await source(page), raw);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
