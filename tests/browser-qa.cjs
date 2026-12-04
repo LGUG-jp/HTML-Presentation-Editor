@@ -6738,7 +6738,13 @@ test('153 標準の箇条書きマーカーの露出を拒否し、安全なケ�
       'ul,ol{margin:0;padding-left:40px}li{line-height:24px}' +
       '.remove{position:absolute;z-index:1;left:10px;top:0;width:26px;height:24px;margin:0;background:red;color:white;font-size:10px;line-height:24px}' +
       extra + '</style><' + tag + '><li>残す項目</li></' + tag + '><p class="remove">削除</p>');
-    await loadPayload(page, 'native-marker-delete-' + i + '.html', raw);
+    const name = 'native-marker-delete-' + i + '.html';
+    // A successful deletion in the previous fixture leaves unsaved changes.
+    if (i > 0 && examples[i - 1][2]) {
+      await Promise.all([answer(page, true, /破棄/), loadPayload(page, name, raw)]);
+    } else {
+      await loadPayload(page, name, raw);
+    }
     await pick(page, '.remove', '削除');
     await click(page, 'textDelete');
     if (allowed) {
@@ -6762,7 +6768,13 @@ test('154 保存時だけ成立するCSSがある場合は削除を拒否する'
   for (const [i, [css, after, allowed]] of examples.entries()) {
     const raw = html('<style>body{margin:0}p{margin:0;height:32px}a{display:block;color:black}' +
       css + '</style><p class="remove">削除する段落</p>' + after + '<div id="dest">終点</div>');
-    await loadPayload(page, 'sanitized-delete-' + i + '.html', raw);
+    const name = 'sanitized-delete-' + i + '.html';
+    // A successful deletion in the previous fixture leaves unsaved changes.
+    if (i > 0 && examples[i - 1][2]) {
+      await Promise.all([answer(page, true, /破棄/), loadPayload(page, name, raw)]);
+    } else {
+      await loadPayload(page, name, raw);
+    }
     await pick(page, '.remove', '削除する段落');
     await click(page, 'textDelete');
     if (allowed) {
