@@ -6389,7 +6389,7 @@ async function deletionGeometry(page, selectors) {
 }
 
 test('142 段落の余白を維持して削除し、保存したスペースを再編集できる', async page => {
-  const raw = html('<style>body{margin:24px}p{margin:16px 0 24px}</style>' +
+  const raw = html('<style>body{margin:24px}p{margin:16px 0 24px}#after::first-letter{color:red}#after::first-line{background-color:lime}</style>' +
     '<p id="before">前の段落</p>\n<p class="remove">取り除く段落</p>\n<p id="after">後の段落</p>');
   await loadPayload(page, 'flow-delete.html', raw);
   await field(page, 'zoomLevel').selectOption('0.75');
@@ -6467,6 +6467,12 @@ test('144 参照・段組み・CSSで配置や表示が変わる場合に削除�
     ['<div style="display:flex"><p>拒否する段落</p><p>隣</p></div>', /Flexbox/],
     ['<div style="display:grid"><p>拒否する段落</p><p>隣</p></div>', /Grid/],
     ['<style>p + #remaining{color:red}</style><p>拒否する段落</p><p id="remaining">隣</p>', /配置や表示/],
+    ['<style>body{margin:0}p{margin:0;height:32px}p + #remaining::first-letter{color:red}</style>' +
+     '<p>拒否する段落</p><div id="remaining">残す文章</div>', /配置や表示/],
+    ['<style>body{margin:0}p{margin:0;height:32px}@media all{p + #remaining::first-line{background-color:lime}}</style>' +
+     '<p>拒否する段落</p><div id="remaining">残す文章</div>', /配置や表示/],
+    ['<style>body{margin:0}p{margin:0;height:32px}ul{contain:paint;margin:0;padding-left:40px}' +
+     'p + ul li::marker{color:red}</style><p>拒否する段落</p><ul><li>残す項目</li></ul>', /配置や表示/],
     ['<style>p:has(+ #remaining){position:absolute;left:8px;top:16px;z-index:1}</style>' +
      '<p>拒否する段落</p><p id="remaining">隣</p>', /配置や表示/],
   ];
