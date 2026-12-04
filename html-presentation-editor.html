@@ -3025,12 +3025,12 @@ function validScrollSnapshot(v){
   document.addEventListener('mousemove',hoverTarget,true);
  document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
  let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics()})});
-  function pickClick(e){const hit=hitFragment(e);if(!(hit?reportSelection(hit.el,undefined,false,hit.index):reportSelection(e.target)))send('unselected',{table:!!e.target.closest?.('table')})}
+  function pickClick(e,hit=hitFragment(e)){if(!(hit?reportSelection(hit.el,undefined,false,hit.index):reportSelection(e.target)))send('unselected',{table:!!e.target.closest?.('table')})}
    // Match the existing exact text-node selection. Never make the document editable.
-   let lastDirectClick=null;
-   function directTextTarget(e){
-    const hit=hitFragment(e),el=hit?.el??e.target;
-    if(!selectable(el)||unique(el.getAttribute(attribute))!==el)return null;
+   let lastDirectClick=null,directDoubleClick=null;
+   function directTextTarget(e,hit=hitFragment(e)){
+    const el=hit?.el??e.target;
+    if(!selectable(el))return null;
     const id=el.getAttribute(attribute);
     if(!hit&&kinds.get(id)!=='text')return null;
     const node=hit?.node??el.firstChild;
@@ -3040,7 +3040,8 @@ function validScrollSnapshot(v){
    if(!trustedPreview)document.addEventListener('dblclick',e=>{
     if(!e.isTrusted||e.button!==0||mode!=='edit'||placement||resizeDrag||resizeClick!==null)return;
     const target=directTextTarget(e);
-    if(!target||lastDirectClick?.id!==target.id||lastDirectClick?.node!==target.node)return;
+    const confirmed=directDoubleClick;directDoubleClick=null;
+    if(!target||confirmed!==target.textNode||unique(target.id)!==target.el)return;
     const range=document.createRange();range.selectNodeContents(target.textNode);
     const r=range.getBoundingClientRect();
     if(!r.width||!r.height)return;
@@ -3061,12 +3062,20 @@ function validScrollSnapshot(v){
      if(mode==='edit'&&e.isTrusted&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&pageKeys.has(e.key))suppress(e);
     },capture);
    }
-   document.addEventListener('click',e=>{if(!e.isTrusted)return;if(placement||placementClick!==null&&e.pointerId===placementClick){placementClick=null;e.preventDefault();return}if(e.target===resizeOverlay||resizeClick!==null&&e.pointerId===resizeClick){resizeClick=null;e.preventDefault();return}const link=e.target.closest?.('a,area');if(link)e.preventDefault();if(!trustedPreview){
-     const target=e.button===0?directTextTarget(e):null;
-     const same=target&&lastDirectClick?.id===target.id&&lastDirectClick?.node===target.node;
-     if(!(e.detail===2&&same))pickClick(e);
-     lastDirectClick=target;
-    }},true);
+   document.addEventListener('click',e=>{
+    if(!e.isTrusted)return;
+    const first=lastDirectClick;lastDirectClick=directDoubleClick=null;
+    if(placement||placementClick!==null&&e.pointerId===placementClick){placementClick=null;e.preventDefault();return}
+    if(e.target===resizeOverlay||resizeClick!==null&&e.pointerId===resizeClick){resizeClick=null;e.preventDefault();return}
+    const link=e.target.closest?.('a,area');if(link)e.preventDefault();
+    if(trustedPreview)return;
+    const hit=hitFragment(e),target=e.button===0?directTextTarget(e,hit):null;
+    // A native dblclick is defined by the element, not its child text node.
+    // In mixed markup, accept only two clicks on the very same text node.
+    if(e.detail===2&&target&&first===target.textNode){directDoubleClick=target.textNode;return}
+    if(e.detail===1&&target)lastDirectClick=target.textNode;
+    pickClick(e,hit);
+   },true);
  document.addEventListener('submit',e=>e.preventDefault(),true);
    function finishImageSizeTransitions(el){
     // Only settle size transitions in the editor preview; keep the original
@@ -3427,7 +3436,7 @@ function validScrollSnapshot(v){
      }
      if(d.kind==='show-page'){
       if(trustedPreview||typeof d.seq!=='string'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
-      revision=d.revision;targets.hover=targets.sel=targets.ctx=null;stopPlacement();finishResize();placeMarks();
+      revision=d.revision;lastDirectClick=directDoubleClick=null;targets.hover=targets.sel=targets.ctx=null;stopPlacement();finishResize();placeMarks();
       const ok=displayPage(d.index);
       if(ok){interacted=true;for(const el of scrolled.keys())if(el.isConnected)el.scrollTo({left:0,top:0,behavior:'instant'});scrolled.clear();window.scrollTo({left:0,top:0,behavior:'instant'});snapshot();metrics()}
       send('page-shown',{seq:d.seq,ok,index:activeIndex});return;
@@ -3704,7 +3713,7 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
  // Host-owned modal textarea positioned over the selected preview text.
  // Its draft is independent of the original DOM and the side panel.
  const directDialog=$('directTextDialog'),directValue=$('directTextValue'),directError=$('directTextError');
- let directComposing=false,directImeEscape=false,directOutside=false;
+ let directComposing=false,directImeEscape=false,directOutside=null;
  function directDirty(){return !!directEdit&&(directComposing||directValue.value!==normalizeText(directEdit.target.old))}
  function directTextAvailable(){
   return !trusted&&!insertionBlocked()&&!imageReadInProgress()&&!imagePlacement&&!resizeLoading&&!document.hidden;
@@ -3750,14 +3759,14 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
   }catch(err){$('status').textContent=err.message;return}
   cancelText();cancelCode();cancelResize();textGroup=codeGroup=null;autoFit=null;
   directEdit={target:selected,before:source,session,revision:pageRevision,loadEpoch,rect,fontSize:d.fontSize};
-  directComposing=directImeEscape=directOutside=false;
+  directComposing=directImeEscape=false;directOutside=null;
   directValue.value=normalizeText(selected.old);directNotice('');
   $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' Escで取消。';
   syncDirectControls();directDialog.showModal();positionDirectText();syncSaveButton();
   directValue.focus();directValue.setSelectionRange(0,directValue.value.length);
  }
  function closeDirectText(message){
-  directEdit=null;directComposing=directImeEscape=directOutside=false;
+  directEdit=null;directComposing=directImeEscape=false;directOutside=null;
   directDialog.close();directValue.value='';directNotice('');syncDirectControls();syncSaveButton();
   // The next Ctrl+Z/Y should use document history, not textarea history.
   $('stage').focus({preventScroll:true});
@@ -3803,12 +3812,26 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
   const r=directDialog.getBoundingClientRect();
   return e.target===directDialog&&(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom);
  }
- directDialog.addEventListener('pointerdown',e=>{directOutside=e.isTrusted&&e.button===0&&!directComposing&&outsideDirect(e)});
- directDialog.addEventListener('click',e=>{
-  const commit=directOutside&&e.isTrusted&&outsideDirect(e);directOutside=false;
-  if(commit&&!directComposing)finishDirectText();
+ function directPointerNear(e,start){
+  return Math.hypot(e.clientX-start.x,e.clientY-start.y)<=5;
+ }
+ directDialog.addEventListener('pointerdown',e=>{
+  directOutside=e.isTrusted&&e.isPrimary&&e.button===0&&!directComposing&&!directEdit?.awaiting&&outsideDirect(e)?
+   {x:e.clientX,y:e.clientY,pointer:e.pointerId,released:false}:null;
  });
- directDialog.addEventListener('pointercancel',()=>{directOutside=false});
+ directDialog.addEventListener('pointermove',e=>{
+  if(directOutside?.pointer===e.pointerId&&!directPointerNear(e,directOutside))directOutside=null;
+ });
+ directDialog.addEventListener('pointerup',e=>{
+  if(!directOutside)return;
+  if(e.pointerId!==directOutside.pointer||!outsideDirect(e)||!directPointerNear(e,directOutside)){directOutside=null;return}
+  directOutside.released=true;
+ });
+ directDialog.addEventListener('click',e=>{
+  const start=directOutside;directOutside=null;
+  if(start?.released&&e.isTrusted&&e.detail>0&&outsideDirect(e)&&directPointerNear(e,start)&&!directComposing)finishDirectText();
+ });
+ directDialog.addEventListener('pointercancel',()=>{directOutside=null});
  window.addEventListener('resize',positionDirectText);
 
 function discardOK(){

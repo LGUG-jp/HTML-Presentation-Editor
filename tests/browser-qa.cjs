@@ -5494,7 +5494,7 @@ test('123 資料のJS実行中は画像を貼り付けず、停止後に挿入�
 
 
 
-async function doubleClickText(page, selector, nodeIndex=0) {
+async function directTextPoint(page, selector, nodeIndex=0) {
   const target=preview(page).locator(selector);
   await target.scrollIntoViewIfNeeded();
   const point=await until(async()=>{
@@ -5516,6 +5516,10 @@ async function doubleClickText(page, selector, nodeIndex=0) {
     assert.ok(await target.evaluate(el=>el.matches(':hover')),'Pointer did not reach '+selector);
     return {x,y};
   });
+  return point;
+}
+async function doubleClickText(page, selector, nodeIndex=0) {
+  const point=await directTextPoint(page,selector,nodeIndex);
   await page.mouse.dblclick(point.x,point.y);
 }
 
@@ -5710,10 +5714,55 @@ test('127 直接編集の応答拒否・消失時に原本・履歴・入力を�
   await history(page,1,0);
 });
 
+
+test('128 装飾境界をまたぐ連続クリックと枠外ドラッグによる誤反映を防止', async page => {
+  const raw=html('<p id="mixed" style="font-size:32px">前の文字<strong>太字</strong>後の文字</p>');
+  await paste(page,raw);
+  const dialog=field(page,'directTextDialog'), input=field(page,'directTextValue');
+  const target=preview(page).locator('#mixed');
+  await target.evaluate(el=>{
+    window.qaMixedClicks=[];
+    el.addEventListener('dblclick',e=>window.qaMixedClicks.push({trusted:e.isTrusted,detail:e.detail}));
+  });
+  // Chromium receives actual pointer events with click counts 1 and 2.
+  // Both clicks target the same paragraph, but distinct direct text nodes.
+  const first=await directTextPoint(page,'#mixed',0);
+  await page.mouse.move(first.x,first.y);
+  await page.mouse.down({clickCount:1});await page.mouse.up({clickCount:1});
+  await until(async()=>assert.equal(await field(page,'value').inputValue(),'前の文字'));
+  const second=await directTextPoint(page,'#mixed',2);
+  await page.mouse.move(second.x,second.y);
+  await page.mouse.down({clickCount:2});await page.mouse.up({clickCount:2});
+  await until(async()=>assert.equal(await field(page,'value').inputValue(),'後の文字'));
+  assert.deepEqual(await target.evaluate(()=>window.qaMixedClicks),[{trusted:true,detail:2}]);
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+
+  await doubleClickText(page,'#mixed',2);
+  await dialog.waitFor({state:'visible'});
+  await input.fill('後ろを変更');
+  // Drag on the transparent backdrop; releasing away from the starting
+  // point is not the same as a deliberate outside click.
+  const box=await dialog.boundingBox();
+  assert.ok(box.x>=8||box.y>=8);
+  await page.mouse.move(1,1);await page.mouse.down();
+  await page.mouse.move(1,180,{steps:5});await page.mouse.up();
+  assert.equal(await dialog.isVisible(),true);
+  assert.equal(await input.inputValue(),'後ろを変更');
+  assert.equal(await source(page),raw);
+  // A subsequent ordinary outside click must still commit.
+  await page.mouse.click(1,1);
+  await dialog.waitFor({state:'hidden'});
+  await status(page,'status',/^反映しました。/);
+  assert.equal(await source(page),raw.replace('後の文字','後ろを変更'));
+  await history(page,1,0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
