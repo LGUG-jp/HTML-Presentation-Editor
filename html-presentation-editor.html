@@ -2273,6 +2273,15 @@ function patchDesign(s,index,oldText,pairs){
   if(Array.from(doc.querySelectorAll('script')).some(script=>!inertTypes.has(script.type.trim().toLowerCase()))||
    all(doc).some(node=>Array.from(node.attributes).some(a=>/^on/i.test(a.name)||/^javascript:/i.test(a.value.replace(/[\t\n\r]/g,'').trimStart()))))
    throw Error('資料のJavaScriptから要素が参照される可能性があるため、削除を中止しました。');
+  // The layout check compares the sanitized preview, not the saved document.
+  // Removed nodes/attributes can participate in selectors (including :has,
+  // sibling selectors and :any-link) anywhere in the document. Without an
+  // equivalent DOM we cannot prove that saved HTML retains its appearance.
+  // Use the actual sanitizer on an inert clone; do not relax preview isolation.
+  const sanitized=doc.cloneNode(true);
+  sanitizePreview(sanitized,false);
+  if(!doc.isEqualNode(sanitized))
+   throw Error('プレビューで除去される要素や属性（リンク等）があるため、保存後の表示を確認できず削除を中止しました。');
   return {doc,el};
  }
  function patchObjectDeletion(s,target,deletion,spec){
@@ -3824,6 +3833,13 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     };
     const pseudoStyles=(el,css)=>['::before','::after',...(css.display==='list-item'?['::marker']:[])]
      .map(pseudo=>getComputedStyle(el,pseudo));
+    // Native bullets/numbers use content:normal, unlike author-generated
+    // marker text. An outside marker can paint beyond the li and text Range.
+    function nativeMarker(el,css){
+     if(css.display!=='list-item'||css.listStyleType==='none'&&css.listStyleImage==='none')return false;
+     const marker=getComputedStyle(el,'::marker');
+     return marker.content==='normal'&&visiblePaint(marker);
+    }
     const noClipBleed=css=>/^(?:0px|(?:content|padding|border)-box(?: 0px)?)$/.test(css.overflowClipMargin);
     const svgClips=css=>['hidden','clip','scroll','auto'].includes(css.overflowX)&&
      ['hidden','clip','scroll','auto'].includes(css.overflowY)&&noClipBleed(css);
@@ -3862,7 +3878,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      if(text)return visiblePaint(css)&&textBoxes(node).some(canOverlap);
      // Ancestor backgrounds are part of the canvas. Generated content can
      // paint separately, as can SVG graphics outside their viewport.
-     if(pseudoStyles(el,css).some(generated)&&unboundedCanOverlap(el))return true;
+     if((pseudoStyles(el,css).some(generated)||nativeMarker(el,css))&&unboundedCanOverlap(el))return true;
      if(el.localName==='svg'&&!svgClips(css)&&unboundedCanOverlap(el))return true;
      if(el.contains(original)||!visiblePaint(css))return false;
      if(effects(css)&&unboundedCanOverlap(el.parentElement))return true;
