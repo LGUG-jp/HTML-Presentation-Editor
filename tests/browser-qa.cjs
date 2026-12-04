@@ -6110,14 +6110,17 @@ test('135 自由配置スペースの逆方向ドラッグ・倍率・リサイ�
 
   const resize = p.locator('hpe-space-resize');
   await until(async () => assert.equal(await resize.locator('button:visible').count(), 8));
-  const handle = resize.locator('[data-axis="nw"]');
-  const box = await handle.boundingBox();
-  assert.ok(box);
-  await page.mouse.move(box.x + box.width/2, box.y + box.height/2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width/2 - 10, box.y + box.height/2 - 10, {steps:5});
+  // Like the image/table cases, wait for the actual scaled handle and pointer
+  // routing after the insertion candidate has been committed.
+  const point = await beginResize(page, 'nw', 0.5, 'hpe-space-resize');
+  await page.mouse.move(point.x - 10, point.y - 10, {steps:5});
+  await resize.locator('[data-ghost]').waitFor({state:'visible',timeout:4500});
+  await until(async () => assert.ok(await page.evaluate(() => resizePermit?.operation != null),
+    'The host did not acknowledge the space resize start'));
+  assert.equal(await source(page),firstSource);
   await page.mouse.up();
-  await history(page, 2, 0);
+  await until(async () => assert.match(await field(page,'editState').innerText(),/元に戻す 2件 \/ やり直す 0件/,
+    'Space resize: '+await field(page,'status').innerText()+' / '+await field(page,'spaceStatus').textContent()));
   const second = await spaceRect(spacer);
   assert.ok(Math.abs(second[0]+second[2]-first[0]-first[2]) <= 1/16);
   assert.ok(Math.abs(second[1]+second[3]-first[1]-first[3]) <= 1/16);
@@ -6137,10 +6140,10 @@ test('135 自由配置スペースの逆方向ドラッグ・倍率・リサイ�
   assert.deepEqual((await spaceRect(spacer)).slice(2), [120,70]);
   const resized = await source(page);
 
-  await slide.locator('#anchor').click();
+  await clickPreviewPoint(page,'#anchor',0.5);
   await until(async () => assert.equal(await field(page, 'spacePanel').isHidden(), true));
-  const mark = p.locator('hpe-space-marks').getByRole('button', {name:'スペース'});
-  await mark.click();
+  const mark = 'hpe-space-marks button';
+  await clickPreviewPoint(page,mark,0.5);
   await selectedSpace(page, 1);
   await click(page, 'spaceDelete');
   await history(page, 4, 0);
@@ -6162,7 +6165,7 @@ test('135 自由配置スペースの逆方向ドラッグ・倍率・リサイ�
   await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
   await until(async () => assert.equal(await spacer.count(),1));
-  await mark.click();
+  await clickPreviewPoint(page,mark,Number(await field(page,'zoomLevel').inputValue()));
   await selectedSpace(page, 1);
   assert.deepEqual((await spaceRect(spacer)).slice(2), [120,70]);
 });
