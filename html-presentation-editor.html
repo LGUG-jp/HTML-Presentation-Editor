@@ -852,7 +852,9 @@ function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){
  }
 async function copyCode(){if(pending||draftDirty())return;const value=source;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);$('codeStatus').textContent='確定済みHTMLをコピーしました。';return}}catch{}const box=$('code');$('codePanel').open=true;box.focus();box.select();$('codeStatus').textContent='自動コピーが許可されませんでした。Ctrl+Cで選択中のHTMLをコピーしてください。改行はテキスト欄の形式になります。'}
 function discardDraftOK(){return !draftDirty()||confirm('まだ反映していない入力を破棄しますか？')}
-function refreshEditState(){const h=editHistory.state(),busy=!!pending||!!pageRequest,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
+function imageSaveBlocked(){return !!(imageInsertRequest||imageReading)}
+function syncSaveButton(){$('save').disabled=!!(pending||pageRequest)||imageSaveBlocked()}
+function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
  $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
@@ -2096,7 +2098,7 @@ function patchDesign(s,index,oldText,pairs){
   syncImagePlacementButton();
   $('addParagraph').disabled=paragraphInsertBlocked();
  }
- function clearImageInsert(){imageInsertRequest=null;endImagePlacement();$('imageInsertStatus').textContent=''}
+ function clearImageInsert(){imageInsertRequest=null;syncSaveButton();endImagePlacement();$('imageInsertStatus').textContent=''}
  function insertionNotice(message){
   $('imageInsertStatus').textContent=message;
   $('status').textContent=message;
@@ -2178,6 +2180,7 @@ function patchDesign(s,index,oldText,pairs){
  function beginImageInsert(){
   clearImageInsert();
   imageInsertRequest={target:selected,before:source,session,loadEpoch};
+  syncSaveButton();
   return imageInsertRequest;
  }
  async function insertImageFile(file,request){
@@ -2193,6 +2196,7 @@ function patchDesign(s,index,oldText,pairs){
   }finally{
    if(imageInsertRequest===request){
     imageInsertRequest=null;
+    syncSaveButton();
     if(status.textContent===checking)status.textContent='';
    }
   }
@@ -3499,7 +3503,7 @@ function validScrollSnapshot(v){
   return tableMarkup;
  }
 function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
-function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('save').disabled=!!pending||!!pageRequest;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending||!!pageRequest;refreshEditState();}
+function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending||!!pageRequest;refreshEditState();}
 function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
  function acceptSelection(d){
   if(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision))return;
@@ -3933,7 +3937,19 @@ function setInteractionMode(mode){
  $('slidesClose').onclick=()=>setSlides(false);
  $('safe').onclick=requestStopJS;
  $('trusted').onclick=()=>{if(!pending&&!pageRequest&&!textComposing&&!codeComposing&&!tableComposing&&!trusted&&discardDraftOK()&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){pageState=null;trusted=true;render()}};
-$('reset').onclick=()=>{if(pending||editingBlocked())return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original,null,null,true);pageState=null;trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};$('save').onclick=()=>{if(pending||pageRequest)return;endImagePlacement();if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';};window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
+$('reset').onclick=()=>{if(pending||editingBlocked())return;if((source!==original||draftDirty())&&!confirm('読み込み時の原本に戻しますか？ 未反映の入力は破棄されます。'))return;commitChange(original,null,null,true);pageState=null;trusted=false;render('原本に戻しました。履歴があれば元に戻す操作で復元できます。')};
+function saveDocument(){
+ if(pending||pageRequest)return;
+ if(imageSaveBlocked()){$('status').textContent='画像の処理が完了してから保存してください。';return}
+ endImagePlacement();
+ if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}
+ const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');
+ a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1500);
+ $('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';
+}
+$('save').onclick=saveDocument;
+window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||pending){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
 function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()}
 for(const id of [...borderIds,'borderKind','borderWidth','borderColor'])$(id).addEventListener('input',borderChanged);
@@ -3969,7 +3985,8 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
  $('imageInsertFile').addEventListener('change',e=>{
   const file=e.target.files[0],request=imageInsertRequest;
   e.target.value='';
-  if(file&&request)void insertImageFile(file,request);
+  if(!file){clearImageInsert();return}
+  if(request)void insertImageFile(file,request);
  });
  $('imageInsertFile').addEventListener('cancel',clearImageInsert);
  $('imagePlacementPick').onclick=()=>{
@@ -4133,7 +4150,7 @@ document.addEventListener('keydown',e=>{
  }
  if(!e.isTrusted||e.isComposing||e.keyCode===229||!(e.ctrlKey||e.metaKey)||e.altKey)return;
  const key=e.key.toLowerCase(),dialogOpen=!!document.querySelector('dialog[open]');
- if(key==='s'&&!e.shiftKey){e.preventDefault();if(!pending&&!dialogOpen&&!$('save').disabled)$('save').click();return}
+ if(key==='s'&&!e.shiftKey){e.preventDefault();if(!dialogOpen)saveDocument();return}
  const undo=key==='z'&&!e.shiftKey,redo=key==='y'&&!e.shiftKey||key==='z'&&e.shiftKey;
  if(!undo&&!redo||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
  e.preventDefault();if(pending||dialogOpen)return;const b=$(undo?'undo':'redo');if(!b.disabled)b.click()});

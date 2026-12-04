@@ -5309,10 +5309,76 @@ test('119 容量超過で画像を貼り付けられない場合にHTMLと履歴
   await history(page, 0, 0);
 });
 
+test('120 画像貼り付け中の保存を待たせ、反映・取消・エラー後に保存できる', async page => {
+  const originalImage = await imageData(page, 'image/png', 40, 20);
+  const raw = html('<style>body{width:640px;height:400px}</style><p id="anchor">挿入位置</p>' +
+    '<img id="photo" width="40" height="20" src="' + originalImage + '">');
+  await loadPayload(page, 'clipboard-save.html', raw);
+  await pick(page, '#anchor', '挿入位置');
+  const chooser = page.waitForEvent('filechooser');
+  await click(page, 'imageInsertPick');
+  await (await chooser).setFiles([]);
+  await field(page, 'imageInsertFile').dispatchEvent('cancel');
+  assert.equal(await field(page, 'save').isEnabled(), true);
+  await choosePlacementImage(page, 40, 20);
+  assert.equal((await download(page, 'clipboard-save-edited.html')).toString(), raw);
+  assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      if (!this.type.startsWith('image/')) return read.call(this);
+      return new Promise(resolve => {
+        window.qaFinishImageRead = bytes => {
+          delete window.qaFinishImageRead;
+          resolve(bytes ? Uint8Array.from(bytes).buffer : read.call(this));
+        };
+      });
+    };
+    window.qaSaveAttempts = 0;
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download) window.qaSaveAttempts++;
+      click.call(this);
+    };
+  });
+  for (const [selector, error, bytes] of [
+    ['#anchor', null, null],
+    ['#photo', null, null],
+    ['#photo', /PNG・JPEG・WebP/, [1, 2, 3]],
+    ['#photo', /デコードできません/, [137, 80, 78, 71, 13, 10, 26, 10]],
+  ]) {
+    const before = await source(page);
+    if (selector === '#anchor') await pick(page, selector, '挿入位置');
+    else {
+      await clickPreviewPoint(page, selector);
+      await status(page, 'selKindText', /画像/);
+    }
+    await copyImageToClipboard(page, 60, 30);
+    const saves = await page.evaluate(() => window.qaSaveAttempts);
+    await page.keyboard.press('Control+v');
+    await page.waitForFunction(() => !!window.qaFinishImageRead);
+    assert.equal(await field(page, 'save').isDisabled(), true);
+    await field(page, 'save').dispatchEvent('click');
+    await field(page, 'zoomIn').focus();
+    await page.keyboard.press('Control+s');
+    await status(page, 'status', /画像の処理が完了してから保存/);
+    assert.equal(await page.evaluate(() => window.qaSaveAttempts), saves);
+    assert.equal(await source(page), before);
+    await page.evaluate(value => window.qaFinishImageRead(value), bytes);
+    await status(page, 'status', error ?? (selector === '#anchor' ? /画像を挿入しました/ : /画像を反映しました/));
+    const edited = await source(page);
+    if (error) assert.equal(edited, before);
+    else assert.notEqual(edited, before);
+    const saved = await download(page, 'clipboard-save-edited.html');
+    assert.equal(saved.toString(), edited);
+  }
+  await history(page, 2, 0);
+});
+
 async function main() {
   const os = require('node:os');
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name }) => smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
