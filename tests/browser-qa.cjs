@@ -3366,6 +3366,8 @@ test('81 狭い画面のコード欄と編集パネル・メニューの収ま�
       assert.equal(await reachable(page, 'code'), true, 'code box not reachable at ' + width + 'x' + height);
       assert.equal(await shown('.runBand'), true, 'JS band hidden at ' + width + 'x' + height);
       assert.equal(await reachable(page, 'zoomFit'), true, 'zoom hidden at ' + width + 'x' + height);
+      for (const id of ['addParagraph','imageInsertPick','imagePlacementPick','spacePlacementPick','spaceFlowPick'])
+        assert.equal(await inView(page,id),true,id+' hidden at '+width+'x'+height);
       if(width===800)assert.ok((await boxOf(page,'stage')).h>=100,'preview too short with both panels open');
       assert.equal(await field(page, 'previewColumn').evaluate((el) => el.scrollTop), 0);
     });
@@ -5062,7 +5064,9 @@ test('111 画像の範囲指定と他の編集操作の競合を取り消す', a
   const raw = staticDeck('<p id="anchor">既存の段落</p>', css);
   await paste(page, raw);
   await staticPage(page, 1, 3);
-  await click(page, 'pageNext');
+  // This case exercises competing edit operations, not the page button's
+  // pointer routing (covered by the other page-navigation cases).
+  await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
   const slide = preview(page).locator('.slide').nth(1);
   await choosePlacementImage(page, 40, 20);
@@ -6040,7 +6044,8 @@ async function chooseSpace(page, flow = false) {
 
 async function selectedSpace(page, count) {
   await until(async () => {
-    assert.equal(await preview(page).locator('[data-hpe-space="1"]').count(), count);
+    assert.equal(await preview(page).locator('[data-hpe-space="1"]').count(), count,
+      'Space count mismatch: '+await field(page,'status').innerText()+' / '+await field(page,'spaceStatus').textContent());
     assert.equal(await field(page, 'spacePanel').isVisible(), true);
     assert.equal(await field(page, 'spaceFields').isEnabled(), true);
   });

@@ -345,8 +345,12 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  main{grid-template-columns:var(--slide-column,0px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,48%);grid-template-areas:"slides preview" "inspector inspector"}
  body[data-panel-closed] main{grid-template-rows:minmax(0,1fr) 0}
  aside{border-left:0;border-top:1px solid var(--line-strong);box-shadow:0 -8px 24px rgb(20 30 45 / .12)}
- .editorToolbar{padding-inline:8px;flex-wrap:wrap}
+ .editorToolbar{padding-inline:8px;flex-wrap:wrap;gap:4px 8px}
+ .insertTools{padding-left:8px;gap:4px;min-width:0}
  .insertTools>span[aria-hidden]{display:none}
+ /* Keep the expanded insertion toolbar on one row in short PC windows. */
+ .insertTools button{width:34px;padding:0;flex:none}
+ .insertTools .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  /* The open code drawer shrinks and scrolls on its own, so it neither spills under the bottom sheet nor
     pushes the preview (with its JS-running band and zoom controls) out of the preview row. */
  #stageWrap{flex:1 0 auto;min-height:clamp(120px,46%,180px)}
@@ -496,6 +500,7 @@ SOFTWARE.
     </g>
   </symbol>
 <symbol id="i-space" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2"/></symbol>
+<symbol id="i-space-flow" viewBox="0 0 24 24"><path d="M4 3h16M4 21h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="4" y="7" width="16" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24">
     <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
   </symbol>
@@ -523,7 +528,7 @@ SOFTWARE.
   <input id="imageInsertFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
   <button id="imagePlacementPick" type="button" title="スライド上でドラッグした範囲に画像を挿入" aria-label="画像を範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg><span class="toolbarLabel">画像を範囲指定</span></button>
   <button id="spacePlacementPick" type="button" title="スライド上でドラッグして透明なスペースを配置" aria-label="スペースを範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">スペース</span></button>
-  <button id="spaceFlowPick" type="button" title="選択した段落の直後に空白を追加（ドラッグで寸法指定）" aria-label="段落の後に空白" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">段落の後に空白</span></button>
+  <button id="spaceFlowPick" type="button" title="選択した段落の直後に空白を追加（ドラッグで寸法指定）" aria-label="段落の後に空白" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space-flow"/></svg><span class="toolbarLabel">段落の後に空白</span></button>
   
 <input id="imagePlacementFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
  </div>
@@ -1870,7 +1875,8 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   }else if(change.phase==='render'&&change.insertion&&d.kind==='insertion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
    if(d.error){
     rejectTableChange(d.error==='placement-hidden'?'資料のCSSにより画像が表示されないため、挿入を中止しました。':
-     d.error==='placement'?'スライドや既存要素の配置を保ったまま'+change.label+(change.insertion.kind==='image'?'を挿入できません。':'を変更できません。'):
+     ['placement','placement-root','placement-box'].includes(d.error)?'スライドや既存要素の配置を保ったまま'+change.label+(change.insertion.kind==='image'?'を挿入できません。':'を変更できません。')+
+      (d.error==='placement-root'?'（スライドの照合）':d.error==='placement-box'?'（配置枠の寸法・表示条件）':''):
      d.error==='space'?'スライド内に'+change.label+'を挿入できる余白がありません。':
      d.error==='viewport'?'プレビューの寸法を確認できないため'+change.label+'の挿入を中止しました。':
       '挿入位置の寸法や'+change.label+'の収まりを確認できないため中止しました。');
@@ -2765,10 +2771,10 @@ function validScrollSnapshot(v){
   const {host,label}=selLabel,cell=name!=='表',r=el.getBoundingClientRect();
   label.textContent=name;label.style.cssText='display:block;white-space:nowrap;font:600 11.5px/18px system-ui,"Segoe UI","Yu Gothic UI",sans-serif;padding:0 7px;border-radius:4px;'+(cell?'background:#fff;color:#164c9e;border:1.5px solid #1d5fc4':'background:#1d5fc4;color:#fff;border:1.5px solid #1d5fc4');
   host.style.display='block';const s=1/selZoom,h=host.offsetHeight*s;host.style.transform='scale('+s+')';host.style.left=(r.left-2)+'px';host.style.top=Math.max(0,r.top-4-h)+'px'}
- let spaceOverlay=null;const spaceMarks=new Map(),spaceIds=candidates.filter(([,kind])=>kind==='space').map(([id])=>id);
+ let spaceOverlay=null,spaceMarksEnabled=false;const spaceMarks=new Map(),spaceIds=candidates.filter(([,kind])=>kind==='space').map(([id])=>id);
  function placeSpaceMarks(){
   if(trustedPreview||!spaceIds.length)return;
-  const enabled=mode==='edit'&&!placement,visible=new Set();
+  const enabled=spaceMarksEnabled&&mode==='edit'&&!placement,visible=new Set();
   if(enabled){
    const root=placementRoot(),canvas=root&&placementCanvas(root);
    if(canvas)for(const id of spaceIds){
@@ -3463,7 +3469,7 @@ function insertionFitLayout(element,phase,space=null){
    }
    function imagePlacementError(image,spec,space=null){
     const root=image.parentElement;
-    if(root!==placementRoot())return 'placement';
+    if(root!==placementRoot())return space?'placement-root':'placement';
     finishImageSizeTransitions(image);
     const canvas=placementCanvas(root),rect=image.getBoundingClientRect(),css=getComputedStyle(image),epsilon=1/32;
     const near=(a,b)=>Math.abs(a-b)<=epsilon;
@@ -3475,7 +3481,7 @@ function insertionFitLayout(element,phase,space=null){
      edges.some(side=>parseFloat(css['padding'+side])!==0||parseFloat(css['border'+side+'Width'])!==0)||!placementCanvas(image))||
      !near(rect.left-canvas.x,spec.left)||!near(rect.top-canvas.y,spec.top)||
      !near(rect.width,spec.width)||!near(rect.height,spec.height)||
-     rect.left<canvas.left-epsilon||rect.top<canvas.top-epsilon||rect.right>canvas.right+epsilon||rect.bottom>canvas.bottom+epsilon)return 'placement';
+     rect.left<canvas.left-epsilon||rect.top<canvas.top-epsilon||rect.right>canvas.right+epsilon||rect.bottom>canvas.bottom+epsilon)return space?'placement-box':'placement';
     if(!space&&placementIsHidden(image,rect,css))return 'placement-hidden';
 
     // Compare the same preview with and without the proposed edit. The
@@ -3672,6 +3678,9 @@ function insertionFitLayout(element,phase,space=null){
     send('table-checked',{seq:d.seq,markup:tableMarkup(d.id),position:scrollState()});return;
    }
    if(d.kind==='highlight'){
+    // The host sends highlights only for a ready preview. Never add editing
+    // overlays to a candidate whose layout is still being verified.
+    spaceMarksEnabled=true;
     const el=typeof d.id==='string'?originals.get(d.id):null;
     if(resizeDrag&&el!==resizeDrag.geometry.element)finishResize();
     targets.sel=el&&unique(d.id)===el?(Number.isInteger(d.node)?fragmentNode(el,d.node):el):null;
