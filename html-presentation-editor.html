@@ -780,12 +780,12 @@ let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted
 // Editing history and source difference: independent of UI / preview.
 function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
  const past=[],future=[];let bytes=0,lastGroup=null;
- const cost=v=>2*(v.removed.length+v.inserted.length)+64+(v.tablePath?.length||0)*8;
+ const cost=v=>2*(v.removed.length+v.inserted.length)+64+(v.tablePath?.length||0)*8+(v.removedElement?(v.removedElement.parentPath.length+1)*8:0);
  // Detach short slices from the large source string (preserve even lone UTF-16 surrogates).
  const copy=s=>JSON.parse(JSON.stringify(s));
- function delta(before,after,tablePath,pageReset){
+ function delta(before,after,tablePath,pageReset,removedElement){
   const d=diffRange(before,after);
-  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset};
+  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset,removedElement};
  }
  function trim(){while(past.length+future.length>maxEntries||bytes>maxBytes&&past.length+future.length>1){const list=past.length?past:future;if(!list.length)break;bytes-=cost(list.shift())}}
  function pop(list){const v=list.pop();bytes-=cost(v);return v}
@@ -801,16 +801,16 @@ function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
   if(!from.length)return null;
   const v=from.at(-1),next=apply(current,v,undo);
   from.pop();to.push(v); // The same delta moves; its retained byte cost is unchanged.
-  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;}
+  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;transition.removedElement=v.removedElement;}
   return next;
  }
  return {
   clear(){past.length=future.length=0;bytes=0;lastGroup=null},
-  commit(before,after,group=null,tablePath=null,pageReset=false){
+  commit(before,after,group=null,tablePath=null,pageReset=false,removedElement=null){
    if(before===after)return false;
    const merged=group!==null&&lastGroup===group&&past.length?past.at(-1):null;
    const initial=merged?apply(before,merged,true):before;
-   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset);
+   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset,removedElement);
    for(const entry of future)bytes-=cost(entry);future.length=0;
    if(merged)pop(past);
    if(v)push(past,v);
@@ -832,7 +832,7 @@ function diffRange(before,after){
  return {start,endA,endB}
 }
 const editHistory=makeHistory();
-function commitChange(next,group=null,tablePath=null,pageReset=false){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset);source=next;return true}
+function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset,removedElement);source=next;return true}
 // UI drafts are separate from the committed source. Textarea normalizes CRLF/CR to LF.
 const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let textTimer=null,codeTimer=null,textComposing=false,codeComposing=false,tableComposing=false,textGroup=null,codeGroup=null,groupCounter=0,lastTextInput=0,lastCodeInput=0,codeBase=null;
@@ -903,7 +903,7 @@ function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!
    $('pagePrev').disabled=pageLocked||pageState?.index===0;$('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
    syncSlideList(pageLocked);
    $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshInsertionControls();refreshSpaceControls();refreshDeleteControls();syncChrome();}
-function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK(true))return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
+function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK(true))return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=remapDeletionScroll(tableScrollPosition(previewScroll,transition.tablePath),transition.removedElement,direction==='undo');source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;endImagePlacement();const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
  for(const [id,v,end] of [['diffBefore',original,d.endA],['diffAfter',source,d.endB]]){
@@ -1879,6 +1879,10 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
      if(d.deleteError)throw Error(d.deleteError);
      Object.assign(change,patchObjectDeletion(change.before,change.target,change.deletion,d.space));
     }
+    if(change.deletion&&!change.insertion){
+     const {parentPath,elementIndex}=change.deletion;
+     change.removedElement={parentPath,elementIndex};
+    }
     const message=change.deletion?.object?change.label+'を削除しました。'+(change.insertion?'位置を維持するスペースに置き換えました。':''):
      change.deletion?(change.insertion?'スペースのサイズを変更しました。':'スペースを削除しました。'):
      change.insertion?.kind==='space'?(change.insertion.space.delete?'スペースを削除しました。':change.insertion.resize?'スペースのサイズを変更しました。':'スペースを挿入しました。右の［スペース］でサイズを調整できます。'):
@@ -1888,7 +1892,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
      (change.sizePairs?'表のサイズ':change.label)+'を反映しました。プレビューを再読み込みしました。';
     if(change.insertion&&!change.deletion)$(change.statusId).textContent='スライド内に'+change.label+'が収まるか確認しています。';
     change.expected=startPreview(change.next,message,
-     deletionScrollPosition(change),change.index);
+     remapDeletionScroll(tableScrollPosition(change.position,change.path),change.removedElement),change.index);
     if(change.deletion){
      frame.dataset.insertFit='deletion-base';
      layoutZoom();
@@ -1985,7 +1989,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     (change.sizePairs.some(([p,v])=>Math.abs(d.size[p]-parseFloat(v))>1/64)?'。既存CSSや表の内容により表示が指定と異なります。':'。')+(d.size.visualMismatch?' CSSの変形・拡縮により表示外寸がレイアウト寸法と異なります。':'')
    ):null;
    clearTimeout(change.timer);
-   commitChange(change.next,null,change.path);
+   commitChange(change.next,null,change.path,false,change.removedElement);
    rendered=source;pending=null;ready=true;
    delete frame.dataset.insertFit;
    clearSelection(sizeMessage||readyMessage);
@@ -2240,18 +2244,19 @@ function patchDesign(s,index,oldText,pairs){
   return {object,parentPath:path,childIndex:Array.prototype.indexOf.call(parent.childNodes,el),
    elementIndex:Array.prototype.indexOf.call(parent.children,el),originalMarkup:el.outerHTML};
  }
- function deletionScrollPosition(change){
-  const position=tableScrollPosition(change.position,change.path),d=change.deletion;
-  if(!d||change.insertion||!validScrollSnapshot(position))return position;
-  // Element paths after the removed sibling move by one. Preserve the
-  // scroll offsets of surviving containers even when their paths change.
+ function remapDeletionScroll(position,removedElement,restoring=false){
+  if(!removedElement||!validScrollSnapshot(position))return position;
+  const {parentPath,elementIndex}=removedElement,depth=parentPath.length;
+  // Undo inserts the old sibling back at the same child index. Positions
+  // come from the current preview, so scrolling after an edit also survives.
   return {...position,items:position.items.flatMap(item=>{
-   const depth=d.parentPath.length;
-   if(item.path.length<=depth||!d.parentPath.every((n,i)=>item.path[i]===n))return [item];
+   if(item.path.length<=depth||!parentPath.every((index,i)=>item.path[i]===index))return [item];
    const index=item.path[depth];
-   if(index===d.elementIndex)return [];
-   if(index<d.elementIndex)return [item];
-   const path=item.path.slice();path[depth]--;return [{...item,path}];
+   if(index<elementIndex)return [item];
+   if(index===elementIndex&&!restoring)return [];
+   const path=item.path.slice();
+   path[depth]+=restoring?1:-1;
+   return [{...item,path}];
   })};
  }
  function objectDeletionTarget(s,target){
@@ -2352,7 +2357,7 @@ function patchDesign(s,index,oldText,pairs){
   const closing=new RegExp('^</'+el.localName+'[\\t\\n\\f\\r ]*>','i').exec(source.slice(end));
   if(!closing)throw Error('スペースの終了タグを確認できません。');
   const adjacentText=previewEl.previousSibling?.nodeType===3&&previewEl.nextSibling?.nodeType===3;
-  if(adjacentText&&(!spec.replacement||previewEl.previousSibling.data.trim()||previewEl.nextSibling.data.trim()))
+  if(adjacentText&&!spec.replacement)
    throw Error('隣接するテキストの境界を安全に維持できないため中止しました。');
   const joinedText=adjacentText?previewEl.previousSibling.length:undefined;
   removePlacementNode(el);
@@ -3807,6 +3812,59 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      reply({space:deletionTargetLayout(el)});
     }catch(err){reply({deleteError:err.message})}
    }
+   function deletionExposesPaint(original,nodes,range){
+    const overlaps=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1/32&&
+     Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1/32;
+    const visiblePaint=(css)=>css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)!==0;
+    const generated=css=>visiblePaint(css)&&!['none','normal'].includes(css.content);
+    const effects=css=>css.boxShadow!=='none'||css.textShadow!=='none'||css.filter!=='none'||
+     css.backdropFilter&&css.backdropFilter!=='none'||css.outlineStyle!=='none'&&parseFloat(css.outlineWidth)>0;
+    const textBoxes=node=>{
+     range.selectNodeContents(node);
+     return Array.from(range.getClientRects());
+    };
+    const pseudoStyles=el=>['::before','::after'].map(pseudo=>getComputedStyle(el,pseudo));
+    const visibleTree=new Map();
+    function paintedTree(el){
+     if(!el)return true;
+     if(!visibleTree.has(el)){
+      const css=getComputedStyle(el);
+      visibleTree.set(el,css.display!=='none'&&css.contentVisibility!=='hidden'&&Number(css.opacity)!==0&&paintedTree(el.parentElement));
+     }
+     return visibleTree.get(el);
+    }
+    // CSSOM exposes the style of a pseudo-element, but not its paint bounds.
+    // Paint containment supplies a bound even for positioned pseudo-elements.
+    function paintBoundary(el){
+     for(let p=el;p;p=p.parentElement){
+      const css=getComputedStyle(p);
+      if(/(?:^| )(?:paint|content|strict)(?: |$)/.test(css.contain)&&css.overflowClipMargin==='0px')return p.getBoundingClientRect();
+     }
+     return null;
+    }
+    const originalStyle=getComputedStyle(original);
+    const uncertainOriginal=effects(originalStyle)||pseudoStyles(original).some(generated);
+    const removedBoxes=uncertainOriginal?[paintBoundary(original.parentElement)].filter(Boolean):
+     [original.getBoundingClientRect(),...(original.firstChild?.nodeType===Node.TEXT_NODE?textBoxes(original.firstChild):[])];
+    const canOverlap=box=>!!box&&(uncertainOriginal&&!removedBoxes.length||removedBoxes.some(r=>overlaps(r,box)));
+    const unboundedCanOverlap=el=>{
+     const boundary=paintBoundary(el);
+     return !boundary||canOverlap(boundary);
+    };
+    return nodes.some(node=>{
+     const text=node.nodeType===Node.TEXT_NODE,el=text?node.parentElement:node;
+     if(!paintedTree(el))return false;
+     if(text)return visiblePaint(getComputedStyle(el))&&textBoxes(node).some(canOverlap);
+     // An ancestor's regular background is part of the canvas below its
+     // children. Its generated content can be a separate overlapping layer.
+     if(pseudoStyles(el).some(generated)&&unboundedCanOverlap(el))return true;
+     const css=getComputedStyle(el);
+     if(el.contains(original)||!visiblePaint(css))return false;
+     if(effects(css)&&unboundedCanOverlap(el.parentElement))return true;
+     return (el.matches('img,svg,canvas,video,audio,iframe,input,textarea,select,button')||hasBoxDecoration(css))&&
+      Array.from(el.getClientRects()).some(canOverlap);
+    });
+   }
    async function checkDeletionFit(d){
     const reply=extra=>send('deletion-fit',{seq:d.seq,phase:d.phase,...extra});
     const {deletion,space}=d;
@@ -3876,20 +3934,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       if(deletion.object){
        const profile=deletionTargetLayout(original);
        if(Boolean(profile)!==Boolean(space)||spacerBox&&!same(spacerBox,box(original)))throw Error();
-       if(!space){
-        // Removing a positioned layer must not expose another foreground
-        // object that was underneath it.
-        const r=original.getBoundingClientRect();
-        for(const node of nodes){
-         const text=node.nodeType===Node.TEXT_NODE,el=text?node.parentElement:node;
-         if(el.contains(original)||!pageVisible(el)||
-          !text&&!el.matches('img,svg,canvas,video')&&!hasBoxDecoration(getComputedStyle(el)))continue;
-         if(text)range.selectNodeContents(node);
-         const boxes=text?range.getClientRects():el.getClientRects();
-         if(Array.from(boxes,b=>Math.min(b.right,r.right)-Math.max(b.left,r.left)>1/32&&
-          Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>1/32).some(Boolean))throw Error();
-        }
-       }
+       if(deletionExposesPaint(original,nodes,range))throw Error();
       }
       if(animating()||nodes.some((node,i)=>!same(after[i],measure(node))))throw Error();
      }finally{
