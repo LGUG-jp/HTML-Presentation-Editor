@@ -14,7 +14,7 @@
  --focus:#1d5fc4;
  /* former names kept for existing rules */
  --bg:var(--chrome);--warn:var(--pending);--warn-strong:var(--pending-fill);--warn-weak:var(--pending-weak);
- --radius:8px;--r-ctl:6px;--ctl:34px;--ctl-s:28px;--panel:clamp(288px,22vw,360px);--slides:clamp(150px,16vw,252px);
+ --radius:8px;--r-ctl:6px;--ctl:34px;--ctl-s:28px;--panel:clamp(288px,22vw,360px);--slides:clamp(150px,16vw,252px);--folded-panel:36px;
  --shadow-pop:0 6px 24px rgb(20 30 45 / .14),0 1px 3px rgb(20 30 45 / .08);
  color-scheme:light}
 *{box-sizing:border-box}
@@ -85,10 +85,17 @@ body[data-panel-closed][data-any-dirty] .pendDot{display:block}
 .insertTools>span[aria-hidden]{margin-right:4px;color:var(--muted)}
 main{display:grid;grid-template-columns:var(--slide-column,0px) minmax(0,1fr) var(--inspector-column,var(--panel));grid-template-areas:"slides preview inspector";min-height:0;position:relative}
 main[data-slides-open]{--slide-column:var(--slides)}
-body[data-panel-closed] main{--inspector-column:0px}
+main[data-slides-folded]{--slide-column:var(--folded-panel)}
+body[data-panel-closed] main{--inspector-column:var(--folded-panel)}
 body[data-panel-closed] #inspector{display:none}
+.foldRail{display:flex;align-items:center;flex-direction:column;min-width:0;min-height:0;padding:9px 3px 0;background:var(--surface)}
+#slideFoldRail{grid-area:slides;border-right:1px solid var(--line-strong)}
+#inspectorFoldRail{grid-area:inspector;border-left:1px solid var(--line-strong)}
+.foldRail button{flex:none;width:var(--ctl-s);height:var(--ctl-s);padding:0}
+.foldRail button .pendDot{top:2px;right:2px}
+#slidesClose{order:-1}
 #slideRail{grid-area:slides;min-height:0;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line-strong)}
-.slideHead{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:6px 12px;border-bottom:1px solid var(--line);gap:8px}
+.slideHead{display:flex;align-items:center;justify-content:flex-start;min-height:46px;padding:6px 12px;border-bottom:1px solid var(--line);gap:8px}
 .slideHead h2,.inspHead h2{font-size:15px;margin:0}
 #slideActions{border-top:1px solid var(--line);padding:8px 10px;margin-top:auto}
 #pageDelete{width:100%}
@@ -150,9 +157,6 @@ body[data-notice] .banner{display:flex}
 .zoom #zoomFit .ic{width:19px;height:19px}
 #zoomLevel{height:26px;padding:0 2px;border:0;border-radius:6px;background:transparent;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-2);cursor:pointer}
 #zoomLevel:hover{background:var(--sunk)}
-#panelTab{display:none;color:var(--text-2);font-size:12px}
-#panelTab .pendDot{position:static;box-shadow:none}
-body[data-panel-closed] #panelTab{display:inline-flex}
 /* Code drawer */
 #codePanel{flex:none;background:var(--surface);border-top:1px solid var(--line-strong)}
 #codePanel>summary{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;cursor:pointer;font-size:12px;font-weight:600;color:var(--text-2);list-style:none;user-select:none}
@@ -389,7 +393,9 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  header nav{flex-wrap:wrap;width:100%;gap:4px}
  .file{flex:1 1 120px;max-width:none}
  main{grid-template-columns:var(--slide-column,0px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,48%);grid-template-areas:"slides preview" "inspector inspector"}
- body[data-panel-closed] main{grid-template-rows:minmax(0,1fr) 0}
+ body[data-panel-closed] main{grid-template-rows:minmax(0,1fr) var(--folded-panel)}
+ #inspectorFoldRail{flex-direction:row;justify-content:flex-end;padding:3px 8px;border-left:0;border-top:1px solid var(--line-strong)}
+ #panelTab .ic,#panelClose .ic{transform:rotate(90deg)}
  aside{border-left:0;border-top:1px solid var(--line-strong);box-shadow:0 -8px 24px rgb(20 30 45 / .12)}
  /* The open code drawer shrinks and scrolls on its own, so it neither spills under the bottom sheet nor
     pushes the preview (with its JS-running band and zoom controls) out of the preview row. */
@@ -412,8 +418,8 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  #stageWrap{min-height:clamp(180px,56%,196px)}
 }
 @media (max-width:600px){
- main[data-slides-open]{--slide-column:0px}
- #slideRail{position:absolute;inset:0 auto 0 0;z-index:5;width:var(--slides);box-shadow:var(--shadow-pop)}
+ main[data-slides-open]{--slide-column:var(--folded-panel)}
+ #slideRail{position:relative;z-index:5;width:var(--slides);box-shadow:var(--shadow-pop)}
  .editorToolbar{gap:4px}
  .insertTools{padding-left:4px;gap:4px}
  .editorToolbar button{font-size:12px;padding-inline:6px}
@@ -556,7 +562,7 @@ SOFTWARE.
   <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><span class="menuWrap"><button id="moreButton" class="icon" title="その他の操作（原本に戻す）" aria-label="その他の操作" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button><div id="moreMenu" class="menu" role="menu" aria-label="その他の操作" hidden><button id="reset" class="danger" role="menuitem" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>原本に戻す<span class="menuNote">元に戻すで復元できます</span></button></div></span></div>
   <span class="grow"></span>
   <div class="seg" role="group" aria-label="資料のJavaScript" title="資料のJavaScript。通常は停止。信頼できる資料だけ実行してください。"><span class="segLabel" aria-hidden="true">資料のJS</span><button id="safe" aria-pressed="true" title="通常編集（資料のJSを停止）"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="lbl">停止</span></button><button id="trusted" aria-pressed="false" title="資料のJSを実行（信頼できる資料のみ）"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">実行</span></button></div>
-  <div class="group" role="group" aria-label="表示"><button id="codeToggle" class="icon ghost" aria-pressed="false" aria-controls="codePanel" title="HTMLソース欄を開く・閉じる" aria-label="HTMLソース欄"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="panelToggle" class="icon ghost tgl" aria-pressed="true" aria-controls="inspector" title="編集パネルを開く・閉じる" aria-label="編集パネル"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg><span class="pendDot" title="未反映の入力があります"></span></button></div>
+  <div class="group" role="group" aria-label="表示"><button id="codeToggle" class="icon ghost" aria-pressed="false" aria-controls="codePanel" title="HTMLソース欄を開く・閉じる" aria-label="HTMLソース欄"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="panelToggle" class="icon ghost tgl" aria-pressed="true" aria-controls="inspector" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg><span class="pendDot" title="未反映の入力があります"></span></button></div>
   <button id="save" class="primary" title="別のファイルとしてダウンロード（Ctrl+S。プレビューをクリックした直後は、右の編集欄などを一度クリックしてから）"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-save"/></svg>保存</button>
  </nav>
 </header>
@@ -576,11 +582,11 @@ SOFTWARE.
  </div>
  <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
  <button id="fullscreenOpen" class="ghost" type="button" aria-controls="stageWrap" title="全画面プレビューで資料の見た目を確認（参考表示）"><svg class="ic" aria-hidden="true"><use href="#i-fullscreen"/></svg><span class="toolbarLabel">全画面プレビュー</span></button>
- <button id="panelTab" type="button" aria-controls="inspector" title="編集パネルを開く"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg><span class="toolbarLabel">編集パネル</span><span class="pendDot" title="未反映の入力があります"></span></button>
 </div>
 <main>
+ <div id="slideFoldRail" class="foldRail" hidden><button id="slidesTab" type="button" class="icon" aria-controls="slideRail" aria-expanded="false" title="スライド一覧を展開" aria-label="スライド一覧を展開"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
  <nav id="slideRail" aria-labelledby="slidesHeading" hidden>
-  <div class="slideHead"><h2 id="slidesHeading">スライド</h2><button id="slidesClose" type="button" class="icon" title="スライド一覧を閉じる" aria-label="スライド一覧を閉じる" aria-controls="slideRail"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button></div>
+  <div class="slideHead"><h2 id="slidesHeading">スライド</h2><button id="slidesClose" type="button" class="icon" title="スライド一覧を折りたたむ" aria-label="スライド一覧を折りたたむ" aria-controls="slideRail" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button></div>
   <ol id="slideList"></ol>
   <div id="slideActions"><button id="pageDelete" class="danger" type="button" aria-haspopup="dialog" aria-describedby="pageDeleteHint" disabled>ページを削除</button><p id="pageDeleteHint" hidden></p></div>
  </nav>
@@ -603,7 +609,7 @@ SOFTWARE.
   </div></details>
  </div>
  <aside id="inspector" aria-labelledby="inspectorHeading">
-   <div class="inspHead"><h2 id="inspectorHeading">編集パネル</h2><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="panelClose" type="button" class="icon" title="編集パネルを閉じる" aria-label="編集パネルを閉じる" aria-controls="inspector"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+   <div class="inspHead"><h2 id="inspectorHeading">編集パネル</h2><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="panelClose" type="button" class="icon" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-controls="inspector" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
    <p id="moveStatus" class="msg" role="status" hidden></p>
    <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><div class="emptyBody"><p id="emptyTitle">プレビューで直したい文字・画像・表をクリック</p><p id="emptyReason" class="msg" hidden></p><div class="row emptyActions"><button id="emptyOpen" type="button" hidden><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg>開く</button><button id="emptyPaste" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>貼り付け</button><button id="emptyOpenCode" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソースを開く</button><button id="emptyStopJs" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>JSを停止</button></div></div>
@@ -760,6 +766,7 @@ SOFTWARE.
    <p id="lineStatus" class="msg" role="status" aria-live="polite"></p>
   </section>
  </aside>
+ <div id="inspectorFoldRail" class="foldRail" hidden><button id="panelTab" class="icon tgl" type="button" aria-controls="inspector" aria-expanded="false" title="編集パネルを展開" aria-label="編集パネルを展開"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg><span class="pendDot" aria-hidden="true"></span></button></div>
 </main>
 <footer><p id="status" role="status" aria-live="polite">準備中</p><p id="editState" aria-live="polite"></p><span class="jsChip" title="資料のJavaScriptの状態"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="off">JS停止中</span><span class="on">JS実行中</span></span></footer>
 <dialog id="helpDialog" aria-labelledby="helpTitle">
@@ -776,7 +783,7 @@ SOFTWARE.
    <ul><li>段落を選んで［画像を挿入］を押すと、その直後に画像を挿入できます。［画像を範囲指定］では画像ファイルを選び、ページ上で枠をドラッグします。PNG・JPEG・WebPに対応します。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
   </section>
   <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
-   <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>対応する表ではセルの文章や罫線、行・列、表の大きさを編集できます。編集パネルに表示される操作を利用してください。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
+   <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>スライド一覧と編集パネルの矢印ボタンで、それぞれ独立して折りたたみ・展開できます。折りたたんだ側の端に展開ボタンが残り、編集中の選択や未反映の入力は保持されます。狭い画面では編集パネルの操作ボタンは下部に表示されます。</li><li>対応する表ではセルの文章や罫線、行・列、表の大きさを編集できます。編集パネルに表示される操作を利用してください。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
   </section>
   <section aria-labelledby="helpKeys"><h3 id="helpKeys">履歴・キー操作</h3>
    <ul><li><kbd>Ctrl</kbd>+<kbd>Z</kbd>：元に戻す／<kbd>Ctrl</kbd>+<kbd>Y</kbd>：やり直す。履歴は最大20件で、変更量によっては少なくなります。</li><li><kbd>Ctrl</kbd>+<kbd>S</kbd>：保存。プレビュー内から効かない場合は、編集欄などにフォーカスを移してから操作してください。</li><li><kbd>Esc</kbd>：範囲指定や文章の直接編集を取り消す、またはヘルプを閉じる。</li><li>入力欄ではブラウザー標準のキー操作が優先される場合があります。</li></ul>
@@ -6199,12 +6206,18 @@ function setInteractionMode(mode){
  },{root:slideList});
  function syncSlideList(locked){
   const available=!trusted&&!!pageState,open=available&&slidesExpanded;
+  const folded=available&&!open,foldRail=$('slideFoldRail'),tab=$('slidesTab');
+  const restoreFocus=!available&&(slideRail.contains(document.activeElement)||foldRail.contains(document.activeElement));
   slideRail.hidden=!open;
+  foldRail.hidden=!folded;
   slideRail.parentElement.toggleAttribute('data-slides-open',open);
+  slideRail.parentElement.toggleAttribute('data-slides-folded',folded);
   slidesToggle.setAttribute('aria-expanded',String(open));
-  slidesToggle.disabled=!available||!!pending||!!pageRequest;
-  slidesToggle.title=available?'スライド一覧を開く・閉じる':'対応する静的スライドを開くと使えます';
-  $('slidesClose').disabled=!!pending||!!pageRequest;
+  slidesToggle.disabled=locked;
+  slidesToggle.title=available?(open?'スライド一覧を折りたたむ':'スライド一覧を展開'):'対応する静的スライドを開くと使えます';
+  slidesToggle.setAttribute('aria-label',slidesToggle.title);
+  $('slidesClose').disabled=tab.disabled=locked;
+  if(restoreFocus)$('stage').focus({preventScroll:true});
   const signature=available?pageState.signature:null;
   if(signature!==slideSignature){
    thumbObserver.disconnect();
@@ -6358,13 +6371,15 @@ function setInteractionMode(mode){
    if(slide)fitThumbnail(mini,slide);
   }
  }).observe(slideRail);
- function setSlides(open){
+ function setSlides(open,edge=false){
+  if(slidesToggle.disabled)return;
   slidesExpanded=open;
-  syncSlideList(!ready||!!pending||!!pageRequest||textComposing||codeComposing||tableComposing||rangeColorComposing||!!imageReading);
-  (open?slideButtons[pageState?.index]:slidesToggle)?.focus();
+  syncSlideList(false);
+  (edge?$(open?'slidesClose':'slidesTab'):slidesToggle).focus({preventScroll:true});
  }
  slidesToggle.onclick=()=>setSlides(slideRail.hidden);
- $('slidesClose').onclick=()=>setSlides(false);
+ $('slidesClose').onclick=()=>setSlides(false,true);
+ $('slidesTab').onclick=()=>setSlides(true,true);
  $('safe').onclick=requestStopJS;
  $('trusted').onclick=()=>{if(!pending&&!pageRequest&&!textComposing&&!codeComposing&&!tableComposing&&!trusted&&discardDraftOK(true)&&confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。')){pageState=null;trusted=true;render()}};
 $('reset').onclick=()=>{
@@ -6637,14 +6652,37 @@ $('emptyOpen').onclick=()=>$('open').click();$('emptyPaste').onclick=()=>$('past
 $('emptyOpenCode').onclick=()=>{$('codePanel').open=true;$('code').focus()};
 $('imagePick').onclick=()=>$('imageFile').click();
 // Display state for the panel, code drawer and menu.
+function panelLayoutLocked(){return !!pending||!!pageRequest||textComposing||codeComposing||tableComposing||rangeColorComposing}
 function syncLayout(){const b=document.body.dataset,open=!('panelClosed' in b);
- if(textDirty()||designDirty()||imageDirty()||tableDirty()||tableSizeDirty())b.anyDirty='';else delete b.anyDirty;
- $('panelToggle').setAttribute('aria-pressed',String(open));$('panelToggle').setAttribute('aria-expanded',String(open));
+ const dirty=textDirty()||designDirty()||imageDirty()||tableDirty()||tableSizeDirty();
+ if(dirty)b.anyDirty='';else delete b.anyDirty;
+ $('inspectorFoldRail').hidden=open;
+ const toggle=$('panelToggle'),tab=$('panelTab'),locked=panelLayoutLocked();
+ toggle.setAttribute('aria-pressed',String(open));toggle.setAttribute('aria-expanded',String(open));
+ toggle.disabled=tab.disabled=$('panelClose').disabled=locked;
+ const suffix=dirty&&!open?'（未反映の入力あり）':'';
+ toggle.title=(open?'編集パネルを折りたたむ':'編集パネルを展開')+suffix;
+ toggle.setAttribute('aria-label',toggle.title);
+ tab.title='編集パネルを展開'+suffix;tab.setAttribute('aria-label',tab.title);
  $('codeToggle').setAttribute('aria-pressed',String($('codePanel').open));$('codeToggle').setAttribute('aria-expanded',String($('codePanel').open));
 }
-function setPanel(open,focus){if(open)delete document.body.dataset.panelClosed;else document.body.dataset.panelClosed='';syncLayout();if(focus)$(focus).focus()}
+let foldedPanelScroll=null;
+function setPanel(open,focus){
+ if(panelLayoutLocked())return;
+ const inspector=$('inspector');
+ if(open){
+  delete document.body.dataset.panelClosed;
+  if(foldedPanelScroll)inspector.scrollTop=foldedPanelScroll.key===panelSelection&&foldedPanelScroll.session===session?foldedPanelScroll.top:0;
+  foldedPanelScroll=null;
+ }else{
+  foldedPanelScroll={key:panelSelection,session,top:inspector.scrollTop};
+  document.body.dataset.panelClosed='';
+ }
+ syncLayout();
+ if(focus)$(focus).focus({preventScroll:true});
+}
 $('panelToggle').onclick=()=>setPanel('panelClosed' in document.body.dataset);
-$('panelClose').onclick=()=>setPanel(false,'panelToggle');
+$('panelClose').onclick=()=>setPanel(false,'panelTab');
 $('panelTab').onclick=()=>setPanel(true,'panelClose');
 $('codeToggle').onclick=()=>{$('codePanel').open=!$('codePanel').open};
 $('codePanel').addEventListener('toggle',syncLayout);

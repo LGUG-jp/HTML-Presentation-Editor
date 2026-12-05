@@ -3237,7 +3237,7 @@ test('76 パネル・コード欄の開閉・未反映の保持・プレビュ�
   const raw = uiDeck;
   await paste(page, raw);
   await pick(page, '#title', '業務改善報告');
-  const open = await boxOf(page, 'stage');
+  const open = await boxOf(page, 'stage'), panelWidth = (await boxOf(page, 'inspector')).w;
   assert.equal(await field(page, 'panelToggle').getAttribute('aria-pressed'), 'true');
   assert.equal(await field(page, 'panelTab').isVisible(), false);
   // Close from the toolbar: the preview takes the panel's width.
@@ -3245,7 +3245,11 @@ test('76 パネル・コード欄の開閉・未反映の保持・プレビュ�
   assert.equal(await page.evaluate(() => 'panelClosed' in document.body.dataset), true);
   assert.equal(await field(page, 'inspector').isVisible(), false);
   assert.equal(await field(page, 'panelToggle').getAttribute('aria-pressed'), 'false');
-  await until(async () => assert.ok((await boxOf(page, 'stage')).w >= open.w + 300, 'stage did not widen'));
+  await until(async () => {
+    const rail = await boxOf(page, 'inspectorFoldRail');
+    assert.equal(rail.w,36);
+    assert.ok(Math.abs((await boxOf(page, 'stage')).w-open.w-panelWidth+rail.w)<=1,'stage did not reclaim the panel width');
+  });
   assert.equal(await field(page, 'panelTab').isVisible(), true);
   // Reopen from the edge tab: focus goes to the panel's close button.
   await click(page, 'panelTab');
@@ -3255,7 +3259,7 @@ test('76 パネル・コード欄の開閉・未反映の保持・プレビュ�
   // An unapplied value survives closing the panel and is signalled outside it.
   await field(page, 'fontSize').fill('40');
   await click(page, 'panelClose');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'panelToggle');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'panelTab');
   assert.equal(await page.locator('#panelToggle .pendDot').isVisible(), true);
   assert.equal(await page.locator('#panelTab .pendDot').isVisible(), true);
   assert.equal(await source(page), raw);
@@ -4881,8 +4885,11 @@ test('104 スライド一覧の描画・移動・開閉と未反映入力の保�
   await click(page, 'slidesClose');
   assert.equal(await field(page, 'slideRail').isVisible(), false);
   assert.equal(await field(page, 'slidesToggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(await field(page, 'slidesTab').isVisible(),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'slidesTab');
   assert.equal(await cards.locator('iframe').count(), 0);
-  await click(page, 'slidesToggle');
+  await click(page, 'slidesTab');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'slidesClose');
   assert.equal(await cards.nth(2).getAttribute('aria-current'), 'page');
   await click(page, 'pageNext');
   await staticPage(page, 4, 14);
@@ -8476,9 +8483,91 @@ test('176 不透明度のパーセント表示・スライダー・未反映と�
   assert.deepEqual(await download(page,'pasted_編集済.html'),Buffer.from(edited));
 });
 
+
+test('177 左右パネルの独立した折りたたみ・展開と入力保持', async page => {
+  await page.setViewportSize({width:1366,height:768});
+  const raw=staticDeck('<p id="anchor">編集対象の文章</p>');
+  await paste(page,raw);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  await field(page,'zoomLevel').selectOption('1');
+  await pick(page,'#anchor','編集対象の文章');
+  await field(page,'zoomLevel').selectOption('0.5');
+  await field(page,'fontSize').fill('40');
+  const snapshot=()=>page.evaluate(()=>({session,revision:pageRevision,selection:selected?.id,
+    page:pageState?.index,draft:document.getElementById('fontSize').value,source,
+    zoom:document.getElementById('zoomLevel').value}));
+  const original=await snapshot();
+  const stage0=await boxOf(page,'stage'), leftWidth=(await boxOf(page,'slideRail')).w,
+    rightWidth=(await boxOf(page,'inspector')).w;
+  await field(page,'slidesClose').press('Enter');
+  assert.equal(await field(page,'slideRail').isVisible(),false);
+  assert.equal(await field(page,'inspector').isVisible(),true);
+  assert.equal(await field(page,'slidesTab').getAttribute('aria-expanded'),'false');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'slidesTab');
+  await until(async()=>assert.ok(Math.abs((await boxOf(page,'stage')).w-stage0.w-leftWidth+36)<=1));
+  await field(page,'panelClose').press('Enter');
+  assert.equal(await field(page,'inspector').isVisible(),false);
+  assert.equal(await field(page,'slidesTab').isVisible(),true);
+  assert.equal(await field(page,'panelTab').isVisible(),true);
+  assert.match(await field(page,'panelTab').getAttribute('aria-label'),/未反映/);
+  assert.equal(await page.locator('#panelTab .pendDot').isVisible(),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'panelTab');
+  await until(async()=>{
+    const stage=await boxOf(page,'stage'), f=await frameBox(page);
+    assert.ok(Math.abs(stage.w-stage0.w-leftWidth-rightWidth+72)<=1);
+    assert.equal(f.w,Math.floor(stage.w/0.5));
+  });
+  assert.deepEqual(await snapshot(),original);
+  await field(page,'slidesTab').press('Enter');
+  assert.equal(await field(page,'slideRail').isVisible(),true);
+  assert.equal(await field(page,'inspector').isVisible(),false);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'slidesClose');
+  assert.equal(await page.locator('#slideList button[aria-current="page"]').getAttribute('data-index'),'1');
+  await field(page,'panelTab').press('Enter');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'panelClose');
+  await until(async()=>assert.equal((await boxOf(page,'stage')).w,stage0.w));
+  assert.deepEqual(await snapshot(),original);
+  // At narrow widths the inspector is a bottom sheet; its reopen button
+  // remains at the bottom, while the slide list remains on the left.
+  for(const [width,height] of [[760,900],[390,844]]){
+    await page.setViewportSize({width,height});
+    await click(page,'slidesClose');
+    assert.equal(await reachable(page,'slidesTab'),true);
+    const before=(await boxOf(page,'stage')).h;
+    await click(page,'panelClose');
+    await until(async()=>{
+      const stage=await boxOf(page,'stage'), rail=await boxOf(page,'inspectorFoldRail');
+      assert.equal(rail.h,36);
+      assert.ok(rail.y>=stage.bottom-1);
+      assert.ok(stage.h>before);
+      assert.equal(await reachable(page,'panelTab'),true);
+      assert.equal(await reachable(page,'slidesTab'),true);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    });
+    assert.deepEqual(await snapshot(),original);
+    await click(page,'panelTab');
+    await click(page,'slidesTab');
+    assert.equal(await field(page,'inspector').isVisible(),true);
+    assert.equal(await field(page,'slideRail').isVisible(),true);
+  }
+  await page.setViewportSize({width:1366,height:768});
+  assert.deepEqual(await snapshot(),original);
+  await click(page,'styleClear');
+  await history(page,0,0);
+  assert.equal(await source(page),raw);
+  await click(page,'slidesClose');
+  await paste(page,html('<p>単一ページの資料</p>'));
+  assert.equal(await field(page,'slideFoldRail').isVisible(),false);
+  assert.equal(await field(page,'slideRail').isVisible(),false);
+  assert.equal(await field(page,'slidesToggle').isDisabled(),true);
+});
+
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
