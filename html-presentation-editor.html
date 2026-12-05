@@ -1187,8 +1187,15 @@ function selectionKind(el){
   if(!blockTags.has(el?.tagName))return false;
   if((slots??fragmentIndexes(el)).length)return true;
   // Partial formatting can leave a paragraph or list item with only decorated children.
-  return !trusted&&el.matches(formatBlockSelector)&&el.closest('body')&&!el.closest(excluded+',svg,math')&&
-   el.children.length>0&&el.textContent.trim()!==''&&Array.from(el.querySelectorAll('*')).every(child=>child.matches(formatInlineSelector));
+  if(trusted||!el.matches(formatBlockSelector)||!el.closest('body')||el.closest(excluded+',svg,math')||
+   !el.children.length||!el.textContent.trim())return false;
+  if(Array.from(el.querySelectorAll('*')).every(child=>child.matches(formatInlineSelector)))return true;
+  // A list item's own inline text may become entirely wrapped after formatting.
+  // Keep the parent selectable without mistaking a nested list's text for its own.
+  if(el.localName!=='li')return false;
+  const own=Array.from(el.children).filter(child=>!child.matches('ul,ol'));
+  return own.some(child=>child.textContent.trim())&&own.every(child=>child.matches(formatInlineSelector)&&
+   Array.from(child.querySelectorAll('*')).every(descendant=>descendant.matches(formatInlineSelector)));
  }
  function targetKind(el,slots){return selectionKind(el)??(blockKind(el,slots)?'block':null)}
  // Raw spans are only candidates. Batch probes insert distinct markers without changing

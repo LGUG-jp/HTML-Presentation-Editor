@@ -7218,7 +7218,8 @@ test('159 箇条書きの部分装飾・入れ子・マーカーの保護',async
    '#counter span {counter-increment:list-item 5}</style>'+
    '<ul><li id="plain">before words after</li><li id="sibling">other item</li></ul>'+
    '<ol start="3"><li id="outer">outer words after<ul><li id="inner"><strong>HEAD</strong> tail</li></ul></li>'+
-   '<li id="risk">before words after</li><li id="counter">before words after</li></ol>');
+   '<li id="risk">before words after</li><li id="counter">before words after</li>'+
+   '<li id="whole">whole item<ul><li id="child">nested item</li></ul></li></ol>');
   await paste(page,raw);
   await dragFormatRange(page,['#plain',0,7],['#sibling',0,3]);
   await status(page,'status',/同じひとまとまり/);
@@ -7275,6 +7276,18 @@ test('159 箇条書きの部分装飾・入れ子・マーカーの保護',async
   assert.equal(await preview(page).locator('#plain > span').textContent(),'words');
   assert.equal(await preview(page).locator('#inner strong > span').textContent(),'EA');
   assert.equal(await preview(page).locator('ol').getAttribute('start'),'3');
+  // Wrapping all of the parent's own text must not remove its existing
+  // whole-item selection path just because it also has a nested list.
+  await dragFormatRange(page,['#whole',0,0],['#whole',0,'whole item'.length]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await history(page,1,0);
+  assert.match(await source(page),/<li id="whole"><span style="[^"]+">whole item<\/span><ul><li id="child">nested item<\/li><\/ul><\/li>/);
+  await field(page,'selectionPath').getByRole('button',{name:'箇条書き',exact:true}).click();
+  await status(page,'stylePanelLabel',/^文字・デザイン$/);
+  assert.equal(await preview(page).locator('#child').evaluate(el=>getComputedStyle(el).fontWeight),'400');
+  await history(page,1,0);
 });
 
 async function main() {
