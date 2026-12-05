@@ -4841,7 +4841,7 @@ test('107 通常倍率では収まらない段落の追加を縮小表示中に�
   const raw = staticDeck('<p id="anchor">選んだ段落</p><p>残す段落</p>', css);
   await paste(page, raw);
   await staticPage(page, 1, 3);
-  await click(page, 'pageNext');
+  await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
   await field(page, 'zoomLevel').selectOption('0.5');
   await until(async () => {
@@ -7053,21 +7053,29 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
   await status(page,'referenceCaption',/参考表示/);
   const slide=preview(page).locator('section.slide:visible');
   await until(async()=>{
-    const view=await field(page,'stage').boundingBox(),box=await slide.boundingBox();
-    assert.ok(box&&view);
-    assert.ok(Math.abs(box.width/box.height-16/9)<.01);
-    assert.ok(box.x>=view.x-1&&box.y>=view.y-1);
-    assert.ok(box.x+box.width<=view.x+view.width+1&&box.y+box.height<=view.y+view.height+1);
+    // A sandboxed iframe can report its bounds in a separate renderer's
+    // coordinates. Map its local rectangle through the iframe's CSS scale.
+    const rect=await slide.evaluate(el=>el.getBoundingClientRect().toJSON());
+    const [view,start,end]=await Promise.all([
+      field(page,'stage').boundingBox(),
+      previewClientPoint(page,{x:rect.left,y:rect.top}),
+      previewClientPoint(page,{x:rect.right,y:rect.bottom})
+    ]);
+    const detail=JSON.stringify({view,start,end,rect});
+    assert.ok(Math.abs((end.x-start.x)/(end.y-start.y)-16/9)<.01,detail);
+    assert.ok(start.x>=view.x-1&&start.y>=view.y-1,detail);
+    assert.ok(end.x<=view.x+view.width+1&&end.y<=view.y+view.height+1,detail);
     assert.equal(await preview(page).locator('hpe-mark:visible').count(),0);
   });
-  await preview(page).locator('#p2').dblclick();
+  await doubleClickText(page,'#p2');
   assert.equal(await field(page,'directTextDialog').isVisible(),false);
   await page.keyboard.press('ArrowRight');
   await staticPage(page,3,3);
   assert.equal(await field(page,'pageNext').isDisabled(),true);
   await click(page,'pagePrev');
   await staticPage(page,2,3);
-  await preview(page).locator('#p2').click();
+  const textPoint=await directTextPoint(page,'#p2');
+  await page.mouse.click(textPoint.x,textPoint.y);
   await page.keyboard.press('ArrowRight');
   await staticPage(page,3,3);
   await page.keyboard.press('Escape');
