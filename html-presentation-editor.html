@@ -1970,6 +1970,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     d.permit!==grant.permit||d.id!==selected.id)return;
   if(d.kind==='move-availability'){
    if(moveSelection())setMoveStatus(d.reason==='flow'?'段落に沿う配置です。自由配置した要素を選ぶと移動できます。':
+    d.reason==='pseudo'?'疑似要素の表示範囲を確認できないため、移動できません。':
     d.reason==='layout'?'この要素の配置を確認できないため、移動できません。':'');
    return;
   }
@@ -2153,6 +2154,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   }else if(change.phase==='render'&&change.insertion&&d.kind==='insertion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
    if(d.error){
     rejectTableChange(d.error==='move-overlap'?'ほかの内容と重なるため、移動を中止しました。':
+     d.error==='move-pseudo'?'疑似要素の表示範囲を確認できないため、移動を中止しました。':
      change.insertion.placement?.move?'ページ内で周囲の表示や対象の寸法を保てないため、移動を中止しました。':
      d.error==='placement-text'?'テキストが枠に収まりません。文章を短くするか、広い枠を指定してください。':
      d.error==='placement-hidden'?'資料のCSSにより'+change.label+'が表示されないため、挿入を中止しました。':
@@ -3345,11 +3347,13 @@ let insertionTarget=null,lastGuide='';
   if(root&&root!==document.body&&document.body.contains(root))return root;
   return document.body.querySelector('.slide,.page')?null:document.body;
  }
- function placementCanvas(root){
+ function placementCanvas(root,includeBorder=false){
   if(!pageVisible(root))return null;
   const r=root.getBoundingClientRect(),style=getComputedStyle(root);
   const x=r.left+parseFloat(style.borderLeftWidth),y=r.top+parseFloat(style.borderTopWidth);
-  let left=x,top=y,right=r.right-parseFloat(style.borderRightWidth),bottom=r.bottom-parseFloat(style.borderBottomWidth);
+  let left=includeBorder?r.left:x,top=includeBorder?r.top:y;
+  let right=includeBorder?r.right:r.right-parseFloat(style.borderRightWidth);
+  let bottom=includeBorder?r.bottom:r.bottom-parseFloat(style.borderBottomWidth);
   for(let el=root;el;el=el.parentElement){
    const css=getComputedStyle(el);
    if([css.transform,css.scale,css.rotate,css.translate,css.perspective,css.offsetPath,css.clipPath,css.maskImage].some(v=>v&&v!=='none')||
@@ -3360,7 +3364,9 @@ let insertionTarget=null,lastGuide='';
    if(el===root&&(el.scrollLeft||el.scrollTop))return null;
    // The document viewport is applied only when drawing, not when
    // verifying a saved position on a slide wider than the preview.
-   if(el===document.documentElement||el===document.body&&css.overflowX==='visible'&&css.overflowY==='visible')continue;
+   // The object's own overflow clips its contents. Its border stays visible.
+   if((includeBorder&&el===root)||el===document.documentElement||
+    el===document.body&&css.overflowX==='visible'&&css.overflowY==='visible')continue;
    const box=el.getBoundingClientRect(),cx=box.left+el.clientLeft,cy=box.top+el.clientTop;
    if(css.overflowX!=='visible'){left=Math.max(left,cx);right=Math.min(right,cx+el.clientWidth)}
    if(css.overflowY!=='visible'){top=Math.max(top,cy);bottom=Math.min(bottom,cy+el.clientHeight)}
@@ -3566,7 +3572,7 @@ let insertionTarget=null,lastGuide='';
    (!element.textContent.trim()||element.querySelector(':not(p,div,h1,h2,h3,h4,h5,h6,span,strong,em,b,i,u,s,small,mark,code,sub,sup,br)'))))return null;
   const root=placementRootOf(element);
   if(!root||root===element||element.offsetParent!==root||element.getClientRects().length!==1)return null;
-  const rect=element.getBoundingClientRect(),canvas=placementCanvas(root),visible=placementCanvas(element);
+  const rect=element.getBoundingClientRect(),canvas=placementCanvas(root),visible=placementCanvas(element,true);
   const marginLeft=parseFloat(css.marginLeft),marginTop=parseFloat(css.marginTop);
   if(!placementContains(canvas,rect)||!placementContains(visible,rect)||!Number.isFinite(marginLeft)||!Number.isFinite(marginTop)||
    !isImage&&!textBoxFits(element,rect)||placementIsHidden(element,rect,css))return null;
@@ -3600,22 +3606,37 @@ let insertionTarget=null,lastGuide='';
   });
   return inside?{x:inside[0],y:inside[1]}:null;
  }
+ function generatedContent(css){
+  return css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)!==0&&
+   !['none','normal'].includes(css.content);
+ }
  function moveObstacles(root,element){
   const rects=[];
+  // CSSOM exposes pseudo-element styles, but not their rendered rectangles.
+  // A pseudo-element can paint beyond its originating element's rectangle.
+  const hasGeneratedContent=el=>['::before','::after'].some(pseudo=>generatedContent(getComputedStyle(el,pseudo)));
+  for(let el=root;el;el=el.parentElement)if(hasGeneratedContent(el))return {reason:'pseudo'};
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
-   acceptNode:node=>node===element||node.nodeType===Node.ELEMENT_NODE&&kinds.get(node.getAttribute(attribute))==='space'?
-    NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT
+   acceptNode(node){
+    if(node.nodeType!==Node.ELEMENT_NODE)return NodeFilter.FILTER_ACCEPT;
+    const css=getComputedStyle(node);
+    return css.display==='none'||css.contentVisibility==='hidden'||Number(css.opacity)===0?
+     NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
+   }
   });
+  let count=0;
   for(let node=walker.nextNode();node;node=walker.nextNode()){
+   if(++count>4000)return {reason:'layout'};
    const text=node.nodeType===Node.TEXT_NODE,el=text?node.parentElement:node;
-   if(!el||!text&&el.contains(element))continue;
+   if(!text&&hasGeneratedContent(el))return {reason:'pseudo'};
+   if(element.contains(el)||!text&&(el.contains(element)||kinds.get(el.getAttribute(attribute))==='space'))continue;
    if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true})&&
     !(text&&getComputedStyle(el).display==='contents'))continue;
    if(text?!node.data.trim():!el.matches('img,svg,table,canvas,video,hr,input,textarea,button')&&!hasBoxDecoration(getComputedStyle(el)))continue;
    for(const rect of text?textRects(node):el.getClientRects())if(rect.width>0&&rect.height>0)rects.push(rect);
-   if(rects.length>4000)return null;
+   if(rects.length>4000)return {reason:'layout'};
   }
-  return rects;
+  return {rects};
  }
  function overlapIncreased(before,after,obstacles){
   const area=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*
@@ -3680,15 +3701,15 @@ let insertionTarget=null,lastGuide='';
   const moving=axis==='move',geometry=moving?selectedMoveGeometry():resizeGeometry();
   if(!geometry||!(moving?moveAnchor(geometry):resizeAnchor(geometry,axis))||unique(resizePermit.id)!==geometry.element)return;
   const obstacles=moving?moveObstacles(geometry.root,geometry.element):null;
-  if(moving&&!obstacles){
-   send('move-availability',{permit:resizePermit.permit,id:resizePermit.id,reason:'layout'});
+  if(obstacles?.reason){
+   send('move-availability',{permit:resizePermit.permit,id:resizePermit.id,reason:obstacles.reason});
    return;
   }
   e.preventDefault();
   try{handle.setPointerCapture(e.pointerId)}catch{return}
   const {permit,id,zoom}=resizePermit;
   const operation=++resizeOperation;
-  resizeDrag={geometry,handle,zoom,obstacles,pointer:e.pointerId,x:e.clientX,y:e.clientY,message:{permit,id,axis,operation}};
+  resizeDrag={geometry,handle,zoom,obstacles:obstacles?.rects,pointer:e.pointerId,x:e.clientX,y:e.clientY,message:{permit,id,axis,operation}};
   resizeClick=e.pointerId;
   handle.focus({preventScroll:true});
   send('resize-start',resizeDrag.message);
@@ -4530,6 +4551,10 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      for(let node=parts.nextNode();node;node=parts.nextNode())contents.push(node);
     }
     const contentAfter=moving?contents.map(node=>geometry(node,rect)):null;
+    if(moving){
+     const obstacles=moveObstacles(root,element);
+     if(obstacles.reason)return obstacles.reason==='pseudo'?'move-pseudo':'placement';
+    }
     let restoreElement,restoreRoot;
     try{
      if(moving||space&&typeof spec.previousStyle==='string'){
@@ -4542,9 +4567,10 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      restoreScroll(position);
      if(moving){
       const before=objectMoveGeometry(element),obstacles=before&&moveObstacles(root,element);
-      if(!before||!obstacles||!near(rect.left-before.rect.left,moving.dx)||!near(rect.top-before.rect.top,moving.dy)||
+      if(obstacles?.reason==='pseudo')return 'move-pseudo';
+      if(!before||!obstacles.rects||!near(rect.left-before.rect.left,moving.dx)||!near(rect.top-before.rect.top,moving.dy)||
        !contents.every((node,i)=>same(geometry(node,before.rect),contentAfter[i])))return 'placement';
-      if(overlapIncreased(before.rect,rect,obstacles))return 'move-overlap';
+      if(overlapIncreased(before.rect,rect,obstacles.rects))return 'move-overlap';
      }
      const unchanged=nodes.every((node,i)=>same(geometry(node),after[i]));
      // A transition can temporarily report the previous geometry.
@@ -4605,7 +4631,6 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     const overlaps=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1/32&&
      Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1/32;
     const visiblePaint=(css)=>css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)!==0;
-    const generated=css=>visiblePaint(css)&&!['none','normal'].includes(css.content);
     const effects=css=>css.boxShadow!=='none'||css.textShadow!=='none'||css.filter!=='none'||
      css.backdropFilter&&css.backdropFilter!=='none'||css.outlineStyle!=='none'&&parseFloat(css.outlineWidth)>0;
     const textBoxes=node=>{
@@ -4644,7 +4669,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      return null;
     }
     const originalStyle=getComputedStyle(original);
-    const uncertainOriginal=effects(originalStyle)||pseudoStyles(original,originalStyle).some(generated);
+    const uncertainOriginal=effects(originalStyle)||pseudoStyles(original,originalStyle).some(generatedContent);
     const removedBoxes=uncertainOriginal?[paintBoundary(original.parentElement)].filter(Boolean):
      [original.getBoundingClientRect(),...(original.firstChild?.nodeType===Node.TEXT_NODE?textBoxes(original.firstChild):[])];
     const canOverlap=box=>!!box&&(uncertainOriginal&&!removedBoxes.length||removedBoxes.some(r=>overlaps(r,box)));
@@ -4659,7 +4684,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      if(text)return visiblePaint(css)&&textBoxes(node).some(canOverlap);
      // Ancestor backgrounds are part of the canvas. Generated content can
      // paint separately, as can SVG graphics outside their viewport.
-     if((pseudoStyles(el,css).some(generated)||nativeMarker(el,css))&&unboundedCanOverlap(el))return true;
+     if((pseudoStyles(el,css).some(generatedContent)||nativeMarker(el,css))&&unboundedCanOverlap(el))return true;
      if(el.localName==='svg'&&!svgClips(css)&&unboundedCanOverlap(el))return true;
      if(el.contains(original)||!visiblePaint(css))return false;
      if(effects(css)&&unboundedCanOverlap(el.parentElement))return true;
@@ -4982,8 +5007,28 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     if(!sameContent||!selectable(el)||unique(d.id)!==el||el.getAttribute('style')!==d.oldStyle||typeof d.style!=='string'||typeof d.seq!=='string'||!Array.isArray(d.pairs)){
      send('reject',{seq:d.seq});return;
     }
-    const position=kind==='box'||kind==='block'||d.pairs.some(([p])=>/^border-(top|right|bottom|left)-/.test(p))?scrollState():null;
+    const box=placedTextBoxFor(el);
+    const position=box||kind==='box'||kind==='block'||d.pairs.some(([p])=>/^border-(top|right|bottom|left)-/.test(p))?scrollState():null;
+    const beforeTransitions=box?new Set(box.getAnimations({subtree:true})):null;
     el.setAttribute('style',d.style);
+    if(box){
+     const fits=textBoxFits(box,box.getBoundingClientRect());
+     // During a layout transition, the measured text may still use its old size.
+     const layoutTransitions=box.getAnimations({subtree:true}).filter(animation=>
+      animation instanceof CSSTransition&&!beforeTransitions.has(animation)&&
+      /^(font-|line-height$|width$|height$|padding-|border-.*-width$)/.test(animation.transitionProperty));
+     if(!fits||layoutTransitions.length){
+      if(d.oldStyle===null)el.removeAttribute('style');
+      else el.setAttribute('style',d.oldStyle);
+      // Reverting the style can start a reverse transition. Cancel only
+      // transitions that started during this attempted change.
+      for(const animation of box.getAnimations({subtree:true})){
+       if(animation instanceof CSSTransition&&!beforeTransitions.has(animation))animation.cancel();
+      }
+      restoreScroll(position);
+      send('reject',{seq:d.seq,reason:fits?'text-box-transition':'text-box-fit'});return;
+     }
+    }
     const computed=getComputedStyle(el), probe=document.createElement('span');
     probe.style.cssText=d.style;
     const matches=d.pairs.every(([property])=>designMatches(computed,probe.style,property));
@@ -5383,10 +5428,14 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
     pending.direct&&(pending.direct!==directEdit||d.revision!==pageRevision||d.node!==pending.node)){rejectTextPatch('変更状態が一致しないため更新を中止しました。');return}
    const direct=pending.direct;
    commitChange(pending.next,pending.group);selected.old=pending.value;rendered=source;pending=null;
-   if(direct)closeDirectText();
+   if(direct){$('value').value=normalizeText(selected.old);closeDirectText()}
    $('value').disabled=$('apply').disabled=false;$('status').textContent='反映しました。';refresh();if(textDirty())scheduleText();
   }else if(d.kind==='reject'){
-   if(pending.kind===undefined&&d.reason==='text-box-fit'){
+   if(pending.kind==='design'&&['text-box-fit','text-box-transition'].includes(d.reason)){
+    clearTimeout(pending.timer);pending=null;refresh();
+    $('styleStatus').textContent=d.reason==='text-box-fit'?'変更後の文字が枠に収まりません。文字サイズなどを調整してください。':
+     '資料のCSSによるアニメーションで文字の収まりを確認できないため、変更を中止しました。';
+   }else if(pending.kind===undefined&&d.reason==='text-box-fit'){
     clearTimeout(pending.timer);
     const direct=pending.direct;
     pending=null;
@@ -5397,7 +5446,26 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    }else rejectTextPatch('表示要素が変化したため更新を中止しました。');
   }
  });
-function applyText(group=null,direct=null){cancelText();if((directEdit&&directEdit!==direct)||editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||pending||!ready||rendered!==source||textComposing||codeDirty())return;const value=$('value').value;if(!textDirty()){$('status').textContent='変更はありません。';return}try{const fragment=selected.kind==='fragment';const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):patchSource(source,selected.index,selected.old,value);const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;checkHtmlSize(next,editSizeError);const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');pending={seq,next,value,group,direct,before:source,id:selected.id,node:selected.node,timer:setTimeout(()=>rejectTextPatch('応答がないため変更を取り消しました。'),2500)};$('apply').disabled=true;$('status').textContent='部分更新中';refresh();frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*');return true}catch(err){$('status').textContent=err.message;refreshEditState();return false}}
+function applyText(group=null,direct=null){
+  cancelText();
+  if((directEdit&&directEdit!==direct)||editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||
+   pending||!ready||rendered!==source||textComposing||codeDirty())return;
+  const value=direct?directValue.value:$('value').value;
+  if(value===normalizeText(selected.old)){$('status').textContent='変更はありません。';return}
+  try{
+   const fragment=selected.kind==='fragment';
+   const next=fragment?patchFragment(source,selected.index,selected.node,selected.old,value):
+    patchSource(source,selected.index,selected.old,value);
+   const expected=fragment?previewModel(source,attr).elements[selected.index].outerHTML:null;
+   checkHtmlSize(next,editSizeError);
+   const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
+   pending={seq,next,value,group,direct,before:source,id:selected.id,node:selected.node,
+    timer:setTimeout(()=>rejectTextPatch('応答がないため変更を取り消しました。'),2500)};
+   $('apply').disabled=true;$('status').textContent='部分更新中';refresh();
+   frame.contentWindow.postMessage({key:session,kind:'patch',id:selected.id,node:selected.node,expected,old:selected.old,value,seq},'*');
+   return true;
+  }catch(err){$('status').textContent=err.message;refreshEditState();return false}
+}
 
  function rejectTextPatch(message){
   const request=pending?.direct;
@@ -5499,15 +5567,12 @@ function applyText(group=null,direct=null){cancelText();if((directEdit&&directEd
   if(!directTextAvailable()){
    directNotice('一時的に反映できません。処理の完了後、編集画面で再度確定してください。');return;
   }
-  const value=directValue.value,side=$('value'),previous=side.value;
-  if(value===normalizeText(selected.old)){closeDirectText('変更はありません。');return}
-  side.value=value;
+  if(!directDirty()){closeDirectText('変更はありません。');return}
   // Reuse source escaping, exact DOM verification, acknowledgement and history.
   if(applyText(null,request)){
    request.awaiting=true;syncDirectControls();return;
   }
   const error=$('status').textContent;
-  side.value=previous;refreshEditState();
   directNotice(error||'反映できません。入力を確認してください。');
   directValue.focus();
  }

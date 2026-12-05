@@ -7771,6 +7771,31 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
   assert.match(await field(page,'value').inputValue(),/末尾/);
   await field(page,'value').fill('済');
   await history(page,3,0);
+  const committed=await source(page);
+  await doubleClickText(page,boxSelector);
+  await field(page,'directTextValue').fill('長い文章\n'.repeat(8)+'末尾');
+  await click(page,'directTextApply');
+  await status(page,'directTextError',/テキストが枠に収まりません/);
+  assert.match(await field(page,'directTextValue').inputValue(),/末尾/);
+  assert.equal(await field(page,'value').inputValue(),'済');
+  await click(page,'directTextCancel');
+  await history(page,3,0);
+  assert.equal(await source(page),committed);
+  assert.equal(await box.textContent(),'済');
+  assert.equal(await field(page,'copyCode').isEnabled(),true);
+
+  const fontSize=await box.evaluate(el=>getComputedStyle(el).fontSize);
+  await field(page,'fontSize').fill('240');
+  await click(page,'styleApply');
+  await status(page,'styleStatus',/文字が枠に収まりません/);
+  assert.equal(await field(page,'fontSize').inputValue(),'240');
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).fontSize),fontSize);
+  assert.equal(await source(page),committed);
+  await field(page,'fontSize').fill('18');
+  await click(page,'styleApply');
+  await status(page,'styleStatus',/デザインを反映しました/);
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).fontSize),'18px');
+  await history(page,4,0);
   const saved=await download(page,'text-placement-edited.html');
   assert.equal(saved.toString('utf8'),await source(page));
   assert.doesNotMatch(saved.toString('utf8'),/data-hpe-|hpe-text-move/);
@@ -7789,7 +7814,7 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
 test('167 範囲指定で挿入した画像と元からある自由配置画像を移動する',async page=>{
   const png=await imageData(page,'image/png',40,20);
   const css='<style>.slide{display:none;position:relative;width:650px;height:400px;overflow:hidden}.slide.on{display:block}'+
-    '#existing{position:absolute;left:420px;top:65px;width:100px;height:50px}p{margin:0}</style>';
+    '#existing{position:absolute;left:420px;top:65px;width:100px;height:50px;border:4px solid navy;overflow:hidden}p{margin:0}</style>';
   const raw=staticDeck('<p id="keep">変えない本文</p><img id="existing" src="'+png+'" alt="元の画像">',css);
   await paste(page,raw);
   await staticPage(page,1,3);
@@ -7871,9 +7896,66 @@ test('168 別ページ・重なり・位置を上書きするCSSで移動を取�
   await history(page,0,0);
 });
 
+test('169 疑似要素の描画範囲を確認できないページでは画像を移動しない',async page=>{
+  const png=await imageData(page,'image/png',60,30);
+  const css='<style>.slide{display:none;position:relative;width:640px;height:350px;overflow:hidden}.slide.on{display:block}'+
+    '#target{position:absolute;left:100px;top:100px;width:80px;height:40px}'+
+    '#decoration::before{content:"";position:absolute;left:260px;top:120px;width:80px;height:40px;background:navy;pointer-events:none}'+
+    '.hidden{display:none}</style>';
+  const raw=staticDeck('<img id="target" src="'+png+'"><span id="decoration"></span>',css);
+  await paste(page,raw);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  const image=preview(page).locator('#target'),before=await moveBounds(image);
+  await image.click();
+  const start=await beginResize(page,'move',1,'hpe-image-resize',image);
+  await page.mouse.move(start.x+160,start.y+20,{steps:6});
+  await page.mouse.up();
+  await status(page,'moveStatus',/疑似要素の表示範囲/);
+  assert.equal(await source(page),raw);
+  assert.deepEqual(await moveBounds(image),before);
+  await history(page,0,0);
+
+  await paste(page,raw.replace('id="decoration"','id="decoration" class="hidden"'));
+  await staticPage(page,1,3);
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  await image.click();
+  await dragMove(page,image,'hpe-image-resize',1,160,20);
+  await page.mouse.up();
+  await status(page,'status',/画像を移動しました/);
+  await assertMoved(image,before,160,20);
+  await history(page,1,0);
+});
+
+test('170 枠線付きテキストを移動し、CSSトランジションで収まりを測れない変更は取り消す',async page=>{
+  const raw=html('<style>.page{position:relative;width:500px;height:300px}'+
+    '#box{transition:font-size 2s;border:3px solid navy;overflow:hidden}</style><div class="page"><p id="box" '+
+    'style="position:absolute;left:56px;top:56px;width:120px;height:50px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:20px">Text</p></div>');
+  await paste(page,raw);
+  const box=preview(page).locator('#box');
+  await doubleClickText(page,'#box');
+  await click(page,'directTextCancel');
+  await field(page,'fontSize').fill('120');
+  await click(page,'styleApply');
+  await status(page,'styleStatus',/アニメーションで文字の収まりを確認できない/);
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).fontSize),'20px');
+  assert.equal(await source(page),raw);
+  await click(page,'styleClear');
+  await history(page,0,0);
+  const before=await moveBounds(box);
+  await dragMove(page,box,'hpe-text-move',1,120,35);
+  await page.mouse.up();
+  await status(page,'status',/テキストボックスを移動しました/);
+  await assertMoved(box,before,120,35);
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).borderTopWidth),'3px');
+  await history(page,1,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
