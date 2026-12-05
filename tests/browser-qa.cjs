@@ -6839,10 +6839,16 @@ test('155 文字範囲の4種類の書式・履歴・保存と再読込',async p
   assert.equal(await preview(page).locator('body').getAttribute('data-range-script'),null);
   await dragFormatRange(page,['#second',0,3],['#second',0,text.indexOf(' YY')]);
   await expectRangeFormat(page,'font-weight',false);
+  await field(page,'fontColor').fill('#113366');
   await field(page,'fontColor').dispatchEvent('compositionstart');
+  assert.equal(await field(page,'fontColor').isEnabled(),true);
+  assert.equal(await field(page,'fontColor').evaluate(el=>el===document.activeElement),true);
+  assert.equal(await field(page,'styleApply').isEnabled(),false);
   assert.equal(await rangeButton(page,'font-weight').isEnabled(),false);
   assert.equal(await source(page),raw);
   await field(page,'fontColor').dispatchEvent('compositionend');
+  assert.equal(await field(page,'styleApply').isEnabled(),true);
+  await click(page,'styleClear');
   await rangeButton(page,'font-weight').click();
   await expectRangeFormat(page,'font-weight',true);
   await rangeButton(page,'font-style').click();
@@ -6958,15 +6964,26 @@ test('156 段落の再選択と既存書式・CSSで安全に変更できない�
     assert.equal(await source(page),fixture);
     assert.equal(await preview(page).locator('#markup span').count(),0);
   }
-  await paste(page,html('<style>.slide {display:none;width:680px;height:200px}.slide.on {display:block} p {font:20px monospace}</style>'+
+  const slides=html('<style>.slide {display:none;width:680px;height:200px}.slide.on {display:block} p {font:20px monospace}'+
+   '.slide:has(#first-page span) + .slide p {color:red}</style>'+
    '<section class="slide on"><p id="first-page">before words after</p></section>'+
-   '<section class="slide"><p id="next-page">page two</p></section>'));
+   '<section class="slide"><p id="next-page">page two</p></section>');
+  await paste(page,slides);
   await dragFormatRange(page,['#first-page',0,7],['#first-page',0,12]);
   await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await status(page,'styleStatus',/選択していない部分の表示が変わる/);
+  await history(page,0,0);
+  assert.equal(await source(page),slides);
   await click(page,'pageNext');
   await status(page,'pageNumber',/2 \/ 2/);
   assert.equal(await field(page,'rangeFormat').isVisible(),false);
-  await history(page,0,0);
+  assert.equal(await preview(page).locator('#next-page').evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 0)');
+  await dragFormatRange(page,['#next-page',0,5],['#next-page',0,8]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await history(page,1,0);
 });
 
 async function main() {

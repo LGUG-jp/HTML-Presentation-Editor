@@ -906,7 +906,7 @@ function syncSaveButton(){$('save').disabled=!!(pending||pageRequest||directEdit
 function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
- $('styleFields').disabled=rangeFormat?!rangeFormatAvailable():busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=rangeFormat?!$('fontColor').value.trim():!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
+ $('styleFields').disabled=rangeFormat?!rangeFormatAvailable():busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=rangeFormat?rangeColorComposing||!$('fontColor').value.trim():!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
   if(pending?.insertion)$('value').readOnly=true;
   const switching=!!modeRequest&&modeRequest.timer!==null,modeLocked=!ready||busy||textComposing||codeComposing||tableComposing||!!imageReading||switching;
   for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){$(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);$(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode))}
@@ -3616,15 +3616,26 @@ let insertionTarget=null,lastGuide='';
     });
    }
    const oldOverlaps=overlappingBoxes();
-   // A positional pseudo-element can change a glyph without changing the
-   // computed style of the element that contains that glyph.
+   let compareDocument=false;
    function unsupportedRules(rules){
-    return Array.from(rules).some(rule=>/::?first-(?:letter|line)\b/i.test(rule.selectorText??'')||
-     rule.cssRules&&unsupportedRules(rule.cssRules));
+    for(const rule of rules){
+     const selectors=[rule.selectorText,rule.start,rule.end].join(' ');
+     // A relational selector can restyle elements beyond this slide.
+     if(/:has\s*\(|\\/i.test(selectors))compareDocument=true;
+     // A positional pseudo-element can change a glyph without changing
+     // the computed style of its containing element.
+     if(/::?first-(?:letter|line)\b/i.test(selectors)||rule.cssRules&&unsupportedRules(rule.cssRules))return true;
+    }
+    return false;
    }
    if(Array.from(document.styleSheets).some(sheet=>!sheet.disabled&&unsupportedRules(sheet.cssRules)))return 'conflict';
-   for(let ancestor=root.parentElement;ancestor;ancestor=ancestor.parentElement)elements.push(ancestor);
-   const neighbors=elements.filter(element=>!d.reuse||element!==el);
+   const styleRoot=compareDocument?document.body:root;
+   const styleElements=styleRoot===root?elements:[styleRoot,...styleRoot.querySelectorAll('*')];
+   if(styleElements.length>2000)return 'layout';
+   for(let ancestor=styleRoot.parentElement;ancestor;ancestor=ancestor.parentElement)styleElements.push(ancestor);
+   const animations=()=>compareDocument?document.getAnimations():root.getAnimations({subtree:true});
+   const beforeAnimations=new Set(animations());
+   const neighbors=styleElements.filter(element=>!d.reuse||element!==el);
    const before=neighbors.map(element=>surroundingFormatStyle(element));
    const beforeSpan=d.reuse?surroundingFormatStyle(el,d.property):null;
    const beforeText=getComputedStyle(el),beforeFill=beforeText.webkitTextFillColor;
@@ -3647,7 +3658,7 @@ let insertionTarget=null,lastGuide='';
     if(neighbors.some((element,i)=>surroundingFormatStyle(element)!==before[i]))return 'outside';
     const nextLayout=formatLayout(paragraph,root);
     if(!nextLayout||nextLayout.some((value,i)=>i<2?Math.abs(value-oldLayout[i])>1/32:value>oldLayout[i]+1/32)||
-     root.getAnimations({subtree:true}).length||overlappingBoxes().some((overlap,i)=>overlap&&!oldOverlaps[i]))return 'layout';
+     animations().some(animation=>!beforeAnimations.has(animation))||overlappingBoxes().some((overlap,i)=>overlap&&!oldOverlaps[i]))return 'layout';
     return null;
    }finally{
     if(d.reuse)el.setAttribute('style',oldStyle);
@@ -4651,7 +4662,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
 
  function rangeFormatAvailable(){
   return !trusted&&ready&&!pending&&!editingBlocked()&&rendered===source&&!directEdit&&!imagePlacement&&!imageReadInProgress()&&
-   !textComposing&&!codeComposing&&!tableComposing&&!rangeColorComposing&&!textDirty()&&!codeDirty()&&!tableDirty();
+   !textComposing&&!codeComposing&&!tableComposing&&!textDirty()&&!codeDirty()&&!tableDirty();
  }
  function clearRangeFormat(){
   if(!rangeFormat)return;
@@ -4677,7 +4688,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    return;
   }
   const {appearance,token,fromOffset:from,toOffset:to,value:old}=d;
-  if(!rangeFormatAvailable()||!Number.isSafeInteger(token)||token<1||
+  if(!rangeFormatAvailable()||rangeColorComposing||!Number.isSafeInteger(token)||token<1||
    !['text','fragment'].includes(d.selection)||typeof old!=='string'||old.length>MAX||
    !Number.isInteger(from)||!Number.isInteger(to)||from<0||to>old.length||from>=to||!old.slice(from,to).trim()||
    !appearance||typeof appearance.color!=='string'||appearance.color.length>120||
@@ -4703,7 +4714,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
  }
  function applyRangeFormat(property,value){
   const range=rangeFormat;
-  if(!range||!rangeFormatAvailable()||range.session!==session||range.revision!==pageRevision||range.before!==source)return;
+  if(!range||!rangeFormatAvailable()||rangeColorComposing||range.session!==session||range.revision!==pageRevision||range.before!==source)return;
   try{
    if(property==='color'){
     const probe=document.createElement('span');probe.style.color=value;
@@ -5485,6 +5496,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
  set('rangeFormat',!!rangeFormat);
  $('rangeFormat').hidden=!rangeFormat;
  if(rangeFormat)for(const button of $('rangeFormat').querySelectorAll('[data-range-style]')){
+  button.disabled=rangeColorComposing;
   button.setAttribute('aria-pressed',String(rangeFormat.appearance[button.dataset.rangeStyle]));
  }
  set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',fragment);set('boxSelected',selected?.kind==='box');set('blockSelected',block);
