@@ -567,7 +567,7 @@ SOFTWARE.
   <section class="card" data-card="text" aria-labelledby="textHead"><div class="cardHead" id="textHead"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章<span class="badge" data-for="text">未反映</span></div>
    <p id="fragmentHint" class="msg" hidden>この部分の文字だけを変えます。</p>
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
-   <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="apply" title="文章の変更を反映" disabled>反映</button></div>
+   <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="textDelete" type="button" class="danger" hidden>文章を削除</button><button id="apply" title="文章の変更を反映" disabled>反映</button></div>
   </section>
   <p id="imageInsertStatus" class="msg" role="status" hidden></p>
   <section id="tablePanel" class="card" aria-labelledby="tableHead" hidden>
@@ -700,7 +700,7 @@ SOFTWARE.
      <label class="fld"><span class="lab">合わせる辺</span><select id="imageAxis"><option value="width">幅に合わせる</option><option value="height">高さに合わせる</option></select></label>
      <label class="fld"><span class="lab">サイズ</span><span class="ctl"><input id="imageSize" type="number" min="1" max="10000" step="any" placeholder="変更なし" aria-label="画像のサイズ（px）"><span class="unit" aria-hidden="true">px</span></span></label>
     </div>
-    <div class="actions"><div class="row"><span class="actLabel grow">未反映：画像</span><button id="imageClear" type="button" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="imageApply" type="button" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
+    <div class="actions"><div class="row"><button id="imageDelete" type="button" class="danger">画像を削除</button><span class="actLabel grow">未反映：画像</span><button id="imageClear" type="button" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="imageApply" type="button" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
     <p id="imageStatus" class="msg" role="status"></p></div>
    </fieldset>
   </section>
@@ -780,12 +780,12 @@ let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted
 // Editing history and source difference: independent of UI / preview.
 function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
  const past=[],future=[];let bytes=0,lastGroup=null;
- const cost=v=>2*(v.removed.length+v.inserted.length)+64+(v.tablePath?.length||0)*8;
+ const cost=v=>2*(v.removed.length+v.inserted.length)+64+(v.tablePath?.length||0)*8+(v.removedElement?(v.removedElement.parentPath.length+1)*8:0);
  // Detach short slices from the large source string (preserve even lone UTF-16 surrogates).
  const copy=s=>JSON.parse(JSON.stringify(s));
- function delta(before,after,tablePath,pageReset){
+ function delta(before,after,tablePath,pageReset,removedElement){
   const d=diffRange(before,after);
-  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset};
+  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset,removedElement};
  }
  function trim(){while(past.length+future.length>maxEntries||bytes>maxBytes&&past.length+future.length>1){const list=past.length?past:future;if(!list.length)break;bytes-=cost(list.shift())}}
  function pop(list){const v=list.pop();bytes-=cost(v);return v}
@@ -801,16 +801,16 @@ function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
   if(!from.length)return null;
   const v=from.at(-1),next=apply(current,v,undo);
   from.pop();to.push(v); // The same delta moves; its retained byte cost is unchanged.
-  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;}
+  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;transition.removedElement=v.removedElement;}
   return next;
  }
  return {
   clear(){past.length=future.length=0;bytes=0;lastGroup=null},
-  commit(before,after,group=null,tablePath=null,pageReset=false){
+  commit(before,after,group=null,tablePath=null,pageReset=false,removedElement=null){
    if(before===after)return false;
    const merged=group!==null&&lastGroup===group&&past.length?past.at(-1):null;
    const initial=merged?apply(before,merged,true):before;
-   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset);
+   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset,removedElement);
    for(const entry of future)bytes-=cost(entry);future.length=0;
    if(merged)pop(past);
    if(v)push(past,v);
@@ -832,7 +832,7 @@ function diffRange(before,after){
  return {start,endA,endB}
 }
 const editHistory=makeHistory();
-function commitChange(next,group=null,tablePath=null,pageReset=false){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset);source=next;return true}
+function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset,removedElement);source=next;return true}
 // UI drafts are separate from the committed source. Textarea normalizes CRLF/CR to LF.
 const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let textTimer=null,codeTimer=null,textComposing=false,codeComposing=false,tableComposing=false,textGroup=null,codeGroup=null,groupCounter=0,lastTextInput=0,lastCodeInput=0,codeBase=null;
@@ -902,8 +902,8 @@ function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!
   const pageLocked=trusted||!ready||!pageState||busy||textComposing||codeComposing||tableComposing||!!imageReading;
    $('pagePrev').disabled=pageLocked||pageState?.index===0;$('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
    syncSlideList(pageLocked);
-   $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshInsertionControls();refreshSpaceControls();syncChrome();}
-function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK(true))return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=tableScrollPosition(previewScroll,transition.tablePath);source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
+   $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshInsertionControls();refreshSpaceControls();refreshDeleteControls();syncChrome();}
+function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK(true))return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=remapDeletionScroll(tableScrollPosition(previewScroll,transition.tablePath),transition.removedElement,direction==='undo');source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
 function showDiff(){if(pending)return;endImagePlacement();const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
  for(const [id,v,end] of [['diffBefore',original,d.endA],['diffAfter',source,d.endB]]){
@@ -1096,13 +1096,20 @@ function parse(s){
 }
 const all=d=>Array.from(d.querySelectorAll('*'));
  function eligible(el){return !!el&&el.namespaceURI==='http://www.w3.org/1999/xhtml'&&allowed.has(el.tagName)&&el.closest('body')&&!el.closest(excluded)&&el.childNodes.length===1&&el.firstChild.nodeType===3&&el.textContent.trim().length>0}
+ // Replacement spaces also carry the occupied margin box and inline baseline.
+ // The original absolute and flow spacer markup stays canonical.
+ function replacementSpaceStyle({layout,margin,align,autoWidth}){
+  return ' display: '+layout+'; margin: '+margin.join(' ')+';'+
+   (layout==='inline-block'?' vertical-align: '+align+';':'')+(autoWidth?' width: auto;':'');
+ }
  function spaceStyle(spec){
  const px=n=>n.toFixed(4)+'px';
  return 'display: block; position: '+(spec.mode==='flow'?'static':'absolute')+'; box-sizing: border-box; margin: 0; padding: 0; border: 0; min-width: 0; min-height: 0; max-width: none; max-height: none; float: none; flex: none; overflow: hidden; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; width: '+px(spec.width)+'; height: '+px(spec.height)+';'+
-  (spec.mode==='flow'?'':' left: '+px(spec.left)+'; top: '+px(spec.top)+'; right: auto; bottom: auto;');
+  (spec.mode==='flow'?'':' left: '+px(spec.left)+'; top: '+px(spec.top)+'; right: auto; bottom: auto;')+
+  (spec.replacement?replacementSpaceStyle(spec.replacement):'');
 }
  function spaceSpec(el){
- if(!el||el.localName!=='div'||el.namespaceURI!=='http://www.w3.org/1999/xhtml'||el.getAttribute('data-hpe-space')!=='1'||el.getAttribute('aria-hidden')!=='true'||el.childNodes.length||el.attributes.length!==3)return null;
+ if(!el||!['div','span'].includes(el.localName)||el.namespaceURI!=='http://www.w3.org/1999/xhtml'||el.getAttribute('data-hpe-space')!=='1'||el.getAttribute('aria-hidden')!=='true'||el.childNodes.length||el.attributes.length!==3)return null;
  // CSSOM serializes lengths at limited precision (e.g. 200.1234px
  // becomes 200.123px). Read the generated decimal values from the raw
  // attribute; the full canonical-style comparison below still rejects edits.
@@ -1113,10 +1120,18 @@ const all=d=>Array.from(d.querySelectorAll('*'));
  if(mode==='absolute'){spec.left=n('left');spec.top=n('top')}
  if(!mode||![spec.width,spec.height].every(v=>Number.isFinite(v)&&v>=1&&v<=10000)||
   mode==='absolute'&&![spec.left,spec.top].every(v=>Number.isFinite(v)&&v>=0&&v<1e7))return null;
+ if(el.localName==='span'){
+  const profile=/; display: (block|inline-block); margin: ([^;]+);(?: vertical-align: ([^;]+);)?( width: auto;)?$/.exec(raw);
+  if(!profile||mode!=='flow')return null;
+  const [,layout,margins,align,autoWidth]=profile,margin=margins.split(' ');
+  if(margin.length!==4||!margin.every(v=>v==='auto'||/^-?\d+(?:\.\d+)?px$/.test(v)&&Math.abs(parseFloat(v))<=10000)||
+   (layout==='inline-block'?!/^(?:baseline|sub|super|text-top|text-bottom|middle|top|bottom|-?\d+(?:\.\d+)?px)$/.test(align??'')||autoWidth:align!==undefined))return null;
+  spec.replacement={layout,margin,align,autoWidth:!!autoWidth};
+ }
  return raw===spaceStyle(spec)?spec:null;
 }
  function createSpace(doc,spec){
- const el=doc.createElement('div');
+ const el=doc.createElement(spec.replacement?'span':'div');
  el.setAttribute('data-hpe-space','1');el.setAttribute('aria-hidden','true');el.setAttribute('style',spaceStyle(spec));
  return el;
 }
@@ -1765,7 +1780,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  function cancelResizeForHostAction(){
   if(!resizePermit)return;
   cancelResize();
-  queueMicrotask(syncResize);
+  queueMicrotask(()=>{refreshDeleteControls();refreshSpaceControls();syncResize()});
  }
  function resizeFrameRect(){
   const {left,top,width,height}=frame.getBoundingClientRect();
@@ -1782,6 +1797,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    if(!sameRect){cancelResizeForHostAction();return}
    grant.operation=d.operation;
    grant.axis=d.axis;
+   refreshDeleteControls();refreshSpaceControls();
    autoFit=null;
    return;
   }
@@ -1805,7 +1821,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     }
    }
   }else if(d.width===null&&d.height===null)cancelResize();
-  syncResize();
+  refreshDeleteControls();refreshSpaceControls();syncResize();
  }
  function tableScrollPosition(position,path){
   if(!path||!validScrollSnapshot(position))return position;
@@ -1822,24 +1838,25 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    $('tableStatus').textContent=err.message;refreshEditState();
   }
  }
- function beginTableChange({next,path,index,sizePairs=null,insertion=null},target,borders){
+ function beginTableChange({next,path,index,sizePairs=null,insertion=null,deletion=null,removedElement=null},target,borders){
    const model=previewModel(source,attr);
    const expected=index==='body'?model.doc.body.outerHTML:model.elements[index].outerHTML;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
-   const label=insertion?.kind==='space'?'スペース':insertion?.kind==='image'?'画像':insertion?'段落':index==='body'?'区切り線':'表';
-   const statusId=insertion?.kind==='space'?'spaceStatus':insertion?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
-   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,insertion,
+   const label=deletion?objectDeleteLabel(target):insertion?.kind==='space'?'スペース':insertion?.kind==='image'?'画像':insertion?'段落':index==='body'?'区切り線':'表';
+   const statusId=deletion?'status':insertion?.kind==='space'?'spaceStatus':insertion?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
+   pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,insertion,deletion,removedElement,
     timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため変更を中止しました。'),2500)};
    $(statusId).textContent=index==='body'?label+'の位置を照合しています。':'表を照合しています。';
    refresh();
-   frame.contentWindow.postMessage({key:session,kind:'check-table',id:String(index),seq},'*');
+   frame.contentWindow.postMessage({key:session,kind:'check-table',id:String(index),seq,measure:deletion?.object?target.id:null},'*');
  }
  function rejectTableChange(message){
   const change=pending;
   if(change?.kind!=='table')return;
   clearTimeout(change.timer);
   pending=null;
-   if(change.insertion?.kind==='space'){$('spaceStatus').textContent=message;$('status').textContent=message;}
+   if(change.deletion){$('status').textContent=message;if(change.target.kind==='space')$('spaceStatus').textContent=message;}
+   else if(change.insertion?.kind==='space'){$('spaceStatus').textContent=message;$('status').textContent=message;}
    else if(change.insertion)insertionNotice(message);
    else $(change.statusId).textContent=message;
   if(change.phase==='render'){
@@ -1858,26 +1875,51 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    change.position=validScrollSnapshot(d.position)?d.position:previewScroll;
    change.timer=setTimeout(()=>rejectTableChange('変更後のプレビューを確認できないため中止しました。'),2500);
    try{
-    const message=change.insertion?.kind==='space'?(change.insertion.space.delete?'スペースを削除しました。':change.insertion.resize?'スペースのサイズを変更しました。':'スペースを挿入しました。右の［スペース］でサイズを調整できます。'):
+    if(change.deletion?.object){
+     if(d.deleteError)throw Error(d.deleteError);
+     Object.assign(change,patchObjectDeletion(change.before,change.target,change.deletion,d.space));
+    }
+    if(change.deletion&&!change.insertion){
+     const {parentPath,elementIndex}=change.deletion;
+     change.removedElement={parentPath,elementIndex};
+    }
+    const message=change.deletion?.object?change.label+'を削除しました。'+(change.insertion?'位置を維持するスペースに置き換えました。':''):
+     change.deletion?(change.insertion?'スペースのサイズを変更しました。':'スペースを削除しました。'):
+     change.insertion?.kind==='space'?(change.insertion.space.delete?'スペースを削除しました。':change.insertion.resize?'スペースのサイズを変更しました。':'スペースを挿入しました。右の［スペース］でサイズを調整できます。'):
       change.insertion?.kind==='image'?'画像を挿入しました。右の［画像］でサイズを調整できます。':
      change.insertion?'段落を追加しました。右の［文章］で編集できます。':
      change.borders?'罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。':
      (change.sizePairs?'表のサイズ':change.label)+'を反映しました。プレビューを再読み込みしました。';
-    if(change.insertion)$(change.statusId).textContent='スライド内に'+change.label+'が収まるか確認しています。';
+    if(change.insertion&&!change.deletion)$(change.statusId).textContent='スライド内に'+change.label+'が収まるか確認しています。';
     change.expected=startPreview(change.next,message,
-     tableScrollPosition(change.position,change.path),change.index);
-    if(change.insertion){
+     remapDeletionScroll(tableScrollPosition(change.position,change.path),change.removedElement),change.index);
+    if(change.deletion){
+     frame.dataset.insertFit='deletion-base';
+     layoutZoom();
+    }else if(change.insertion){
      frame.dataset.insertFit=change.insertion.placement?'placement-base':change.insertion.kind==='image'?'size':'paragraph-base';
      layoutZoom();
     }
    }catch(err){rejectTableChange(err.message)}
   }else if(change.phase==='render'&&d.kind==='ready'){
    if(!matchesTableChange(d.table,change))return;
+   if(change.deletion){
+    requestDeletionFit(change,'deletion-base');
+    return;
+   }
    if(change.insertion){
     requestInsertionFit(change,frame.dataset.insertFit);
     return;
    }
    commitTablePreview(d,change);
+  }else if(change.phase==='render'&&change.deletion&&d.kind==='deletion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
+   if(d.error||frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
+    rejectTableChange(d.error==='limit'?'配置の照合対象が多いため、変更を中止しました。':
+     '他の要素の配置や表示を確認できないため、変更を中止しました。');return;
+   }
+   if(!matchesTableChange(d.markup,change))return;
+   if(d.phase==='deletion-base'&&zoom!==1)requestDeletionFit(change,'deletion-current');
+   else commitTablePreview(d,change);
   }else if(change.phase==='render'&&change.insertion&&d.kind==='insertion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
    if(d.error){
     rejectTableChange(d.error==='placement-hidden'?'資料のCSSにより画像が表示されないため、挿入を中止しました。':
@@ -1913,6 +1955,16 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    if(matchesTableChange(d.markup,change))commitTablePreview(d,change);
   }
  }
+ function requestDeletionFit(change,phase){
+  frame.dataset.insertFit=phase;
+  layoutZoom();
+  $('status').textContent='変更前後の配置と表示を照合しています。';
+  clearTimeout(change.timer);
+  change.timer=setTimeout(()=>rejectTableChange('変更後の配置を確認できないため中止しました。'),5000);
+  change.fitViewport={width:frame.clientWidth,height:frame.clientHeight};
+  frame.contentWindow.postMessage({key:session,kind:'deletion-fit',seq:change.seq,phase,viewport:change.fitViewport,
+   deletion:change.deletion,space:change.insertion?.space},'*');
+ }
  function requestInsertionFit(change,phase){
   frame.dataset.insertFit=phase;
   layoutZoom();
@@ -1921,7 +1973,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   change.timer=setTimeout(()=>rejectTableChange(change.label+'の収まりを確認できないため中止しました。'),5000);
   change.fitViewport={width:frame.clientWidth,height:frame.clientHeight};
   frame.contentWindow.postMessage({key:session,kind:'insertion-fit',seq:change.seq,id:String(change.insertion.index),
-   phase,viewport:change.fitViewport,placement:change.insertion.placement,space:change.insertion.space},'*');
+   phase,viewport:change.fitViewport,placement:change.insertion.placement,space:change.insertion.space,resize:change.insertion.resize===true},'*');
  }
  function matchesTableChange(markup,change){
   if(markup===change.expected&&typeof markup==='string'&&source===change.before&&selected===change.target)return true;
@@ -1937,11 +1989,11 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     (change.sizePairs.some(([p,v])=>Math.abs(d.size[p]-parseFloat(v))>1/64)?'。既存CSSや表の内容により表示が指定と異なります。':'。')+(d.size.visualMismatch?' CSSの変形・拡縮により表示外寸がレイアウト寸法と異なります。':'')
    ):null;
    clearTimeout(change.timer);
-   commitChange(change.next,null,change.path);
+   commitChange(change.next,null,change.path,false,change.removedElement);
    rendered=source;pending=null;ready=true;
+   delete frame.dataset.insertFit;
    clearSelection(sizeMessage||readyMessage);
    if(change.insertion){
-    delete frame.dataset.insertFit;
     const {index,kind,value=null}=change.insertion;
     if(!change.insertion.space?.delete)acceptSelection({id:String(index),selection:kind,value,revision:pageRevision});
     if(selected?.kind===kind)$('status').textContent=readyMessage;
@@ -2166,9 +2218,112 @@ function patchDesign(s,index,oldText,pairs){
  const spec=selected?.space,blocked=spaceBlocked();
  $('spacePanel').hidden=!spec;$('spaceFields').disabled=blocked;
  $('spacePanel').toggleAttribute('data-dirty',spaceDirty());
- $('spaceCurrent').textContent=spec?(spec.mode==='flow'?'段落の直後の空白':'自由配置')+'：'+spec.width+' × '+spec.height+' px'+(spec.mode==='flow'?'（右・下からサイズ調整）':''):'';
- $('spaceApply').disabled=blocked||!spaceDirty();$('spaceClear').disabled=blocked||!spaceDirty();$('spaceDelete').disabled=blocked||spaceDirty();
+ $('spaceCurrent').textContent=spec?(spec.replacement?'位置維持のための空白':spec.mode==='flow'?'段落の直後の空白':'自由配置')+'：'+(spec.replacement?.autoWidth?'幅は自動・高さ '+spec.height:spec.width+' × '+spec.height)+' px'+(spec.mode==='flow'?'（右・下からサイズ調整）':''):'';
+ $('spaceApply').disabled=blocked||!spaceDirty();$('spaceClear').disabled=blocked||!spaceDirty();$('spaceDelete').disabled=blocked||objectDeleteBlocked();
 }
+ const deletableTextTags=new Set('p h1 h2 h3 h4 h5 h6 blockquote'.split(' '));
+ function objectDeleteLabel(target=selected){
+  if(target?.kind==='image')return '画像';
+  if(target?.kind==='text'&&deletableTextTags.has(target.tag))return '文章';
+  if(target?.kind==='space')return 'スペース';
+  return null;
+ }
+ function objectDeleteBlocked(){
+  return !objectDeleteLabel()||trusted||!ready||!!pending||editingBlocked()||rendered!==source||
+   selected.kind!=='text'&&selected.source!==source||draftDirty()||textComposing||codeComposing||tableComposing||!!directEdit||imageReadInProgress()||
+   !!imagePlacement||!!resizeLoading||resizePermit?.operation!=null||document.hidden||!!document.querySelector('dialog[open]');
+ }
+ function refreshDeleteControls(){
+  const blocked=objectDeleteBlocked(),label=objectDeleteLabel();
+  $('textDelete').hidden=label!=='文章';
+  $('textDelete').disabled=$('imageDelete').disabled=blocked;
+ }
+ function deletionLocation(el,object=false){
+  const parent=el?.parentElement,path=parent&&el.ownerDocument.body.contains(parent)?tableElementPath(parent):null;
+  if(!path)throw Error('削除する要素の位置を確認できません。');
+  return {object,parentPath:path,childIndex:Array.prototype.indexOf.call(parent.childNodes,el),
+   elementIndex:Array.prototype.indexOf.call(parent.children,el),originalMarkup:el.outerHTML};
+ }
+ function remapDeletionScroll(position,removedElement,restoring=false){
+  if(!removedElement||!validScrollSnapshot(position))return position;
+  const {parentPath,elementIndex}=removedElement,depth=parentPath.length;
+  // Undo inserts the old sibling back at the same child index. Positions
+  // come from the current preview, so scrolling after an edit also survives.
+  return {...position,items:position.items.flatMap(item=>{
+   if(item.path.length<=depth||!parentPath.every((index,i)=>item.path[i]===index))return [item];
+   const index=item.path[depth];
+   if(index<elementIndex)return [item];
+   if(index===elementIndex&&!restoring)return [];
+   const path=item.path.slice();
+   path[depth]+=restoring?1:-1;
+   return [{...item,path}];
+  })};
+ }
+ function objectDeletionTarget(s,target){
+  const doc=parse(s),el=all(doc)[target.index];
+  const tag=target.tag,allowedAttrs=/^(?:class|style|title|lang|dir)$/i;
+  const imageAttrs=/^(?:src|alt|width|height|decoding|loading|fetchpriority)$/i;
+  if(el?.localName!==tag||selectionKind(el)!==target.kind||target.kind==='text'&&el.textContent!==target.old||
+   el.closest('table,svg,math,details,dialog,label,[contenteditable]')||el.matches('.slide,.page')||
+   Array.from(el.attributes).some(a=>!allowedAttrs.test(a.name)&&!(tag==='img'&&imageAttrs.test(a.name))))
+   throw Error('ID・参照属性や特殊な構造があるため、この要素は削除できません。');
+  // A paused script could still depend on the presence, index or content
+  // of the node when the saved HTML is opened as an ordinary document.
+  const inertTypes=new Set(['application/json','application/ld+json']);
+  if(Array.from(doc.querySelectorAll('script')).some(script=>!inertTypes.has(script.type.trim().toLowerCase()))||
+   all(doc).some(node=>Array.from(node.attributes).some(a=>/^on/i.test(a.name)||/^javascript:/i.test(a.value.replace(/[\t\n\r]/g,'').trimStart()))))
+   throw Error('資料のJavaScriptから要素が参照される可能性があるため、削除を中止しました。');
+  // The layout check compares the sanitized preview, not the saved document.
+  // Removed nodes/attributes can participate in selectors (including :has,
+  // sibling selectors and :any-link) anywhere in the document. Without an
+  // equivalent DOM we cannot prove that saved HTML retains its appearance.
+  // Use the actual sanitizer on an inert clone; do not relax preview isolation.
+  const sanitized=doc.cloneNode(true);
+  sanitizePreview(sanitized,false);
+  if(!doc.isEqualNode(sanitized))
+   throw Error('プレビューで除去される要素や属性（リンク等）があるため、保存後の表示を確認できず削除を中止しました。');
+  return {doc,el};
+ }
+ function patchObjectDeletion(s,target,deletion,spec){
+  const {doc,el}=objectDeletionTarget(s,target);
+  const span=locateStartTag(s,doc,target.index,el);
+  let end=span.end;
+  if(el.localName!=='img'){
+   // The selected paragraph/heading has exactly one text child. Start
+   // from its proven opening tag and require the matching explicit end.
+   const close=s.indexOf('<',end),pattern=new RegExp('^</'+el.localName+'[\\t\\n\\f\\r ]*>','i');
+   const closing=close===-1?null:pattern.exec(s.slice(close));
+   if(!closing||decodeRaw(s.slice(end,close))!==el.textContent)
+    throw Error('文章の終了位置を安全に特定できないため、削除を中止しました。');
+   end=close+closing[0].length;
+  }
+  const space=spec?createSpace(doc,spec):null;
+  if(space&&!spaceSpec(space))throw Error('削除する要素の寸法を確認できません。');
+  if(!space&&el.previousSibling?.nodeType===3&&el.nextSibling?.nodeType===3){
+   if(el.previousSibling.data.trim()||el.nextSibling.data.trim())
+    throw Error('隣接する文章の境界が変わるため、削除を中止しました。');
+   // The candidate parser coalesces the two whitespace-only text nodes.
+   deletion.joinedText=el.previousSibling.length;
+  }
+  if(space)el.replaceWith(space);else removePlacementNode(el);
+  const next=s.slice(0,span.start)+(space?.outerHTML??'')+s.slice(end);
+  validateInput(next);
+  if(!doc.isEqualNode(parse(next)))throw Error('削除対象以外のHTML構造が変化するため中止しました。');
+  if(!space)return {next};
+  const index=all(doc).indexOf(space);
+  locateStartTag(next,doc,index,space);
+  return {next,insertion:{kind:'space',index,space:spec}};
+ }
+ function deleteSelectedObject(){
+  if(objectDeleteBlocked())return false;
+  if(selected.kind==='space'){deleteSpace();return true}
+  try{
+   objectDeletionTarget(source,selected);
+   const previewEl=previewModel(source,attr).elements[selected.index];
+   beginTableChange({index:'body',path:null,deletion:deletionLocation(previewEl,true)},selected,false);
+  }catch(err){$('status').textContent=err.message}
+  return true;
+ }
  function patchFlowSpace(s,target,spec){
  const doc=parse(s),paragraph=all(doc)[target.paragraphIndex];
  if(paragraph?.localName!=='p'||!lineAllowed(paragraph))throw Error('この位置にはスペースを挿入できません。');
@@ -2186,6 +2341,7 @@ function patchDesign(s,index,oldText,pairs){
  const target=selected,old=target.space,w=width??old.width,h=height??old.height;
  if(![w,h].every(validResizeValue))throw Error('幅と高さは1〜10000pxで指定してください。');
  const round=n=>Math.round(n*10000)/10000,spec={...old,width:round(w),height:round(h)};
+ if(old.replacement&&width!==null)spec.replacement={...old.replacement,autoWidth:false};
  if(old.mode==='absolute'){
   if(axis.includes('w'))spec.left=round(old.left+old.width-spec.width);
   if(axis.includes('n'))spec.top=round(old.top+old.height-spec.height);
@@ -2194,29 +2350,35 @@ function patchDesign(s,index,oldText,pairs){
  if(spaceStyle(spec)===spaceStyle(old)){clearSpaceDraft();refreshEditState();return}
  const patch=patchLocatedAttributes(source,target,()=>[['style',spaceStyle(spec)]]);
  const placement=spec.mode==='absolute'?{...spec,addPosition:false,previousStyle:spaceStyle(old)}:null;
- beginTableChange({next:patch.next,path:null,index:'body',insertion:{kind:'space',index:target.index,space:spec,placement,resize:true}},target,false);
+ const deletion=old.replacement?deletionLocation(previewModel(source,attr).elements[target.index]):null;
+ beginTableChange({next:patch.next,path:null,index:'body',insertion:{kind:'space',index:target.index,space:spec,placement,resize:true},deletion},target,false);
 }
  function deleteSpace(){
- if(spaceBlocked()||spaceDirty())return;
+ if(selected?.kind!=='space'||objectDeleteBlocked())return;
  try{
   const target=selected,doc=parse(source),el=all(doc)[target.index],spec=spaceSpec(el);
   if(!spec||target.source!==source)throw Error('スペースを選択し直してください。');
-  const model=previewModel(source,attr),previewEl=model.elements[target.index],parent=previewEl?.parentElement;
-  if(!parent||!model.doc.body.contains(previewEl))throw Error('削除するスペースの位置を確認できません。');
-  const childIndex=Array.from(parent.childNodes).indexOf(previewEl),path=tableElementPath(parent);
-  if(!Array.isArray(path))throw Error('削除するスペースの位置を確認できません。');
+  const previewEl=previewModel(source,attr).elements[target.index];
+  const location=deletionLocation(previewEl),{parentPath,childIndex,elementIndex}=location;
   const {start,end}=locateStartTag(source,doc,target.index,el);
-  const closing=/^<\/div[\t\n\f\r ]*>/i.exec(source.slice(end,end+16));
+  const closing=new RegExp('^</'+el.localName+'[\\t\\n\\f\\r ]*>','i').exec(source.slice(end));
   if(!closing)throw Error('スペースの終了タグを確認できません。');
-  // Only delete if the adjacent raw text nodes will not be merged by parsing.
-  if(previewEl.previousSibling?.nodeType===3&&previewEl.nextSibling?.nodeType===3)throw Error('隣接するテキストの境界を安全に維持できないため中止しました。');
+  const adjacentText=previewEl.previousSibling?.nodeType===3&&previewEl.nextSibling?.nodeType===3;
+  if(adjacentText&&!spec.replacement)
+   throw Error('隣接するテキストの境界を安全に維持できないため中止しました。');
+  const joinedText=adjacentText?previewEl.previousSibling.length:undefined;
   removePlacementNode(el);
   const next=source.slice(0,start)+source.slice(end+closing[0].length);
   validateInput(next);
   if(!doc.isEqualNode(parse(next)))throw Error('スペース以外のHTML構造が変化するため中止しました。');
-  const space={...spec,delete:true,parentPath:path,childIndex,style:spaceStyle(spec)};
+  if(spec.replacement){
+   beginTableChange({next,path:null,index:'body',deletion:{...location,joinedText}},target,false);
+   return;
+  }
+  const space={...spec,delete:true,parentPath,childIndex,style:spaceStyle(spec)};
   const placement=spec.mode==='absolute'?{...spec,addPosition:false}:null;
-  beginTableChange({next,path:null,index:'body',insertion:{kind:'space',index:null,space,placement}},target,false);
+  beginTableChange({next,path:null,index:'body',insertion:{kind:'space',index:null,space,placement},
+   removedElement:{parentPath,elementIndex}},target,false);
  }catch(err){$('spaceStatus').textContent=err.message}
 }
 function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragraphIndex)}
@@ -2323,6 +2485,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
  function beginImageInsert(){
   clearImageInsert();
   imageInsertRequest={target:selected,before:source,session,loadEpoch};
+  refreshDeleteControls();refreshSpaceControls();
   syncSaveButton();
   return imageInsertRequest;
  }
@@ -2340,7 +2503,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   }finally{
    if(imageInsertRequest===request){
     imageInsertRequest=null;
-    syncSaveButton();
+    syncSaveButton();refreshDeleteControls();refreshSpaceControls();
     if(status.textContent===checking)status.textContent='';
    }
   }
@@ -2449,12 +2612,13 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   if(message)$('status').textContent=message;
   else if([placementPrompt,placementRetry,request.prompt,request.retry,'画像を確認中…'].includes($('status').textContent))$('status').textContent=readyMessage;
   syncImagePlacementButton();
-  refreshSpaceControls();
+  refreshSpaceControls();refreshDeleteControls();
   syncHighlight();
   queueMicrotask(syncResize);
  }
  function armImagePlacement(request){
   request.dragging=false;
+  refreshDeleteControls();refreshSpaceControls();
   request.permit=crypto.getRandomValues(new Uint32Array(4)).join('-');
   $('status').textContent=request.prompt??placementPrompt;
   frame.contentWindow.postMessage({key:session,kind:'placement-config',permit:request.permit,zoom},'*');
@@ -2466,7 +2630,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
     prompt:space==='flow'?'段落の直後に追加する空白の幅・高さをスライド上でドラッグしてください。Escで取消。':space?'スペースの範囲をスライド上でドラッグしてください。Escで取消。':placementPrompt,
     retry:space?'スライド内でスペースの範囲を指定してください。Escで取消。':placementRetry};
   syncImagePlacementButton();
-  refreshSpaceControls();
+  refreshSpaceControls();refreshDeleteControls();
   syncHighlight();
   cancelResize();
   return imagePlacement;
@@ -2609,6 +2773,7 @@ function validScrollSnapshot(v){
    e.preventDefault();
    send('image-paste',{file});
   });
+  const spaceProfiles=new WeakMap();
   const kinds=new Map(candidates.map(([id,kind])=>[id,kind])),fragmentSlots=new Map(candidates.filter(c=>c[2]?.length).map(([id,,slots])=>[id,slots])),fragmentOriginals=new Map(), originals=new Map(), marked='['+attribute+']';
   // Page roots are marked by the host's source model. Only the CSSOM changes;
    // root class/style/hidden and body markup remain identical to the model.
@@ -2743,6 +2908,7 @@ function validScrollSnapshot(v){
     if(kinds.has(id))originals.set(id,originals.has(id)?null:el);
    }
    for(const [id,slots] of fragmentSlots){const el=originals.get(id);if(el&&slots.every(i=>el.childNodes[i]?.nodeType===3))fragmentOriginals.set(id,Array.from(el.childNodes))}
+   for(const [id,,,profile] of candidates)if(profile&&originals.get(id))spaceProfiles.set(originals.get(id),profile);
    const pageIndex=initPages();
     const pageUnsupported=pageConfig&&pageIndex===null&&(pageConfig.wanted!==null||Array.from(document.querySelectorAll('.slide')).some(p=>getComputedStyle(p).display==='none'));
     restore();placeMarks();send('ready',{pageIndex,pageUnsupported,...(checkOnReady===null?{}:{table:tableMarkup(checkOnReady),size:tableDimensions(originals.get(checkOnReady))})});snapshot();metrics();
@@ -3003,7 +3169,7 @@ let insertionTarget=null,lastGuide='';
   if(!element||element!==targets.sel||!selectable(element)||element.getAttribute(attribute)!==resizePermit.id)return null;
   const c=getComputedStyle(element),isImage=element.localName==='img',space=kinds.get(resizePermit.id)==='space';
   if((space?c.visibility!=='hidden'||!pageVisible(element.parentElement):c.visibility!=='visible')||!c.width.endsWith('px')||!c.height.endsWith('px'))return null;
-  if(space?!['absolute','static'].includes(c.position)||!verifiedSpaceBox(element,{mode:c.position==='static'?'flow':'absolute',width:parseFloat(element.style.width),height:parseFloat(element.style.height)}):isImage?(!element.complete||!element.naturalWidth||!element.naturalHeight):!['table','inline-table'].includes(c.display))return null;
+  if(space?!['absolute','static'].includes(c.position)||!verifiedSpaceBox(element,{mode:c.position==='static'?'flow':'absolute',width:parseFloat(element.style.width),height:parseFloat(element.style.height),replacement:spaceProfiles.get(element)}):isImage?(!element.complete||!element.naturalWidth||!element.naturalHeight):!['table','inline-table'].includes(c.display))return null;
   const scroll=[];
   for(let p=element;p;p=p.parentElement){
    const s=p===element?c:getComputedStyle(p);
@@ -3143,6 +3309,15 @@ let insertionTarget=null,lastGuide='';
   placeMarks();
  }
  for(const type of ['scroll','resize','blur','pagehide'])window.addEventListener(type,()=>finishResize(),type==='scroll');
+ if(!trustedPreview)window.addEventListener('keydown',e=>{
+  if(!e.isTrusted||e.key!=='Delete'||e.repeat||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||
+   e.target.closest?.('input,textarea,select,[contenteditable]')||mode!=='edit'||placement||resizeDrag)return;
+  const el=targets.sel;
+  if(el?.nodeType!==Node.ELEMENT_NODE)return;
+  const id=el.getAttribute(attribute),kind=kinds.get(id);
+  if(!['text','image','space'].includes(kind)||!selectable(el))return;
+  e.preventDefault();send('delete-key',{id});
+ },true);
  window.addEventListener('keydown',e=>{
   if(!e.isTrusted||!resizeDrag)return;
   if(e.key==='Escape'||(e.ctrlKey||e.metaKey)&&/^[syz]$/i.test(e.key))e.preventDefault();
@@ -3286,11 +3461,18 @@ function verifiedSpaceBox(element,spec){
  const noInsets=['Top','Right','Bottom','Left'].every(side=>parseFloat(css['padding'+side])===0&&parseFloat(css['border'+side+'Width'])===0&&parseFloat(css['margin'+side])===0);
  // A hidden document object must not consume clicks or draw generated content.
  const noPseudo=['::before','::after'].every(p=>['none','normal'].includes(getComputedStyle(element,p).content));
- return css.display==='block'&&css.visibility==='hidden'&&Number(css.opacity)===0&&css.pointerEvents==='none'&&
+ const replacement=spec.replacement;
+ const preservedMargins=replacement?['Top','Right','Bottom','Left'].every((side,i)=>{
+  const wanted=replacement.margin[i],value=css['margin'+side];
+  return wanted==='auto'?element.computedStyleMap().get('margin-'+side.toLowerCase())?.toString()==='auto':near(parseFloat(wanted),parseFloat(value));
+ }):noInsets;
+ const zeroEdges=['Top','Right','Bottom','Left'].every(side=>parseFloat(css['padding'+side])===0&&parseFloat(css['border'+side+'Width'])===0);
+ return css.display===(replacement?.layout??'block')&&css.visibility==='hidden'&&Number(css.opacity)===0&&css.pointerEvents==='none'&&
   css.boxSizing==='border-box'&&css.position===(spec.mode==='flow'?'static':'absolute')&&css.cssFloat==='none'&&
-  css.writingMode==='horizontal-tb'&&css.animationName==='none'&&noInsets&&noPseudo&&css.content==='normal'&&css.contentVisibility==='visible'&&
+  css.writingMode==='horizontal-tb'&&css.animationName==='none'&&preservedMargins&&zeroEdges&&noPseudo&&
+  (!replacement?.align||replacement.align===css.verticalAlign)&&css.content==='normal'&&css.contentVisibility==='visible'&&
   ![css.transform,css.scale,css.rotate,css.translate,css.perspective,css.offsetPath,css.clipPath,css.maskImage].some(v=>v&&v!=='none')&&
-  (!css.zoom||css.zoom==='normal'||Number(css.zoom)===1)&&near(r.width,spec.width)&&near(r.height,spec.height);
+  (!css.zoom||css.zoom==='normal'||Number(css.zoom)===1)&&(replacement?.autoWidth?r.width>=1:near(r.width,spec.width))&&near(r.height,spec.height);
 }
 function flowSpaceAnchor(element){
  let previous=element.previousElementSibling;
@@ -3305,12 +3487,15 @@ function hasBoxDecoration(css){
  return css.backgroundColor!=='rgba(0, 0, 0, 0)'||css.backgroundImage!=='none'||css.boxShadow!=='none'||
   ['Top','Right','Bottom','Left'].some(side=>parseFloat(css['border'+side+'Width'])>0);
 }
-function insertionFitLayout(element,phase,space=null){
+function insertionFitLayout(element,phase,space=null,resizing=false){
     const isImage=phase==='size'||phase==='verify';
     const parent=element.parentElement,paragraph=space?flowSpaceAnchor(element):element.previousElementSibling,next=element.nextSibling;
     const root=parent.closest('['+pageAttribute+']')??parent.closest('.slide,.page')??document.body;
-    if(paragraph?.localName!=='p'||!pageVisible(root))return {error:'layout'};
-    if(space&&(parent!==root||root!==placementRoot()||!['block','flow-root'].includes(getComputedStyle(parent).display)||getComputedStyle(parent).columnCount!=='auto'||!['static','relative'].includes(getComputedStyle(paragraph).position)||getComputedStyle(paragraph).cssFloat!=='none'||!verifiedSpaceBox(element,space)))return {error:'layout'};
+    const needsParagraph=!space||!space.delete&&!resizing;
+    if(!pageVisible(root)||needsParagraph&&paragraph?.localName!=='p')return {error:'layout'};
+    if(space&&(parent!==root||root!==placementRoot()||!['block','flow-root'].includes(getComputedStyle(parent).display)||
+     getComputedStyle(parent).columnCount!=='auto'||!verifiedSpaceBox(element,space)||
+     needsParagraph&&(!['static','relative'].includes(getComputedStyle(paragraph).position)||getComputedStyle(paragraph).cssFloat!=='none')))return {error:'layout'};
     const epsilon=1/32;
     const same=(a,b)=>Math.abs(a-b)<=epsilon;
     const px=value=>parseFloat(value)||0;
@@ -3589,6 +3774,214 @@ function insertionFitLayout(element,phase,space=null){
      restoreScroll(position);
     }
    }
+   function deletionTargetLayout(element){
+    const css=getComputedStyle(element),parent=element.parentElement,root=placementRoot();
+    const rect=element.getBoundingClientRect();
+    if(!root||element===root||!root.contains(element)||!pageVisible(element)||element.getClientRects().length!==1||
+     css.writingMode!=='horizontal-tb'||css.cssFloat!=='none'||css.display==='list-item'||
+     css.counterReset!=='none'||css.counterIncrement!=='none'||css.counterSet!=='none'||
+     css.anchorName&&css.anchorName!=='none'||
+     [css.transform,css.rotate,css.scale,css.translate,css.offsetPath].some(v=>v&&v!=='none')||
+     css.zoom&&css.zoom!=='normal'&&Number(css.zoom)!==1)throw Error('この要素の配置を安全に確認できません。');
+    if(['absolute','fixed'].includes(css.position))return null;
+    const pc=getComputedStyle(parent),inline=element.localName==='img'&&['inline','inline-block'].includes(css.display);
+    if(css.position!=='static'||!['block','flow-root'].includes(pc.display)||pc.columnCount!=='auto'||pc.columnWidth!=='auto'||
+     (!inline&&!['block','flow-root'].includes(css.display))||
+     ['::before','::after'].some(name=>!['none','normal'].includes(getComputedStyle(element,name).content)))
+     throw Error('この配置（Flexbox・Grid・段組み等）では位置を維持できないため、削除を中止しました。');
+    const round=n=>Math.round(n*10000)/10000;
+    const dimensions=element.computedStyleMap();
+    const margin=['top','right','bottom','left'].map(side=>{
+     const name='margin-'+side;
+     return dimensions.get(name)?.toString()==='auto'?'auto':css.getPropertyValue(name);
+    });
+    return {mode:'flow',width:round(rect.width),height:round(rect.height),replacement:{
+     layout:inline?'inline-block':'block',margin,align:inline?css.verticalAlign:undefined,
+     autoWidth:!inline&&element.localName!=='img'&&dimensions.get('width')?.toString()==='auto'
+    }};
+   }
+   async function settledLayoutViewport(viewport){
+    if(document.readyState!=='complete')await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
+    await document.fonts.ready;
+    if(!viewport)return true;
+    const matches=()=>Math.abs(innerWidth-viewport.width)<=1&&Math.abs(innerHeight-viewport.height)<=1;
+    const deadline=performance.now()+1000;
+    while(!matches()&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
+    return matches();
+   }
+   async function checkDeletionSource(d){
+    const reply=extra=>send('table-checked',{seq:d.seq,markup:tableMarkup('body'),position:scrollState(),...extra});
+    try{
+     await settledLayoutViewport();
+     const el=originals.get(d.measure);
+     if(trustedPreview||placement||resizeDrag||!selectable(el)||unique(d.measure)!==el||
+      !['image','text'].includes(kinds.get(d.measure)))throw Error('削除する要素を選択し直してください。');
+     if(el.localName==='img')await el.decode();
+     reply({space:deletionTargetLayout(el)});
+    }catch(err){reply({deleteError:err.message})}
+   }
+   function deletionExposesPaint(original,nodes,range){
+    const overlaps=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1/32&&
+     Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1/32;
+    const visiblePaint=(css)=>css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)!==0;
+    const generated=css=>visiblePaint(css)&&!['none','normal'].includes(css.content);
+    const effects=css=>css.boxShadow!=='none'||css.textShadow!=='none'||css.filter!=='none'||
+     css.backdropFilter&&css.backdropFilter!=='none'||css.outlineStyle!=='none'&&parseFloat(css.outlineWidth)>0;
+    const textBoxes=node=>{
+     range.selectNodeContents(node);
+     return Array.from(range.getClientRects());
+    };
+    const pseudoStyles=(el,css)=>['::before','::after',...(css.display==='list-item'?['::marker']:[])]
+     .map(pseudo=>getComputedStyle(el,pseudo));
+    // Native bullets/numbers use content:normal, unlike author-generated
+    // marker text. An outside marker can paint beyond the li and text Range.
+    function nativeMarker(el,css){
+     if(css.display!=='list-item'||css.listStyleType==='none'&&css.listStyleImage==='none')return false;
+     const marker=getComputedStyle(el,'::marker');
+     return marker.content==='normal'&&visiblePaint(marker);
+    }
+    const noClipBleed=css=>/^(?:0px|(?:content|padding|border)-box(?: 0px)?)$/.test(css.overflowClipMargin);
+    const svgClips=css=>['hidden','clip','scroll','auto'].includes(css.overflowX)&&
+     ['hidden','clip','scroll','auto'].includes(css.overflowY)&&noClipBleed(css);
+    const visibleTree=new Map();
+    function paintedTree(el){
+     if(!el)return true;
+     if(!visibleTree.has(el)){
+      const css=getComputedStyle(el);
+      visibleTree.set(el,css.display!=='none'&&css.contentVisibility!=='hidden'&&Number(css.opacity)!==0&&paintedTree(el.parentElement));
+     }
+     return visibleTree.get(el);
+    }
+    // CSSOM does not expose the paint bounds of generated content or
+    // overflowing SVG. Use an ancestor's paint clip where one is available.
+    function paintBoundary(el){
+     for(let p=el;p;p=p.parentElement){
+      const css=getComputedStyle(p);
+      if(/(?:^| )(?:paint|content|strict)(?: |$)/.test(css.contain)&&noClipBleed(css)||
+       p.localName==='svg'&&svgClips(css))return p.getBoundingClientRect();
+     }
+     return null;
+    }
+    const originalStyle=getComputedStyle(original);
+    const uncertainOriginal=effects(originalStyle)||pseudoStyles(original,originalStyle).some(generated);
+    const removedBoxes=uncertainOriginal?[paintBoundary(original.parentElement)].filter(Boolean):
+     [original.getBoundingClientRect(),...(original.firstChild?.nodeType===Node.TEXT_NODE?textBoxes(original.firstChild):[])];
+    const canOverlap=box=>!!box&&(uncertainOriginal&&!removedBoxes.length||removedBoxes.some(r=>overlaps(r,box)));
+    const unboundedCanOverlap=el=>{
+     const boundary=paintBoundary(el);
+     return !boundary||canOverlap(boundary);
+    };
+    return nodes.some(node=>{
+     const text=node.nodeType===Node.TEXT_NODE,el=text?node.parentElement:node;
+     if(!paintedTree(el))return false;
+     const css=getComputedStyle(el);
+     if(text)return visiblePaint(css)&&textBoxes(node).some(canOverlap);
+     // Ancestor backgrounds are part of the canvas. Generated content can
+     // paint separately, as can SVG graphics outside their viewport.
+     if((pseudoStyles(el,css).some(generated)||nativeMarker(el,css))&&unboundedCanOverlap(el))return true;
+     if(el.localName==='svg'&&!svgClips(css)&&unboundedCanOverlap(el))return true;
+     if(el.contains(original)||!visiblePaint(css))return false;
+     if(effects(css)&&unboundedCanOverlap(el.parentElement))return true;
+     return (el.matches('img,svg,canvas,video,audio,iframe,input,textarea,select,button')||hasBoxDecoration(css))&&
+      Array.from(el.getClientRects()).some(canOverlap);
+    });
+   }
+   async function checkDeletionFit(d){
+    const reply=extra=>send('deletion-fit',{seq:d.seq,phase:d.phase,...extra});
+    const {deletion,space}=d;
+    if(trustedPreview||!deletion||!Array.isArray(deletion.parentPath))return reply({error:true});
+    try{
+     if(!await settledLayoutViewport(d.viewport))throw Error();
+     const parent=deletion.parentPath.reduce((el,i)=>el?.children[i],document.body);
+     if(!parent||deletion.childIndex>parent.childNodes.length)throw Error();
+     const template=document.createElement('template');
+     template.innerHTML=deletion.originalMarkup;
+     const original=template.content.firstElementChild;
+     if(!original||template.content.childNodes.length!==1)throw Error();
+     const at=parent.childNodes[deletion.childIndex]??null;
+     const spacer=space?at:null;
+     if(space&&(!spacer||!verifiedSpaceBox(spacer,space)))throw Error();
+
+     // Compare the exact candidate document with an in-place reconstruction
+     // of the old node. Both use the same sandbox, CSSOM and page rules.
+     const range=document.createRange(),nodes=[document.documentElement,document.body];
+     const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+      acceptNode:node=>node===spacer?NodeFilter.FILTER_REJECT:
+       node.nodeType===Node.TEXT_NODE&&!node.data.trim()?NodeFilter.FILTER_SKIP:NodeFilter.FILTER_ACCEPT
+     });
+     for(let node=walk.nextNode();node;node=walk.nextNode()){
+      if(nodes.length>=2500)return reply({error:'limit'});
+      nodes.push(node);
+     }
+     const scroll=scrollState(),offsets=scroll.items.map(item=>[resolvePath(item),item.x,item.y]);
+     const restoreOffsets=()=>{
+      for(const [el,x,y] of offsets)if(el?.isConnected&&(el.scrollLeft!==x||el.scrollTop!==y))el.scrollTo({left:x,top:y,behavior:'instant'});
+      if(window.scrollX!==scroll.x||window.scrollY!==scroll.y)window.scrollTo({left:scroll.x,top:scroll.y,behavior:'instant'});
+     };
+     const near=(a,b)=>Math.abs(a-b)<=1/32;
+     const box=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
+     const same=(a,b)=>a.length===b.length&&a.every((v,i)=>typeof v==='number'?near(v,b[i]):v===b[i]);
+     const animating=()=>document.getAnimations().some(a=>a.playState==='running'||a.pending);
+     // First-letter/first-line can change paint without changing the element's
+     // computed style or geometry. Only inspect these pseudos when authored
+     // rules use them, avoiding extra CSSOM reads for ordinary documents.
+     const textPseudos=new Set();
+     function collectTextPseudos(rules){
+      for(const rule of rules){
+       for(const name of ['first-letter','first-line']){
+        if(rule.selectorText&&new RegExp('::?'+name+'\\b','i').test(rule.selectorText))textPseudos.add('::'+name);
+       }
+       if(rule.cssRules)collectTextPseudos(rule.cssRules);
+      }
+     }
+     if(deletion.object)for(const sheet of document.styleSheets)collectTextPseudos(sheet.cssRules);
+     function measure(node){
+      if(node.nodeType===Node.TEXT_NODE){
+       if(!deletion.object)return [];
+       range.selectNodeContents(node);
+       return Array.from(range.getClientRects(),r=>[r.x,r.y,r.width,r.height]).flat();
+      }
+      if(!deletion.object)return spaceAppearance(node);
+      const style=getComputedStyle(node),values=[];
+      for(const pseudo of [null,'::before','::after',...(style.display==='list-item'?['::marker']:[]),...textPseudos]){
+       const css=pseudo?getComputedStyle(node,pseudo):style;
+       if(pseudo){
+        values.push(css.content);
+        if(/\bcounters?\(/i.test(css.content))throw Error();
+        // A native marker or text pseudo may paint with content: normal.
+        if((pseudo==='::before'||pseudo==='::after')&&['none','normal'].includes(css.content)||
+         pseudo==='::marker'&&css.content==='none')continue;
+       }
+       for(const prop of css)values.push(css.getPropertyValue(prop));
+      }
+      return [...values,node.clientWidth,node.clientHeight,node.scrollWidth,node.scrollHeight,
+       ...Array.from(node.getClientRects(),r=>[r.x,r.y,r.width,r.height]).flat()];
+     }
+     if(animating())throw Error();
+     const after=nodes.map(measure),spacerBox=spacer&&box(spacer);
+     const previous=deletion.joinedText===undefined?null:parent.childNodes[deletion.childIndex-1];
+     const split=previous?.splitText(deletion.joinedText);
+     try{
+      if(spacer)spacer.replaceWith(original);
+      else parent.insertBefore(original,split??at);
+      if(original.localName==='img')await original.decode();
+      await document.fonts.ready;
+      restoreOffsets();
+      if(deletion.object){
+       const profile=deletionTargetLayout(original);
+       if(Boolean(profile)!==Boolean(space)||spacerBox&&!same(spacerBox,box(original)))throw Error();
+       if(deletionExposesPaint(original,nodes,range))throw Error();
+      }
+      if(animating()||nodes.some((node,i)=>!same(after[i],measure(node))))throw Error();
+     }finally{
+      if(spacer)original.replaceWith(spacer);else original.remove();
+      if(split){previous.appendData(split.data);split.remove()}
+      restoreOffsets();
+     }
+     if(animating()||!await settledLayoutViewport(d.viewport))throw Error();
+     reply({markup:tableMarkup('body')});
+    }catch{reply({error:true})}
+   }
    async function checkInsertionFit(d){
     const reply=result=>send('insertion-fit',{seq:d.seq,phase:d.phase,...result});
     const placementCheck=d.phase==='placement-base'||d.phase==='placement';
@@ -3598,16 +3991,8 @@ function insertionFitLayout(element,phase,space=null){
      !space&&!isImage&&element.localName!=='p')))return reply({error:'layout'});
     if(space&&(!['absolute','flow'].includes(space.mode)||![space.width,space.height].every(n=>Number.isFinite(n)&&n>=1&&n<=10000)||placementCheck!==(space.mode==='absolute')))return reply({error:'layout'});
     try{
-     // Images and embedded fonts must have settled before measuring the insertion.
-     if(document.readyState!=='complete')await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
+     if(!await settledLayoutViewport(d.viewport)){reply({error:'viewport'});return}
      if(isImage&&(!element.complete||!element.naturalWidth||!element.naturalHeight)){reply({error:'layout'});return}
-     await document.fonts.ready;
-     // Resizing the iframe at a zoom change updates its viewport asynchronously.
-     // Measure only after the child has received the requested layout size.
-     const viewportMatches=()=>Math.abs(innerWidth-d.viewport.width)<=1&&Math.abs(innerHeight-d.viewport.height)<=1;
-     const deadline=performance.now()+1000;
-     while(!viewportMatches()&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
-     if(!viewportMatches()){reply({error:'viewport'});return}
      if(space&&document.getAnimations().some(a=>a.playState==='running'||a.pending))return reply({error:'layout'});
      if(deleted){
       // Reconstruct the removed empty box only inside the isolated candidate preview.
@@ -3629,7 +4014,7 @@ function insertionFitLayout(element,phase,space=null){
       const error=imagePlacementError(element,d.placement,space);
       reply(error?{error}:{markup:tableMarkup('body')});return;
      }
-     reply(insertionFitLayout(element,d.phase,space));
+     reply(insertionFitLayout(element,d.phase,space,d.resize===true));
     }catch{reply({error:'layout'})}
    }
    async function applyPreviewImage(d){
@@ -3740,7 +4125,11 @@ function insertionFitLayout(element,phase,space=null){
     if(d.kind==='insertion-fit'&&typeof d.id==='string'&&typeof d.seq==='string'&&['size','verify','paragraph-base','paragraph','placement-base','placement'].includes(d.phase)){
      void checkInsertionFit(d);return;
     }
+   if(d.kind==='deletion-fit'&&typeof d.seq==='string'&&['deletion-base','deletion-current'].includes(d.phase)){
+    void checkDeletionFit(d);return;
+   }
    if(d.kind==='check-table'&&typeof d.id==='string'&&typeof d.seq==='string'){
+    if(typeof d.measure==='string'){void checkDeletionSource(d);return}
     send('table-checked',{seq:d.seq,markup:tableMarkup(d.id),position:scrollState()});return;
    }
    if(d.kind==='highlight'){
@@ -3824,7 +4213,11 @@ function insertionFitLayout(element,phase,space=null){
   const candidates=[];
   for(let i=0;i<elements.length;i++){
    const slots=fragmentIndexes(elements[i]),kind=targetKind(elements[i],slots)||(slots.length?'fragmentHost':null);
-   if(kind){const id=String(i);elements[i].setAttribute(attribute,id);candidates.push(slots.length?[id,kind,slots]:[id,kind])}
+   if(kind){
+    const id=String(i),profile=kind==='space'?spaceSpec(elements[i]):null;
+    elements[i].setAttribute(attribute,id);
+    candidates.push(profile?.replacement?[id,kind,null,profile.replacement]:slots.length?[id,kind,slots]:[id,kind]);
+   }
   }
   const pages=staticPagePlan(doc,attribute);
   sanitizePreview(doc,trusted);
@@ -3912,6 +4305,10 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
   if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
   if(d.kind==='direct-text'){beginDirectText(d);return}
   if(directEdit&&['selected','unselected','parent-unavailable'].includes(d.kind))return;
+  if(d.kind==='delete-key'){
+   if(!trusted&&d.revision===pageRevision&&d.id===selected?.id&&document.activeElement===frame)deleteSelectedObject();
+   return;
+  }
   if(d.kind==='image-paste'){
    if(!trusted&&d.revision===pageRevision&&document.activeElement===frame&&d.file instanceof File&&d.file.type.startsWith('image/'))pasteImage(d.file);
    return;
@@ -4192,7 +4589,7 @@ async function loadFile(file){
  cancelImageRead();
  const epoch=++loadEpoch,previous=source,previousSession=session,previousSelection=selected,previousImageDraft=imageDraftVersion;
  resizeLoading=epoch;
- syncImagePlacementButton();
+ syncImagePlacementButton();refreshDeleteControls();
  cancelResize();
  const snapshot=()=>JSON.stringify([$('value').value,$('code').value,$('tableValue').value,tableComposing,...styleSpec.map(spec=>$(spec[0]).value),...borderDraft(),...tableBorderDraft(),...tableSizeDraft()]);
  const previousDraft=snapshot();
@@ -4204,7 +4601,7 @@ async function loadFile(file){
   }
   validateInput(s);acceptInput(s,file.name);
  }catch(err){$('status').textContent='読み込みできません：'+err.message}
- finally{if(resizeLoading===epoch){resizeLoading=null;syncImagePlacementButton();refreshSpaceControls();syncResize()}}
+ finally{if(resizeLoading===epoch){resizeLoading=null;syncImagePlacementButton();refreshSpaceControls();refreshDeleteControls();syncResize()}}
 }
 function unwrapHtmlFence(s){const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);return match?match[1]:s}
 const pasteDialog=$('pasteDialog'),pasteSource=$('pasteSource'),pasteError=$('pasteError');
@@ -4540,7 +4937,7 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
     spaceResize(value('spaceWidth'),value('spaceHeight'));
    }catch(err){$('spaceStatus').textContent=err.message}
   };
-  $('spaceDelete').onclick=deleteSpace;
+  $('spaceDelete').onclick=$('textDelete').onclick=$('imageDelete').onclick=deleteSelectedObject;
 $('imagePlacementFile').addEventListener('change',e=>{
   const file=e.target.files[0],request=imagePlacement;
   e.target.value='';
@@ -4688,11 +5085,15 @@ document.addEventListener('paste',e=>{
  e.preventDefault();
  pasteImage(file);
 });
-// Keyboard shortcuts of the editor window. Keys pressed inside the preview frame never reach this handler, and
-// the preview cannot trigger them: only real key events of this document are handled.
+// Keep the Delete shortcut local to each document. The sandbox relays only
+// a genuine key event on its highlighted selection.
 document.addEventListener('keydown',e=>{
  if(e.isTrusted&&e.key==='Escape'&&imagePlacement&&!document.querySelector('dialog[open]')){
   e.preventDefault();endImagePlacement((imagePlacement.space?'スペース':'画像')+'の範囲指定を取り消しました。');return;
+ }
+ if(e.isTrusted&&e.key==='Delete'&&!e.repeat&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&
+  !e.target.closest?.('input,textarea,select,[contenteditable]')&&deleteSelectedObject()){
+  e.preventDefault();return;
  }
  if(!e.isTrusted||e.isComposing||e.keyCode===229||!(e.ctrlKey||e.metaKey)||e.altKey)return;
  const key=e.key.toLowerCase(),dialogOpen=!!document.querySelector('dialog[open]');
@@ -4799,7 +5200,7 @@ for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=
 // Preview zoom: scale the iframe box like browser zoom. The document lays out for the scaled viewport; source and scroll handling are unchanged.
 const stage=$('stage'),zoomLevels=Array.from($('zoomLevel').options,o=>Number(o.value));let zoom=1;
 let lastPreviewLayout='';
-function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,z=['size','paragraph-base','placement-base'].includes(frame.dataset.insertFit)?1:zoom,key=w+'|'+h+'|'+z;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}if(!w||!h)return;if(z===1){frame.style.width=frame.style.height=frame.style.transform='';return}frame.style.width=Math.floor(w/z)+'px';frame.style.height=Math.floor(h/z)+'px';frame.style.transform='scale('+z+')'}
+function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,z=['size','paragraph-base','placement-base','deletion-base'].includes(frame.dataset.insertFit)?1:zoom,key=w+'|'+h+'|'+z;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}if(!w||!h)return;if(z===1){frame.style.width=frame.style.height=frame.style.transform='';return}frame.style.width=Math.floor(w/z)+'px';frame.style.height=Math.floor(h/z)+'px';frame.style.transform='scale('+z+')'}
 function setZoom(z){
  const before=zoom;
  zoom=Math.min(2,Math.max(0.25,Math.round(z*100)/100));
@@ -4824,7 +5225,7 @@ $('zoomIn').onclick=()=>{autoFit=null;setZoom(zoomLevels.find(z=>z>zoom+0.001)??
 $('zoomOut').onclick=()=>{autoFit=null;setZoom([...zoomLevels].reverse().find(z=>z<zoom-0.001)??0.25)};
 $('zoomFit').onclick=()=>{autoFit=null;if(!docMetrics||docMetrics.session!==session){$('status').textContent='資料の幅を確認中です。もう一度お試しください。';return}const {sw,cw}=docMetrics;setZoom(sw>cw+1?zoom*cw/sw:1)};
 new ResizeObserver(()=>{layoutZoom();positionDirectText()}).observe(stage);
-for(const type of ['pointerdown','pointerup','pointercancel','click','input','change','drop','keydown','scroll'])document.addEventListener(type,cancelResizeForHostAction,true);
+for(const type of ['pointerdown','pointerup','pointercancel','click','input','change','drop','keydown','scroll'])document.addEventListener(type,e=>{if(e.type!=='keydown'||e.key!=='Delete')cancelResizeForHostAction()},true);
 // Chromium can route a pointer leaving the frame to the editor despite the frame's capture.
 document.addEventListener('pointermove',()=>{if(resizePermit?.operation!=null)cancelResizeForHostAction()},true);
 window.addEventListener('resize',cancelResizeForHostAction);
@@ -4832,7 +5233,7 @@ window.addEventListener('blur',()=>{if(document.activeElement!==frame)cancelResi
 window.addEventListener('pagehide',cancelResize);
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){endImagePlacement();cancelResize()}
- else {syncImagePlacementButton();refreshSpaceControls();syncResize()}
+ else {syncImagePlacementButton();refreshSpaceControls();refreshDeleteControls();syncResize()}
 });
 // A captured pointer can still be routed to the host when it leaves the iframe.
 for(const type of ['pointermove','pointerup','pointercancel','pointerdown'])document.addEventListener(type,()=>{

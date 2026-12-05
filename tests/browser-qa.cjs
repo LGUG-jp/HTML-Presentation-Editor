@@ -6380,9 +6380,426 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   assert.equal(await source(page),raw);
 });
 
+async function deletionGeometry(page, selectors) {
+  const doc = await frame(page);
+  return doc.evaluate(selectors => selectors.map(selector => {
+    const el = document.querySelector(selector), r = el.getBoundingClientRect();
+    return [r.x, r.y, r.width, r.height, el.scrollWidth, el.scrollHeight];
+  }), selectors);
+}
+
+test('142 段落の余白を維持して削除し、保存したスペースを再編集できる', async page => {
+  const raw = html('<style>body{margin:24px}p{margin:16px 0 24px}#after::first-letter{color:red}#after::first-line{background-color:lime}</style>' +
+    '<p id="before">前の段落</p>\n<p class="remove">取り除く段落</p>\n<p id="after">後の段落</p>');
+  await loadPayload(page, 'flow-delete.html', raw);
+  await field(page, 'zoomLevel').selectOption('0.75');
+  const measure = () => deletionGeometry(page, ['body', '#before', '#after']);
+  await page.keyboard.press('Delete');
+  assert.equal(await source(page), raw);
+  await clickPreviewPoint(page, '.remove', 0.75);
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), '取り除く段落'));
+  const initial = await measure();
+  await page.keyboard.press('Delete');
+  await history(page, 1, 0);
+  await selectedSpace(page, 1);
+  assert.deepEqual(await measure(), initial);
+  const deleted = await source(page);
+  assert.doesNotMatch(deleted, /取り除く段落|class="remove"/);
+  await click(page, 'undo');
+  await history(page, 0, 1);
+  assert.equal(await source(page), raw);
+  await click(page, 'redo');
+  await history(page, 1, 0);
+  assert.equal(await source(page), deleted);
+  const saved = await download(page, 'flow-delete-edited.html');
+  assert.equal(saved.toString(), deleted);
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'flow-reopened.html', saved)]);
+  await field(page, 'zoomLevel').selectOption('0.75');
+  await until(async () => assert.deepEqual(await measure(), initial));
+  await click(page, 'spaceSelectNext');
+  await selectedSpace(page, 1);
+  await field(page, 'spaceHeight').fill('45');
+  await click(page, 'spaceApply');
+  await history(page, 1, 0);
+  await selectedSpace(page, 1);
+  assert.equal((await measure())[2][1] > initial[2][1], true);
+  await click(page, 'spaceDelete');
+  await history(page, 2, 0);
+  assert.doesNotMatch(await source(page), /data-hpe-space/);
+});
+
+test('143 画像の削除ボタンとDeleteで行内・自由配置を処理する', async page => {
+  const data = 'data:image/png;base64,' + (await fs.readFile(path.join(root, 'tests/field-test/replacement.png'))).toString('base64');
+  const raw = html('<style>.slide{display:none;width:650px;height:400px;position:relative}.slide.on{display:block}' +
+    '.absolute{position:absolute;left:260px;top:200px}</style>' +
+    '<section class="slide on"><p>最初のページ</p></section><section class="slide"><p id="line">前' +
+    '<img class="inline" src="' + data + '" width="48" height="36" style="margin:0 4px;vertical-align:middle">' +
+    '<span id="after">後</span></p><img class="absolute" src="' + data + '" width="48" height="36"></section>');
+  await loadPayload(page, 'image-delete.html', raw);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 2);
+  const measure = () => deletionGeometry(page, ['.slide:nth-of-type(2)', '#line', '#after']);
+  const before = await measure();
+  await preview(page).locator('.inline').click();
+  await click(page, 'imageDelete');
+  await history(page, 1, 0);
+  await selectedSpace(page, 1);
+  assert.deepEqual(await measure(), before);
+  assert.equal((await source(page)).split(data).length - 1, 1);
+  await preview(page).locator('.absolute').click();
+  await until(async () => assert.equal(await field(page, 'imageDelete').isEnabled(), true));
+  await page.keyboard.press('Delete');
+  await history(page, 2, 0);
+  await staticPage(page, 2, 2);
+  assert.deepEqual(await measure(), before);
+  assert.doesNotMatch(await source(page), /data:image\/png/);
+  assert.equal(await preview(page).locator('[data-hpe-space="1"]').count(), 1);
+  await click(page, 'undo');
+  await history(page, 1, 1);
+  await staticPage(page, 2, 2);
+  assert.equal(await preview(page).locator('.absolute').count(), 1);
+});
+
+test('144 参照・段組み・CSSで配置や表示が変わる場合に削除を拒否する', async page => {
+  const examples = [
+    ['<p id="target">拒否する段落</p><a href="#target">参照</a>', /ID・参照/],
+    ['<p>拒否する段落</p><script>document.querySelector("p")<\/script>', /JavaScript/],
+    ['<div style="display:flex"><p>拒否する段落</p><p>隣</p></div>', /Flexbox/],
+    ['<div style="display:grid"><p>拒否する段落</p><p>隣</p></div>', /Grid/],
+    ['<style>p + #remaining{color:red}</style><p>拒否する段落</p><p id="remaining">隣</p>', /配置や表示/],
+    ['<style>body{margin:0}p{margin:0;height:32px}p + #remaining::first-letter{color:red}</style>' +
+     '<p>拒否する段落</p><div id="remaining">残す文章</div>', /配置や表示/],
+    ['<style>body{margin:0}p{margin:0;height:32px}@media all{p + #remaining::first-line{background-color:lime}}</style>' +
+     '<p>拒否する段落</p><div id="remaining">残す文章</div>', /配置や表示/],
+    ['<style>body{margin:0}p{margin:0;height:32px}ul{contain:paint;margin:0;padding-left:40px}' +
+     'p + ul li::marker{color:red}</style><p>拒否する段落</p><ul><li>残す項目</li></ul>', /配置や表示/],
+    ['<style>p:has(+ #remaining){position:absolute;left:8px;top:16px;z-index:1}</style>' +
+     '<p>拒否する段落</p><p id="remaining">隣</p>', /配置や表示/],
+  ];
+  for (const [i, [body, message]] of examples.entries()) {
+    const raw = html(body);
+    await loadPayload(page, 'blocked-delete-' + i + '.html', raw);
+    await pick(page, 'p:first-of-type', '拒否する段落');
+    await click(page, 'textDelete');
+    await status(page, 'status', message);
+    await history(page, 0, 0);
+    assert.equal(await source(page), raw);
+    assert.equal(await preview(page).getByText('拒否する段落').count(), 1);
+  }
+});
+
+test('145 入力・IME・直接編集・処理中にはDeleteで選択要素を削除しない', async page => {
+  const raw = html('<style>body{margin:0;width:600px;height:400px}p{margin:0;height:30px}</style>' +
+    '<p class="first">編集中の文章</p><p class="second">次の文章</p>');
+  await loadPayload(page, 'delete-guard.html', raw);
+  await pick(page, '.first', '編集中の文章');
+  await field(page, 'live').uncheck();
+  await field(page, 'value').press('Home');
+  await page.keyboard.press('Delete');
+  assert.equal(await field(page, 'value').inputValue(), '集中の文章');
+  assert.equal(await field(page, 'textDelete').isDisabled(), true);
+  await field(page, 'panelClose').focus();
+  await page.keyboard.press('Delete');
+  assert.equal(await source(page), raw);
+  await field(page, 'value').fill('編集中の文章');
+  await field(page, 'value').dispatchEvent('compositionstart');
+  assert.equal(await field(page, 'textDelete').isDisabled(), true);
+  await field(page, 'value').dispatchEvent('compositionend');
+  await doubleClickText(page, '.first');
+  await field(page, 'directTextDialog').waitFor();
+  await page.keyboard.press('Delete');
+  assert.equal(await source(page), raw);
+  await click(page, 'directTextCancel');
+  await field(page, 'directTextDialog').waitFor({ state: 'hidden' });
+  await openDetails(page, 'codePanel');
+  await field(page, 'code').fill(raw + '\n');
+  await field(page, 'code').press('Delete');
+  assert.equal(await field(page, 'textDelete').isDisabled(), true);
+  assert.equal(await source(page), raw);
+  await click(page, 'codeDiscard');
+  await click(page, 'codeToggle');
+  await pick(page, '.first', '編集中の文章');
+  await chooseSpace(page, true);
+  await dragPlacement(page, preview(page).locator('body'), 1, [100, 80], [140, 100]);
+  await page.keyboard.press('Delete');
+  assert.equal(await source(page), raw);
+  assert.equal(await field(page, 'textDelete').isDisabled(), true);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await field(page, 'value').fill('編集を確定した文章');
+  await click(page, 'apply');
+  await history(page, 1, 0);
+  await click(page, 'textDelete');
+  await page.keyboard.down('Delete');
+  try {
+    await page.keyboard.down('Delete');
+  } finally {
+    await page.keyboard.up('Delete');
+  }
+  await history(page, 2, 0);
+  assert.match(await source(page), /次の文章/);
+});
+
+test('146 現在倍率だけで一致する候補を拒否し、やり直し履歴を維持する', async page => {
+  const raw = html('<style>#next{contain:paint}@media(max-width:1200px){.remove + #next::before{content:"確認用";color:red}}</style>' +
+    '<p class="first">別の文章</p><p class="remove">取り除く段落</p><p id="next">後続要素</p>');
+  await loadPayload(page, 'zoom-delete.html', raw);
+  await field(page, 'zoomLevel').selectOption('0.5');
+  await clickPreviewPoint(page, '.first', 0.5);
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), '別の文章'));
+  await click(page, 'textDelete');
+  await history(page, 1, 0);
+  const deleted = await source(page);
+  await click(page, 'undo');
+  await history(page, 0, 1);
+  await clickPreviewPoint(page, '.remove', 0.5);
+  await until(async () => assert.equal(await field(page, 'value').inputValue(), '取り除く段落'));
+  assert.equal(await preview(page).locator('#next').evaluate(el => getComputedStyle(el, '::before').content), 'none');
+  await click(page, 'textDelete');
+  await status(page, 'status', /配置や表示/);
+  await history(page, 0, 1);
+  assert.equal(await source(page), raw);
+  await click(page, 'redo');
+  await history(page, 1, 0);
+  assert.equal(await source(page), deleted);
+});
+
+test('147 先頭の段落を取り除いた後も既存のフロー型スペースを編集できる', async page => {
+  const raw = html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}p{margin:0;height:30px}</style>' +
+    '<p class="anchor">先頭の文章</p><p id="next">後続の文章</p>');
+  await loadPayload(page, 'space-anchor-deleted.html', raw);
+  const body = preview(page).locator('body');
+  await pick(page, '.anchor', '先頭の文章');
+  await chooseSpace(page, true);
+  await dragPlacement(page, body, 1, [100, 60], [170, 85]);
+  await page.mouse.up();
+  await selectedSpace(page, 1);
+  const initial = await deletionGeometry(page, ['body', '#next']);
+  await pick(page, '.anchor', '先頭の文章');
+  await click(page, 'textDelete');
+  await selectedSpace(page, 2);
+  assert.deepEqual(await deletionGeometry(page, ['body', '#next']), initial);
+  await click(page, 'spaceDelete');
+  await history(page, 3, 0);
+  await click(page, 'spaceSelectNext');
+  await selectedSpace(page, 1);
+  await field(page, 'spaceHeight').fill('50');
+  await click(page, 'spaceApply');
+  await history(page, 4, 0);
+  await click(page, 'spaceDelete');
+  await history(page, 5, 0);
+  assert.equal(await source(page), raw.replace('<p class="anchor">先頭の文章</p>', ''));
+});
+
+test('148 削除で重なっていた装飾や疑似要素が露出する場合は中止する', async page => {
+  const examples = [
+    ['.decoration{background:lime}.remove{isolation:isolate}', false],
+    ['.decoration::before{content:"";position:absolute;inset:0;background:lime;pointer-events:none}' +
+     '.remove{position:absolute;top:0;left:0;z-index:1}', false],
+    ['.decoration{top:140px;contain:paint}.decoration::before{content:"";position:absolute;inset:0;background:lime}', true],
+  ];
+  for (const [i, [css, allowed]] of examples.entries()) {
+    const raw = html('<style>body{margin:0;position:relative;width:600px;height:400px}' +
+      '.decoration{position:absolute;top:0;left:0;width:140px;height:50px}' +
+      '.remove{width:140px;height:50px;margin:0;background:red}' + css + '</style>' +
+      '<div class="decoration"></div><p class="remove">赤い段落</p>');
+    await loadPayload(page, 'overlap-delete-' + i + '.html', raw);
+    await pick(page, '.remove', '赤い段落');
+    await click(page, 'textDelete');
+    if (allowed) {
+      await history(page, 1, 0);
+      await selectedSpace(page, 1);
+    } else {
+      await status(page, 'status', /配置や表示/);
+      await history(page, 0, 0);
+      assert.equal(await source(page), raw);
+      assert.equal(await preview(page).locator('.remove').textContent(), '赤い段落');
+    }
+  }
+});
+
+test('149 地の文に挟まれた置換スペースだけを削除して前後の文章を保持する', async page => {
+  const data = 'data:image/png;base64,' + (await fs.readFile(path.join(root, 'tests/field-test/replacement.png'))).toString('base64');
+  const image = '<img src="' + data + '" width="48" height="36">';
+  const raw = html('<p id="line">前 &amp;' + image + ' 後 &lt;</p>');
+  await loadPayload(page, 'inline-space-delete.html', raw);
+  await preview(page).locator('img').click();
+  await click(page, 'imageDelete');
+  await history(page, 1, 0);
+  await selectedSpace(page, 1);
+  const withSpace = await source(page);
+  await click(page, 'spaceDelete');
+  await history(page, 2, 0);
+  assert.equal(await source(page), raw.replace(image, ''));
+  assert.equal(await preview(page).locator('#line').textContent(), '前 & 後 <');
+  await click(page, 'undo');
+  await history(page, 1, 1);
+  assert.equal(await source(page), withSpace);
+  await click(page, 'redo');
+  await history(page, 2, 0);
+  assert.equal(await source(page), raw.replace(image, ''));
+});
+
+test('150 自由配置要素の削除とUndo・Redoで前後のスクロール枠を維持する', async page => {
+  const target = '<p class="remove">自由配置の段落</p>';
+  const raw = html('<style>body{position:relative;min-height:400px}.scroll{width:180px;height:80px;overflow:auto}' +
+    '.scroll div{height:400px}.remove{position:absolute;top:210px;left:300px;margin:0}</style>' +
+    '<div class="scroll" id="before"><div>先行する枠</div></div>' + target +
+    '<div class="scroll" id="after"><div>後続の枠</div></div>');
+  await loadPayload(page, 'scroll-delete.html', raw);
+  const scroll = async (id, top) => {
+    await preview(page).locator('#' + id).evaluate((el, top) => { el.scrollTop = top; }, top);
+    await until(async () => assert.ok(await page.evaluate(({ id, top }) =>
+      previewScroll?.items.some(item => item.id === id && item.y === top), { id, top })));
+  };
+  const expectScroll = async (before, after) => {
+    await until(async () => {
+      assert.equal(await preview(page).locator('#before').evaluate(el => el.scrollTop), before);
+      assert.equal(await preview(page).locator('#after').evaluate(el => el.scrollTop), after);
+    });
+  };
+  await scroll('before', 50);
+  await scroll('after', 140);
+  await pick(page, '.remove', '自由配置の段落');
+  await click(page, 'textDelete');
+  await history(page, 1, 0);
+  await expectScroll(50, 140);
+  assert.equal(await source(page), raw.replace(target, ''));
+  await scroll('after', 175);
+  await click(page, 'undo');
+  await history(page, 0, 1);
+  await expectScroll(50, 175);
+  assert.equal(await source(page), raw);
+  await scroll('after', 195);
+  await click(page, 'redo');
+  await history(page, 1, 0);
+  await expectScroll(50, 195);
+  assert.equal(await source(page), raw.replace(target, ''));
+});
+
+test('151 SVGのはみ出す描画やリストのマーカーが露出する削除を拒否する', async page => {
+  const cases = [
+    '<svg width="20" height="60" style="position:absolute;top:0;left:0;overflow:visible">' +
+     '<rect x="95" y="5" width="75" height="45" fill="lime"></rect></svg>',
+    '<ol style="position:absolute;left:190px;top:0;margin:0;padding:0"><li class="marker"></li></ol>',
+    '<svg width="20" height="60" style="position:absolute;top:0;left:0;overflow:hidden">' +
+     '<rect x="95" y="5" width="75" height="45" fill="lime"></rect></svg>',
+  ];
+  for (const [i, decoration] of cases.entries()) {
+    const raw = html('<style>body{margin:0;position:relative;width:600px;height:400px}' +
+      '.remove{position:absolute;left:90px;top:0;z-index:1;width:94px;height:60px;margin:0;background:red}' +
+      '.marker{height:45px;width:40px}.marker::marker{content:"MMMMMMMM";font:20px monospace;color:lime}' +
+      '</style>' + decoration + '<p class="remove">赤い段落</p>');
+    await loadPayload(page, 'delete-paint-' + i + '.html', raw);
+    await pick(page, '.remove', '赤い段落');
+    await click(page, 'textDelete');
+    if (i === 2) {
+      await history(page, 1, 0);
+      assert.doesNotMatch(await source(page), /赤い段落/);
+    } else {
+      await status(page, 'status', /配置や表示/);
+      await history(page, 0, 0);
+      assert.equal(await source(page), raw);
+    }
+  }
+});
+
+test('152 既存の自由配置スペースの削除・Undo・Redoでスクロール位置を維持する', async page => {
+  const space = await page.evaluate(() => createSpace(document, {
+    mode: 'absolute', left: 300, top: 180, width: 60, height: 30,
+  }).outerHTML);
+  const raw = html('<style>body{margin:0;position:relative;width:600px;height:400px}' +
+    '#scroller{width:180px;height:80px;overflow:auto}#scroller div{height:400px}</style>' +
+    space + '<div id="scroller"><div>後続のスクロール枠</div></div>');
+  await loadPayload(page, 'absolute-space-scroll.html', raw);
+  const scroller = preview(page).locator('#scroller');
+  await scroller.evaluate(el => { el.scrollTop = 140; });
+  await until(async () => assert.ok(await page.evaluate(() =>
+    previewScroll?.items.some(item => item.id === 'scroller' && item.y === 140))));
+  await click(page, 'spaceSelectNext');
+  await selectedSpace(page, 1);
+  await click(page, 'spaceDelete');
+  await history(page, 1, 0);
+  assert.equal(await source(page), raw.replace(space, ''));
+  const expectScroll = () => until(async () => assert.equal(await scroller.evaluate(el => el.scrollTop), 140));
+  await expectScroll();
+  await click(page, 'undo');
+  await history(page, 0, 1);
+  await expectScroll();
+  await click(page, 'redo');
+  await history(page, 1, 0);
+  await expectScroll();
+});
+
+test('153 標準の箇条書きマーカーの露出を拒否し、安全なケースでは削除できる', async page => {
+  const examples = [
+    ['ul', '', false],
+    ['ol', '', false],
+    ['ul', 'li{list-style:none}', true],
+    ['ul', 'li::marker{content:none}', true],
+    ['ul', 'ul{position:absolute;top:150px;left:0;width:150px;contain:paint}', true],
+  ];
+  for (const [i, [tag, extra, allowed]] of examples.entries()) {
+    const raw = html('<style>body{margin:0;position:relative;width:600px;height:400px}' +
+      'ul,ol{margin:0;padding-left:40px}li{line-height:24px}' +
+      '.remove{position:absolute;z-index:1;left:10px;top:0;width:26px;height:24px;margin:0;background:red;color:white;font-size:10px;line-height:24px}' +
+      extra + '</style><' + tag + '><li>残す項目</li></' + tag + '><p class="remove">削除</p>');
+    const name = 'native-marker-delete-' + i + '.html';
+    // A successful deletion in the previous fixture leaves unsaved changes.
+    if (i > 0 && examples[i - 1][2]) {
+      await Promise.all([answer(page, true, /破棄/), loadPayload(page, name, raw)]);
+    } else {
+      await loadPayload(page, name, raw);
+    }
+    await pick(page, '.remove', '削除');
+    await click(page, 'textDelete');
+    if (allowed) {
+      await history(page, 1, 0);
+      assert.equal(await source(page), raw.replace('<p class="remove">削除</p>', ''));
+    } else {
+      await status(page, 'status', /配置や表示/);
+      await history(page, 0, 0);
+      assert.equal(await source(page), raw);
+    }
+  }
+});
+
+test('154 保存時だけ成立するCSSがある場合は削除を拒否する', async page => {
+  const examples = [
+    ['p + a[href]{color:red}', '<a href="#dest">残すリンク</a>', false],
+    ['p + a:any-link{color:red}', '<a href="#dest">残すリンク</a>', false],
+    ['p + a[href]{color:red}', '<a>残すリンク</a>', true],
+    // Inert JSON is accepted by input validation but removed in the safe preview.
+    // Unlike noscript, it reaches the deletion guard rather than failing to load.
+    ['p + script + a{color:red}', '<script type="application/json">{}</script><a>残すリンク</a>', false],
+  ];
+  for (const [i, [css, after, allowed]] of examples.entries()) {
+    const raw = html('<style>body{margin:0}p{margin:0;height:32px}a{display:block;color:black}' +
+      css + '</style><p class="remove">削除する段落</p>' + after + '<div id="dest">終点</div>');
+    const name = 'sanitized-delete-' + i + '.html';
+    // A successful deletion in the previous fixture leaves unsaved changes.
+    if (i > 0 && examples[i - 1][2]) {
+      await Promise.all([answer(page, true, /破棄/), loadPayload(page, name, raw)]);
+    } else {
+      await loadPayload(page, name, raw);
+    }
+    await pick(page, '.remove', '削除する段落');
+    await click(page, 'textDelete');
+    if (allowed) {
+      await history(page, 1, 0);
+      await selectedSpace(page, 1);
+      assert.doesNotMatch(await source(page), /削除する段落/);
+    } else {
+      await status(page, 'status', /保存後の表示を確認できず/);
+      await history(page, 0, 0);
+      assert.equal(await source(page), raw);
+    }
+  }
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
