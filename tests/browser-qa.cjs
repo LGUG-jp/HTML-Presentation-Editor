@@ -7910,9 +7910,11 @@ test('169 疑似要素の描画範囲を確認できないページでは画像�
   const image=preview(page).locator('#target'),before=await moveBounds(image);
   await image.click();
   const start=await beginResize(page,'move',1,'hpe-image-resize',image);
+  await status(page,'moveStatus',/疑似要素の表示範囲/);
   await page.mouse.move(start.x+160,start.y+20,{steps:6});
   await page.mouse.up();
   await status(page,'moveStatus',/疑似要素の表示範囲/);
+  assert.equal(await moveHandle(page,'hpe-image-resize').isVisible(),true);
   assert.equal(await source(page),raw);
   assert.deepEqual(await moveBounds(image),before);
   await history(page,0,0);

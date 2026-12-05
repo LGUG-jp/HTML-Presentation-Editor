@@ -3702,6 +3702,9 @@ let insertionTarget=null,lastGuide='';
   if(!geometry||!(moving?moveAnchor(geometry):resizeAnchor(geometry,axis))||unique(resizePermit.id)!==geometry.element)return;
   const obstacles=moving?moveObstacles(geometry.root,geometry.element):null;
   if(obstacles?.reason){
+   // A rejected drag still owns its click, even when released over the page.
+   e.preventDefault();
+   resizeClick=e.pointerId;
    send('move-availability',{permit:resizePermit.permit,id:resizePermit.id,reason:obstacles.reason});
    return;
   }
