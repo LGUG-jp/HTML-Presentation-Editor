@@ -6242,17 +6242,27 @@ test('135 旧自由配置スペースの互換性・倍率・リサイズ・削�
   const css = '<style>.slide{display:none;position:relative;width:640px;height:400px;box-sizing:border-box;overflow:hidden;padding:20px;border:4px solid #333}' +
     '.slide.on{display:block}.slide p{margin:0}</style>';
   const raw = staticDeck('<p id="anchor">位置を維持する文章</p><p>次の段落</p>', css);
-  const legacy = legacyAbsoluteSpace(200,100,200,160);
+  const legacySpec = {mode:'absolute',left:199.9844,top:100.1251,width:200.1234,height:160.0001};
+  const legacy = legacyAbsoluteSpace(legacySpec.left,legacySpec.top,legacySpec.width,legacySpec.height);
   const loaded = raw.replace('<p>次の段落</p>', '<p>次の段落</p>' + legacy);
   await loadPayload(page, 'space-deck.html', loaded);
   assert.equal(await field(page, 'spacePlacementPick').count(), 0);
   assert.equal(await field(page, 'spaceFlowPick').count(), 1);
-  assert.equal(await page.evaluate(() => {
-    try { beginPlacement('space','absolute'); return false; } catch { return true; }
-  }), true);
-  assert.equal(await page.evaluate(() => {
-    try { patchAbsolutePlacement(source,'space',{}); return false; } catch { return true; }
-  }), true);
+  const rejection = await page.evaluate(() => {
+    // The second slide is body > main > section:nth-child(2).
+    const placement = {path:[0,1],box:[40,200,120,60],addPosition:false};
+    const before = source, requestBefore = imagePlacement;
+    // Positive control: the same placement is valid for a supported kind.
+    const textPatch = patchAbsolutePlacement(before,'text',placement,'配置の対照確認');
+    const errorOf = fn => {
+      try { fn(); return null; } catch (err) { return err.message; }
+    };
+    const begin = errorOf(() => beginPlacement('space','absolute'));
+    const patch = errorOf(() => patchAbsolutePlacement(before,'space',placement));
+    return {begin,patch,positive:textPatch.insertion.kind==='text'&&textPatch.next!==before,
+      unchanged:source===before&&imagePlacement===requestBefore};
+  });
+  assert.deepEqual(rejection,{begin:'対応していない配置方法です。',patch:'対応していない配置方法です。',positive:true,unchanged:true});
   await staticPage(page, 1, 3);
   await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
@@ -6267,8 +6277,10 @@ test('135 旧自由配置スペースの互換性・倍率・リサイズ・削�
   await click(page,'spaceSelectNext');
   await selectedSpace(page, 1);
   await history(page, 0, 0);
+  const exactSelection = () => page.evaluate(() => selected?.space);
+  assert.deepEqual(await exactSelection(), legacySpec);
   const first = await spaceRect(spacer);
-  assert.ok(first.every((n, i) => Math.abs(n - [200,100,200,160][i]) <= 2), JSON.stringify(first));
+  assert.ok(first.every((n,i)=>Math.abs(n-[legacySpec.left,legacySpec.top,legacySpec.width,legacySpec.height][i])<=1/16),JSON.stringify(first));
   assert.deepEqual(await layout(), before);
   assert.deepEqual(await spacer.evaluate(el => {
     const c = getComputedStyle(el);
@@ -6282,7 +6294,7 @@ test('135 旧自由配置スペースの互換性・倍率・リサイズ・削�
   const resize = p.locator('hpe-space-resize');
   await until(async () => assert.equal(await resize.locator('button:visible').count(), 8));
   // Like the image/table cases, wait for the actual scaled handle and pointer
-  // routing after the insertion candidate has been committed.
+  // routing after the legacy object has been selected.
   const point = await beginResize(page, 'nw', 0.5, 'hpe-space-resize');
   await page.mouse.move(point.x - 10, point.y - 10, {steps:5});
   await resize.locator('[data-ghost]').waitFor({state:'visible',timeout:4500});
@@ -6293,6 +6305,11 @@ test('135 旧自由配置スペースの互換性・倍率・リサイズ・削�
   await until(async () => assert.match(await field(page,'editState').innerText(),/元に戻す 1件 \/ やり直す 0件/,
     'Space resize: '+await field(page,'status').innerText()+' / '+await field(page,'spaceStatus').textContent()));
   const second = await spaceRect(spacer);
+  const draggedSpec = await exactSelection();
+  assert.equal(draggedSpec.mode,'absolute');
+  const round4 = n => Math.round(n*10000)/10000;
+  assert.equal(round4(draggedSpec.left+draggedSpec.width),round4(legacySpec.left+legacySpec.width));
+  assert.equal(round4(draggedSpec.top+draggedSpec.height),round4(legacySpec.top+legacySpec.height));
   assert.ok(Math.abs(second[0]+second[2]-first[0]-first[2]) <= 1/16);
   assert.ok(Math.abs(second[1]+second[3]-first[1]-first[3]) <= 1/16);
   assert.ok(second[2] > first[2] && second[3] > first[3]);
@@ -6318,12 +6335,16 @@ test('135 旧自由配置スペースの互換性・倍率・リサイズ・削�
   assert.equal(await field(page,'spaceWidth').inputValue(),'');
   assert.equal(await source(page),beforeInvalid);
   await field(page, 'spaceWidth').fill('120');
-  await field(page, 'spaceHeight').fill('70');
+  await field(page, 'spaceHeight').fill('70.1234');
   await click(page, 'spaceApply');
   await history(page, 2, 0);
   await selectedSpace(page, 1);
-  assert.deepEqual((await spaceRect(spacer)).slice(2), [120,70]);
+  const expectedSpec = {...draggedSpec,width:120,height:70.1234};
+  assert.deepEqual(await exactSelection(),expectedSpec);
+  assert.ok((await spaceRect(spacer)).slice(2).every((n,i)=>Math.abs(n-[120,70.1234][i])<=1/16));
   const resized = await source(page);
+  assert.ok(resized.includes(legacyAbsoluteSpace(expectedSpec.left,expectedSpec.top,expectedSpec.width,expectedSpec.height)),
+    'Serialized coordinates and dimensions must retain four decimal places');
 
   await clickPreviewPoint(page,'#anchor',0.5);
   await until(async () => assert.equal(await field(page, 'spacePanel').isHidden(), true));
@@ -6351,7 +6372,10 @@ test('135 旧自由配置スペースの互換性・倍率・リサイズ・削�
   await until(async () => assert.equal(await spacer.count(),1));
   await click(page,'spaceSelectNext');
   await selectedSpace(page, 1);
-  assert.deepEqual((await spaceRect(spacer)).slice(2), [120,70]);
+  assert.deepEqual(await exactSelection(),expectedSpec);
+  assert.ok((await spaceRect(spacer)).slice(2).every((n,i)=>Math.abs(n-[120,70.1234][i])<=1/16));
+  assert.equal(await source(page),resized);
+  await history(page,0,0);
 });
 
 test('136 段落の後ろに空白を確保し、後続要素を調整して元に戻せる', async page => {
