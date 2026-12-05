@@ -7054,7 +7054,7 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
     '.slide p{width:max-content;font:20px sans-serif}</style>');
   await paste(page,deck);
   await staticPage(page,1,3);
-  await click(page,'pageNext');
+  await field(page,'pageNext').press('Enter');
   await staticPage(page,2,3);
   await field(page,'zoomLevel').selectOption('1');
   await pick(page,'#p2','2枚目');
@@ -7098,7 +7098,8 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
   const responsive=deck.replace('</style>','@media (min-width:1000px){#deck > :last-child{visibility:hidden}}</style>');
   await Promise.all([answer(page,true,/原本との差分/),paste(page,responsive)]);
   await field(page,'zoomLevel').selectOption('1');
-  await click(page,'pageNext');
+  // Start from page 2 without relying on pointer routing immediately after loading.
+  await field(page,'pageNext').press('Enter');
   await staticPage(page,2,3);
   await click(page,'fullscreenOpen');
   await fullscreenState(page,true);
@@ -7107,7 +7108,8 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
   await staticPage(page,2,3);
   await click(page,'fullscreenExit');
   await fullscreenState(page,false);
-  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  await field(page,'pageNext').press('Enter');
   await staticPage(page,3,3);
   assert.equal(await source(page),responsive);
 
