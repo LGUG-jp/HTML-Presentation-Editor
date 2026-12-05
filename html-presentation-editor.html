@@ -3154,7 +3154,7 @@ function validScrollSnapshot(v){
  },true);
  const marks={},targets={hover:null,sel:null,ctx:null};let selZoom=1,selLabel=null;
  function markBox(kind,index=0){const name=index?kind+':'+index:kind;if(marks[name]?.isConnected)return marks[name];const m=document.createElement('hpe-mark');m.setAttribute('aria-hidden','true');m.style.cssText='all:initial;position:fixed;display:none;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:3px;'+(kind==='sel'?'outline:2px solid #1d5fc4;outline-offset:2px;box-shadow:0 0 0 4px rgba(255,255,255,.75)':kind==='ctx'?'outline:1.5px dashed #6b8fd0;outline-offset:3px':'outline:1px dashed #1d5fc4;outline-offset:2px;background:rgba(29,95,196,.07)');document.documentElement.appendChild(m);return marks[name]=m}
- function textRects(node){if(!node?.isConnected)return [];const range=document.createRange();range.selectNodeContents(node);return Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0)}
+ function textRects(node,from=0,to=null){if(!node?.isConnected)return [];const range=document.createRange();range.setStart(node,from);range.setEnd(node,to??node.length);return Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0)}
  function textRectAt(node,e){return textRects(node).find(r=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)}
  function place(kind){
   const el=targets[kind];
@@ -3826,6 +3826,21 @@ let insertionTarget=null,lastGuide='';
   function formatRectsOverlap(a,b){
    return Math.min(a.right,b.right)-Math.max(a.left,b.left)>1/32&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1/32;
   }
+  // Compare the selected text and its two neighbors separately. Element boxes
+  // alone cannot reveal overlapping lines within the same text node.
+  function formatTextOverlap(groups){
+   const depths=[];
+   for(let i=0;i<groups.length;i++)for(let j=i;j<groups.length;j++){
+    let depth=0;
+    for(let a=0;a<groups[i].length;a++)for(let b=i===j?a+1:0;b<groups[j].length;b++){
+     const x=groups[i][a],y=groups[j][b];
+     if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>1/32)
+      depth=Math.max(depth,Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top));
+    }
+    depths.push(depth);
+   }
+   return depths;
+  }
   function formatLayoutPreserved(before,after){
    const overflowIncreased=(old,next)=>next.some((value,i)=>value>old[i]+1/32);
    return after&&Math.abs(after.width-before.width)<=1/32&&Math.abs(after.height-before.height)<=1/32&&
@@ -3870,6 +3885,10 @@ let insertionTarget=null,lastGuide='';
     if(d.decoration.enabled)expectedLines.add(d.decoration.line);
     else expectedLines.delete(d.decoration.line);
    }
+   const checkTextOverlap=changed.has('font-size')||changed.has('font-family');
+   const oldTextGroups=checkTextOverlap?[textRects(node,0,from),textRects(node,from,to),textRects(node,to)]:null;
+   if(oldTextGroups&&oldTextGroups.flat().length>2000)return 'layout';
+   const oldTextOverlap=oldTextGroups?formatTextOverlap(oldTextGroups):null;
    const beforeSpan=d.reuse?surroundingFormatStyle(el,changed):null;
    const beforeText=getComputedStyle(el),beforeFill=beforeText.webkitTextFillColor;
    const beforeTypography=typography.map(property=>selectedFormatStyle(el,beforeText,property,changed));
@@ -3887,8 +3906,10 @@ let insertionTarget=null,lastGuide='';
     if((d.reuse?surroundingFormatStyle(span,changed)!==beforeSpan:!neutralFormatSpan(span,changed))||
      !typography.every((property,i)=>changed.has(property)||selectedFormatStyle(span,after,property,changed)===beforeTypography[i]))return 'conflict';
     if(neighbors.some((element,i)=>surroundingFormatStyle(element)!==before[i]))return 'outside';
-    const nextTextBounds=d.reuse?textRects(node):[...textRects(left),...textRects(span.firstChild),...textRects(right)];
+    const nextTextGroups=d.reuse?[[],textRects(node),[]]:[textRects(left),textRects(span.firstChild),textRects(right)];
+    const nextTextBounds=nextTextGroups.flat();
     if(nextTextBounds.length>2000||document.fonts.status==='loading'||animations().some(animation=>!beforeAnimations.has(animation))||
+     oldTextOverlap&&formatTextOverlap(nextTextGroups).some((depth,i)=>depth>oldTextOverlap[i]+1/32)||
      !formatLayoutPreserved(oldLayout,formatLayout(paragraph,root,el,nextTextBounds,otherBoxes)))return 'layout';
     return null;
    }finally{

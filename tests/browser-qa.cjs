@@ -7680,9 +7680,24 @@ test('165 部分装飾の折り返し・はみ出し・選択変更時の入力�
   await history(page,1,0);
 });
 
+test('166 固定行高で同一段落の文字が重なる部分装飾を中止する',async page=>{
+  const raw=html('<style>p{font:20px/26px monospace;width:160px;margin:0}</style>'+
+    '<p id="tight">before words after tail</p>');
+  await paste(page,raw);
+  await dragFormatRange(page,['#tight',0,7],['#tight',0,12]);
+  await expectRangeFormat(page,'line-through',false);
+  await field(page,'fontSize').fill('38');
+  await click(page,'styleApply');
+  await status(page,'styleStatus',/配置を安全に維持できない/);
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+  assert.equal(await preview(page).locator('#tight span').count(),0);
+  assert.equal(await field(page,'fontSize').inputValue(),'38');
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
