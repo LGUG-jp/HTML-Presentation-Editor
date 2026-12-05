@@ -6797,9 +6797,144 @@ test('154 保存時だけ成立するCSSがある場合は削除を拒否する'
   }
 });
 
+// Find real pointer coordinates that Chrome maps to the requested caret.
+async function formatBoundary(page, selector, nodeIndex, offset) {
+  const target=preview(page).locator(selector);
+  await target.scrollIntoViewIfNeeded();
+  const local=await target.evaluate((el,{nodeIndex,offset})=>{
+    const node=el.childNodes[nodeIndex],range=document.createRange();
+    if(node?.nodeType!==3)throw Error('Expected a text node');
+    range.setStart(node,offset);range.collapse(true);
+    const rect=range.getBoundingClientRect(),y=(rect.top+rect.bottom)/2;
+    for(const dx of [0,1,-1,2,-2,3,-3]){
+      const x=rect.left+dx,caret=document.caretRangeFromPoint(x,y);
+      if(caret?.startContainer===node&&caret.startOffset===offset)return {x,y};
+    }
+    throw Error('No pointer position for the requested text boundary');
+  },{nodeIndex,offset});
+  return previewClientPoint(page,local);
+}
+async function dragFormatRange(page, start, end) {
+  const a=await formatBoundary(page,...start),b=await formatBoundary(page,...end);
+  await page.mouse.move(a.x,a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x,b.y,{steps:8});
+  await page.mouse.up();
+}
+const rangeButton=(page,property)=>field(page,'rangeFormat').locator('button[data-range-style="'+property+'"]');
+async function expectRangeFormat(page,property,pressed){
+  await until(async()=>{
+    assert.equal(await field(page,'stylePanelLabel').innerText(),'選択文字の書式');
+    assert.equal(await rangeButton(page,property).isEnabled(),true);
+    assert.equal(await rangeButton(page,property).getAttribute('aria-pressed'),String(pressed));
+  });
+}
+
+test('155 文字範囲の4種類の書式・履歴・保存と再読込',async page=>{
+  const text='XX & 日本語 👩‍💻 YY';
+  const raw=html('<style>p {font: 20px/1.5 monospace}</style>'+
+   '<p id="first">XX &amp; 日本語 👩‍💻 YY</p><p id="second">XX &amp; 日本語 👩‍💻 YY</p>');
+  await paste(page,raw);
+  await dragFormatRange(page,['#second',0,3],['#second',0,text.indexOf(' YY')]);
+  await expectRangeFormat(page,'font-weight',false);
+  await field(page,'fontColor').dispatchEvent('compositionstart');
+  assert.equal(await rangeButton(page,'font-weight').isEnabled(),false);
+  assert.equal(await source(page),raw);
+  await field(page,'fontColor').dispatchEvent('compositionend');
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await rangeButton(page,'font-style').click();
+  await expectRangeFormat(page,'font-style',true);
+  await rangeButton(page,'text-decoration-line').click();
+  await expectRangeFormat(page,'text-decoration-line',true);
+  await field(page,'fontColor').fill('#113366');
+  await click(page,'styleClear');
+  await history(page,3,0);
+  await field(page,'fontColor').fill('#113366');
+  await click(page,'styleApply');
+  await history(page,4,0);
+  await expectRangeFormat(page,'text-decoration-line',true);
+  const decorated=await source(page);
+  assert.ok(decorated.includes('<p id="first">XX &amp; 日本語 👩‍💻 YY</p>'));
+  assert.match(decorated,/<p id="second">XX <span style="[^"]+">&amp; 日本語 👩‍💻<\/span> YY<\/p>/u);
+  assert.doesNotMatch(decorated,/data-hpe-|hpe-format-range/);
+  assert.deepEqual(await preview(page).locator('#second > span').evaluate(el=>{
+    const css=getComputedStyle(el);
+    return [css.fontWeight,css.fontStyle,css.textDecorationLine,css.color];
+  }),['700','italic','underline','rgb(17, 51, 102)']);
+  await rangeButton(page,'text-decoration-line').click();
+  await expectRangeFormat(page,'text-decoration-line',false);
+  await history(page,5,0);
+  await click(page,'undo');
+  await until(async()=>assert.equal(await source(page),decorated));
+  const undoState=await source(page);
+  await click(page,'redo');
+  await history(page,5,0);
+  assert.notEqual(await source(page),undoState);
+  const event=page.waitForEvent('download');
+  await click(page,'save');
+  const saved=await fs.readFile(await (await event).path(),'utf8');
+  assert.equal(saved,await source(page));
+  await loadPayload(page,'format-saved.html',saved);
+  await history(page,0,0);
+  assert.equal(await preview(page).locator('#second > span').textContent(),'& 日本語 👩‍💻');
+});
+
+test('156 段落の再選択と既存書式・CSSで安全に変更できない範囲の拒否',async page=>{
+  const raw=html('<style>p {font: 20px/1.5 monospace} #risk:has(span) {color: red} #under {text-decoration: underline}</style>'+
+   '<p id="mix"><strong id="keep">HEAD</strong>middle<em>tail</em></p>'+
+   '<p id="risk">before risky after</p><p id="under">before underline after</p>');
+  await paste(page,raw);
+  await dragFormatRange(page,['#keep',0,1],['#mix',1,3]);
+  await status(page,'status',/同じひとまとまり/);
+  assert.equal(await source(page),raw);
+  await dragFormatRange(page,['#keep',0,1],['#keep',0,3]);
+  await expectRangeFormat(page,'font-weight',true);
+  await field(page,'fontColor').fill('#113366');
+  await click(page,'styleApply');
+  await expectRangeFormat(page,'font-weight',true);
+  assert.match(await source(page),/<strong id="keep">H<span style="[^"]+">EA<\/span>D<\/strong>/);
+  await dragFormatRange(page,['#mix',1,0],['#mix',1,6]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await field(page,'selectionPath').getByRole('button',{name:'段落',exact:true}).click();
+  await status(page,'stylePanelLabel',/^文字・デザイン$/);
+  await page.locator('#textAlignSeg button[data-value="center"]').click();
+  await click(page,'styleApply');
+  await history(page,3,0);
+  assert.equal(await preview(page).locator('#mix').evaluate(el=>getComputedStyle(el).textAlign),'center');
+  const beforeRejection=await source(page);
+  await dragFormatRange(page,['#risk',0,7],['#risk',0,12]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await status(page,'styleStatus',/中止|適用できません/);
+  await history(page,3,0);
+  assert.equal(await source(page),beforeRejection);
+  assert.equal(await preview(page).locator('#risk').evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 0)');
+  await dragFormatRange(page,['#under',0,7],['#under',0,16]);
+  await expectRangeFormat(page,'text-decoration-line',true);
+  await rangeButton(page,'text-decoration-line').click();
+  await status(page,'styleStatus',/適用できません/);
+  await history(page,3,0);
+  assert.equal(await source(page),beforeRejection);
+  await doubleClickText(page,'#under');
+  await until(async()=>assert.equal(await field(page,'directTextValue').inputValue(),'before underline after'));
+  await click(page,'directTextCancel');
+  await paste(page,html('<style>.slide {display:none;width:680px;height:200px}.slide.on {display:block} p {font:20px monospace}</style>'+
+   '<section class="slide on"><p id="first-page">before words after</p></section>'+
+   '<section class="slide"><p id="next-page">page two</p></section>'));
+  await dragFormatRange(page,['#first-page',0,7],['#first-page',0,12]);
+  await expectRangeFormat(page,'font-weight',false);
+  await click(page,'pageNext');
+  await status(page,'pageNumber',/2 \/ 2/);
+  assert.equal(await field(page,'rangeFormat').isVisible(),false);
+  await history(page,0,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
