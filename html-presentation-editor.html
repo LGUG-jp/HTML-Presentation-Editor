@@ -5890,6 +5890,19 @@ function setInteractionMode(mode){
  const slideDataScript=/^(?:application\/(?:json|[a-z0-9.+-]+\+json)|text\/plain)$/i;
  const slideIdRefs=new Set(('aria-activedescendant aria-controls aria-describedby aria-details aria-errormessage aria-flowto '+
   'aria-labelledby aria-owns commandfor contextmenu for form headers interestfor itemref list popovertarget anchor').split(' '));
+ function checkSlideDeletionForms(doc,slide){
+  const removed=new Set(),retained=new Set();
+  for(const control of doc.querySelectorAll('button,fieldset,input,output,select,textarea')){
+   // A form groups its controls even through form="id". Unowned radios still
+   // share selection state with radios of the same non-empty name in this document.
+   const group=control.form||(control.localName==='input'&&control.type==='radio'?control.name:'');
+   if(!group)continue;
+   const inside=slide.contains(control);
+   if((inside?retained:removed).has(group))
+    throw Error('削除するページと残る領域が同じフォームまたはラジオボタンのグループに属するため、削除を中止しました。');
+   (inside?removed:retained).add(group);
+  }
+ }
  function checkSlideDeletionSource(doc,slide,elements){
   if(documentModeNotice(doc))throw Error('保存後とプレビューの文書モードが異なるため、表示を確認できません。');
   if(elements.some(el=>el.localName==='script'&&(el.hasAttribute('src')||!slideDataScript.test(el.getAttribute('type')?.trim()??''))||
@@ -5920,6 +5933,7 @@ function setInteractionMode(mode){
   }
   if(elements.some(el=>!slide.contains(el)&&Array.from(el.attributes).some(referencesRemovedId)))
    throw Error('残るページまたは共通領域から削除するページへのID参照があります。');
+  checkSlideDeletionForms(doc,slide);
   // parse() checks CSS and SVG url(#...) references again on the candidate.
  }
  function buildPageDeletion(target){
@@ -5951,7 +5965,8 @@ function setInteractionMode(mode){
  }
  function checkSlideDeletionCss(doc){
   const types=doc.defaultView;
-  const dependentSelector=/[+~](?!=)|\|\||:(?:has|empty|nth-[\w-]+|(?:first|last|only)-(?:child|of-type)|target(?:-within)?|(?:user-)?(?:in)?valid|default)\b/i;
+  const dependentSelector=/[+~](?!=)|\|\||:(?:has|empty|nth-[\w-]+|(?:first|last|only)-(?:child|of-type)|target(?:-within)?)\b/i;
+  const formStateSelector=/:(?:(?:user-)?(?:in)?valid|default|indeterminate)\b/i;
   const dependentStyle=/\bcounter-(?:reset|increment|set)\b|\b(?:counters?|sibling-(?:count|index)|anchor(?:-size)?)\s*\(|\b(?:anchor-name|position-anchor|timeline-scope)\s*:/i;
   const unquoted=value=>value.replace(/"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'/g,'');
   function ambiguous(){
@@ -5966,6 +5981,8 @@ function setInteractionMode(mode){
     if(rule instanceof types.CSSStyleRule){
      const selector=unquoted(rule.selectorText);
      if(selector.includes('\\')||dependentSelector.test(selector))ambiguous();
+     if(formStateSelector.test(selector))
+      throw Error('フォームなどの状態に依存するCSSのため、残るページや共通領域の表示を確認できません。');
      checkDeclaration(rule.style);
      if(rule.cssRules?.length)visit(rule.cssRules);
     }else if(rule instanceof types.CSSMediaRule||rule instanceof types.CSSSupportsRule||

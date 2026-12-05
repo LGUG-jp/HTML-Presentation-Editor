@@ -8005,6 +8005,14 @@ test('171 静的ページの削除・初期表示・履歴と1枚の再読み込
   await confirmSlideDeletion(page,2,2);
   await deletedSlideShown(page,1,['first']);
   assert.equal(await field(page,'pageDelete').isDisabled(),true);
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  await staticPage(page,1,1);
+  assert.equal(await field(page,'pagePrev').isDisabled(),true);
+  assert.equal(await field(page,'pageNext').isDisabled(),true);
+  await click(page,'fullscreenExit');
+  await fullscreenState(page,false);
+  await deletedSlideShown(page,1,['first']);
   const expected=raw.replace(middle,'').replace(last,'');
   const bytes=await download(page,'slide-delete-edited.html');
   assert.deepEqual(bytes,Buffer.from(expected));
@@ -8071,11 +8079,52 @@ test('172 ページ削除で残る参照とCSSへの影響を防ぐ',async page=
     await history(page,0,0);
     if(i===2)assert.deepEqual(await download(page,'slide-reject-2-edited.html'),Buffer.from(raw));
   }
+  const radio='<input type="radio" name="g">', checkedRadio='<input type="radio" name="g" checked>';
+  const outline='<style>input:indeterminate{outline:4px solid red}</style>';
+  const radioDeck=deletionDeck([deletionSlide('first',true,radio),deletionSlide('middle',false,checkedRadio),last],'',outline);
+  const separateForms=deletionDeck([
+    deletionSlide('first',true,'<form>'+radio+'</form>'),
+    deletionSlide('middle',false,'<form>'+checkedRadio+'</form>'),
+    last
+  ]);
+  const sharedForm=deletionDeck([
+    deletionSlide('first',true,'<input name="recipient" form="shared">'),
+    deletionSlide('middle',false,'<button form="shared">送信</button>'),
+    last
+  ],'<form id="shared"></form>');
+  const formCases=[
+    ['slide-radio-outline.html',radioDeck,/同じフォームまたはラジオボタンのグループ/],
+    ['slide-shared-form.html',sharedForm,/同じフォームまたはラジオボタンのグループ/],
+    ['slide-indeterminate-css.html',deletionDeck([first,deletionSlide('middle'),last],
+      '<progress></progress>','<style>progress:indeterminate{outline:4px solid red}</style>'),/フォームなどの状態に依存するCSS/],
+  ];
+  for(const [name,raw,reason] of formCases){
+    await loadPayload(page,name,raw);
+    await staticPage(page,1,3);
+    if(raw===radioDeck)assert.equal(await preview(page).locator('#first input').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+    await click(page,'pageNext');await staticPage(page,2,3);
+    const rendered=await renderSource(page);
+    await confirmSlideDeletion(page,2,3);
+    await status(page,'status',reason);
+    await deletedSlideShown(page,2,['first','middle','last']);
+    assert.equal(await renderSource(page),rendered);
+    assert.equal(await source(page),raw);
+    await history(page,0,0);
+    if(raw===radioDeck)assert.deepEqual(await download(page,'slide-radio-outline-edited.html'),Buffer.from(raw));
+  }
+
   const unsupported=deletionDeck([first,last]).replace('.slide{display:none','.slide{display:block');
   await loadPayload(page,'slide-scroll-only.html',unsupported);
   assert.equal(await field(page,'pageDelete').isVisible(),false);
   assert.equal(await preview(page).locator('section.slide:visible').count(),2);
   assert.equal(await source(page),unsupported);
+  await loadPayload(page,'slide-separate-forms.html',separateForms);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await confirmSlideDeletion(page,2,3);
+  await deletedSlideShown(page,2,['first','last']);
+  assert.equal(await preview(page).locator('#first form input').count(),1);
+  await history(page,1,0);
 });
 
 test('173 ページ削除のキャンセル・未反映・照合失敗とタイムアウト',async page=>{
