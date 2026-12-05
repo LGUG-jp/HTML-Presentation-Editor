@@ -3518,7 +3518,7 @@ let insertionTarget=null,lastGuide='';
   function clearPickedFormat(notify=false){
    if(!pickedFormat)return;
    const {token}=pickedFormat;
-   pickedFormat=null;highlightFormat();
+   pickedFormat=null;highlightFormat();window.getSelection()?.removeAllRanges();
    if(notify)send('range-cleared',{token});
   }
   function formatNode(el,index){
@@ -3559,6 +3559,9 @@ let insertionTarget=null,lastGuide='';
     skipFormatClick=true;
     const range=selection.getRangeAt(0),node=range.startContainer;
     if(node.nodeType!==Node.TEXT_NODE||node!==range.endContainer||!reportFormatRange(node,range.startOffset,range.endOffset)){
+     // Clicking within an old native selection can start a text drag
+     // instead of making a new selection.
+     selection.removeAllRanges();
      send('range-invalid');
     }
    },true);

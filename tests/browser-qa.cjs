@@ -6824,7 +6824,7 @@ async function dragFormatRange(page, start, end) {
 const rangeButton=(page,property)=>field(page,'rangeFormat').locator('button[data-range-style="'+property+'"]');
 async function expectRangeFormat(page,property,pressed){
   await until(async()=>{
-    assert.equal(await field(page,'stylePanelLabel').innerText(),'選択文字の書式');
+    assert.equal(await field(page,'stylePanelLabel').innerText(),'選択文字の書式',await field(page,'status').innerText());
     assert.equal(await rangeButton(page,property).isEnabled(),true);
     assert.equal(await rangeButton(page,property).getAttribute('aria-pressed'),String(pressed));
   });
@@ -6871,10 +6871,9 @@ test('155 文字範囲の4種類の書式・履歴・保存と再読込',async p
   await click(page,'redo');
   await history(page,5,0);
   assert.notEqual(await source(page),undoState);
-  const event=page.waitForEvent('download');
-  await click(page,'save');
-  const saved=await fs.readFile(await (await event).path(),'utf8');
-  assert.equal(saved,await source(page));
+  const saved=await download(page,'pasted-edited.html');
+  assert.equal(saved.toString('utf8'),await source(page));
+  page.once('dialog',dialog=>dialog.accept());
   await loadPayload(page,'format-saved.html',saved);
   await history(page,0,0);
   assert.equal(await preview(page).locator('#second > span').textContent(),'& 日本語 👩‍💻');
@@ -6921,6 +6920,7 @@ test('156 段落の再選択と既存書式・CSSで安全に変更できない�
   await doubleClickText(page,'#under');
   await until(async()=>assert.equal(await field(page,'directTextValue').inputValue(),'before underline after'));
   await click(page,'directTextCancel');
+  page.once('dialog',dialog=>dialog.accept());
   await paste(page,html('<style>.slide {display:none;width:680px;height:200px}.slide.on {display:block} p {font:20px monospace}</style>'+
    '<section class="slide on"><p id="first-page">before words after</p></section>'+
    '<section class="slide"><p id="next-page">page two</p></section>'));
