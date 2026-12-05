@@ -189,7 +189,7 @@ body[data-range-format] #textDesign .fld:not(:is(#fontSizeField,#fontColorField,
 body:not([data-range-format]) [data-range-field]{display:none}
 #rangeFormat{margin:0 0 8px}
 #rangeFormat [aria-pressed="true"]{background:var(--accent-weak);border-color:var(--accent-line);color:var(--accent-strong)}
-body[data-box-selected] #textDesign,body[data-box-selected] #textMore,body[data-box-selected] #styleMore>summary,body:not([data-box-selected]) #boxLayout{display:none}
+body[data-box-selected] #textDesign,body[data-box-selected] #textMore,body[data-box-selected] #styleMore>summary{display:none}
 body[data-box-selected] #appearanceTitle{margin-top:0}
 #imageFields,#tableFields,#styleFields{border:0;padding:0;margin:0;min-width:0}
 #tableRowActions,#tableColumnActions{display:grid;grid-template-columns:1fr 1fr auto;margin-block:6px 0}
@@ -539,7 +539,7 @@ SOFTWARE.
   <span class="grow"></span>
   <div class="seg" role="group" aria-label="資料のJavaScript" title="資料のJavaScript。通常は停止。信頼できる資料だけ実行してください。"><span class="segLabel" aria-hidden="true">資料のJS</span><button id="safe" aria-pressed="true" title="通常編集（資料のJSを停止）"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="lbl">停止</span></button><button id="trusted" aria-pressed="false" title="資料のJSを実行（信頼できる資料のみ）"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">実行</span></button></div>
   <div class="group" role="group" aria-label="表示"><button id="codeToggle" class="icon ghost" aria-pressed="false" aria-controls="codePanel" title="HTMLソース欄を開く・閉じる" aria-label="HTMLソース欄"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="panelToggle" class="icon ghost tgl" aria-pressed="true" aria-controls="inspector" title="編集パネルを開く・閉じる" aria-label="編集パネル"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg><span class="pendDot" title="未反映の入力があります"></span></button></div>
-  <button id="save" class="primary" title="別名で保存（ダウンロード）（Ctrl+S。プレビューをクリックした直後は、右の編集欄などを一度クリックしてから）"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-save"/></svg>別名保存</button>
+  <button id="save" class="primary" title="別のファイルとしてダウンロード（Ctrl+S。プレビューをクリックした直後は、右の編集欄などを一度クリックしてから）"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-save"/></svg>保存</button>
  </nav>
 </header>
 <div class="editorToolbar" role="group" aria-label="編集と表示の操作">
@@ -590,9 +590,9 @@ SOFTWARE.
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
    <p id="moveStatus" class="msg" role="status" hidden></p>
    <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><div class="emptyBody"><p id="emptyTitle">プレビューで直したい文字・画像・表をクリック</p><p id="emptyReason" class="msg" hidden></p><div class="row emptyActions"><button id="emptyOpen" type="button" hidden><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg>開く</button><button id="emptyPaste" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>貼り付け</button><button id="emptyOpenCode" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソースを開く</button><button id="emptyStopJs" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>JSを停止</button></div></div>
-    <ol class="steps emptyHelp"><li><span>クリックすると、この欄に編集できる項目が出ます。</span></li><li><span>文字や値を入力します。入力中の欄は黄色になります。</span></li><li><span>［反映］を押すと資料が変わります。<small>保存は［別名保存］。元のファイルは変わりません。</small></span></li></ol>
+    <ol class="steps emptyHelp"><li><span>クリックすると、この欄に編集できる項目が出ます。</span></li><li><span>文字や値を入力します。入力中の欄は黄色になります。</span></li><li><span>［反映］を押すと資料が変わります。<small>［保存］で別のファイルをダウンロードできます。</small></span></li></ol>
     <div id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-dropin"/></svg><span>別の資料は、HTMLファイルをこの枠へドロップしても開けます。</span></div>
-    <div class="keys emptyHelp"><span><kbd>Ctrl</kbd>+<kbd>Z</kbd></span><span>元に戻す</span><span><kbd>Ctrl</kbd>+<kbd>Y</kbd></span><span>やり直す</span><span><kbd>Ctrl</kbd>+<kbd>S</kbd></span><span>別名保存</span></div></div>
+    <div class="keys emptyHelp"><span><kbd>Ctrl</kbd>+<kbd>Z</kbd></span><span>元に戻す</span><span><kbd>Ctrl</kbd>+<kbd>Y</kbd></span><span>やり直す</span><span><kbd>Ctrl</kbd>+<kbd>S</kbd></span><span>保存</span></div></div>
   <section class="card" data-card="text" aria-labelledby="textHead"><div class="cardHead" id="textHead"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章<span class="badge" data-for="text">未反映</span></div>
    <p id="fragmentHint" class="msg" hidden>この部分の文字だけを変えます。</p>
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
@@ -687,25 +687,10 @@ SOFTWARE.
      <label class="fld" title="角丸（0〜500px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-radius"/></svg>角丸</span><span class="ctl"><input id="borderRadius" type="number" min="0" max="500" step="1" placeholder="変更なし" aria-label="角丸（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="borderRadius" data-dir="-1" aria-label="角丸を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="borderRadius" data-dir="1" aria-label="角丸を上げる" title="現在の値から上げる">＋</button></span></label>
     </div>
     </details>
-    <details id="boxLayout" open><summary class="sub">余白・大きさ<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
-      <h4 class="grpTitle">寸法</h4>
+    <details id="boxLayout" open hidden><summary class="sub">寸法<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
       <div class="styleGrid" role="group" aria-label="寸法">
        <label class="fld"><span class="lab">幅</span><span class="ctl"><input id="boxWidth" type="number" min="0" max="10000" step="any" placeholder="変更なし" aria-label="幅（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="boxWidth" data-dir="-1" aria-label="幅を減らす">−</button><button type="button" class="step" data-step-for="boxWidth" data-dir="1" aria-label="幅を増やす">＋</button></span></label>
        <label class="fld"><span class="lab">高さ</span><span class="ctl"><input id="boxHeight" type="number" min="0" max="10000" step="any" placeholder="変更なし" aria-label="高さ（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="boxHeight" data-dir="-1" aria-label="高さを減らす">−</button><button type="button" class="step" data-step-for="boxHeight" data-dir="1" aria-label="高さを増やす">＋</button></span></label>
-      </div>
-      <h4 class="grpTitle">内側の余白</h4>
-      <div class="styleGrid" role="group" aria-label="内側の余白">
-       <label class="fld"><span class="lab">上</span><span class="ctl"><input id="paddingTop" type="number" min="0" max="1000" step="any" placeholder="変更なし" aria-label="内側の余白（上）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="paddingTop" data-dir="-1" aria-label="内側の余白（上）を減らす">−</button><button type="button" class="step" data-step-for="paddingTop" data-dir="1" aria-label="内側の余白（上）を増やす">＋</button></span></label>
-       <label class="fld"><span class="lab">右</span><span class="ctl"><input id="paddingRight" type="number" min="0" max="1000" step="any" placeholder="変更なし" aria-label="内側の余白（右）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="paddingRight" data-dir="-1" aria-label="内側の余白（右）を減らす">−</button><button type="button" class="step" data-step-for="paddingRight" data-dir="1" aria-label="内側の余白（右）を増やす">＋</button></span></label>
-       <label class="fld"><span class="lab">下</span><span class="ctl"><input id="paddingBottom" type="number" min="0" max="1000" step="any" placeholder="変更なし" aria-label="内側の余白（下）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="paddingBottom" data-dir="-1" aria-label="内側の余白（下）を減らす">−</button><button type="button" class="step" data-step-for="paddingBottom" data-dir="1" aria-label="内側の余白（下）を増やす">＋</button></span></label>
-       <label class="fld"><span class="lab">左</span><span class="ctl"><input id="paddingLeft" type="number" min="0" max="1000" step="any" placeholder="変更なし" aria-label="内側の余白（左）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="paddingLeft" data-dir="-1" aria-label="内側の余白（左）を減らす">−</button><button type="button" class="step" data-step-for="paddingLeft" data-dir="1" aria-label="内側の余白（左）を増やす">＋</button></span></label>
-      </div>
-      <h4 class="grpTitle">外側の余白</h4>
-      <div class="styleGrid" role="group" aria-label="外側の余白">
-       <label class="fld"><span class="lab">上</span><span class="ctl"><input id="marginTop" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（上）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginTop" data-dir="-1" aria-label="外側の余白（上）を減らす">−</button><button type="button" class="step" data-step-for="marginTop" data-dir="1" aria-label="外側の余白（上）を増やす">＋</button></span></label>
-       <label class="fld"><span class="lab">右</span><span class="ctl"><input id="marginRight" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（右）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginRight" data-dir="-1" aria-label="外側の余白（右）を減らす">−</button><button type="button" class="step" data-step-for="marginRight" data-dir="1" aria-label="外側の余白（右）を増やす">＋</button></span></label>
-       <label class="fld"><span class="lab">下</span><span class="ctl"><input id="marginBottom" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（下）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginBottom" data-dir="-1" aria-label="外側の余白（下）を減らす">−</button><button type="button" class="step" data-step-for="marginBottom" data-dir="1" aria-label="外側の余白（下）を増やす">＋</button></span></label>
-       <label class="fld"><span class="lab">左</span><span class="ctl"><input id="marginLeft" type="number" min="-1000" max="1000" step="any" placeholder="変更なし" aria-label="外側の余白（左）（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="marginLeft" data-dir="-1" aria-label="外側の余白（左）を減らす">−</button><button type="button" class="step" data-step-for="marginLeft" data-dir="1" aria-label="外側の余白（左）を増やす">＋</button></span></label>
       </div>
     </details>
     <details id="borderLayout" hidden><summary class="sub">枠線・見出し下の線<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
@@ -786,7 +771,7 @@ const fixture=`<!doctype html>
 <section class="slide practice">
 <h1>研修の進め方</h1>
 <p>各自のPCでサンプル資料を開きます。</p>
-<p>編集した資料を別名で保存します。</p>
+<p>編集した資料を［保存］からダウンロードします。</p>
 </section>
 <section class="slide practice">
 <h1>スライドの確認</h1>
@@ -796,7 +781,7 @@ const fixture=`<!doctype html>
 <section class="slide practice">
 <h1>資料の保存</h1>
 <p>差分で編集した内容を確認します。</p>
-<p>別名保存したHTMLをブラウザーで開き直します。</p>
+<p>保存したHTMLをブラウザーで開き直します。</p>
 </section>
 <script>document.getElementById('more').onclick=()=>{const d=document.getElementById('detail');d.hidden=!d.hidden;document.getElementById('more').textContent=d.hidden?'詳細を表示':'詳細を閉じる'};<\/script></body></html>`;
 const allowed=new Set('H1 H2 H3 H4 H5 H6 P SPAN DIV LI DT DD TD TH STRONG B EM I U SMALL LABEL BLOCKQUOTE FIGCAPTION CAPTION SECTION ARTICLE HEADER FOOTER MAIN'.split(' '));
@@ -2273,14 +2258,11 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  const rangeFieldIds=rangeFieldSpec.map(([id])=>id);
  const rangeValueProperties=rangeFieldSpec.map(([,property])=>property);
  const boxLayoutSpec=[
-  ['boxWidth','width','number',0,10000,'px'],['boxHeight','height','number',0,10000,'px'],
-  ['paddingTop','padding-top','number',0,1000,'px'],['paddingRight','padding-right','number',0,1000,'px'],
-  ['paddingBottom','padding-bottom','number',0,1000,'px'],['paddingLeft','padding-left','number',0,1000,'px'],
-  ['marginTop','margin-top','number',-1000,1000,'px'],['marginRight','margin-right','number',-1000,1000,'px'],
-  ['marginBottom','margin-bottom','number',-1000,1000,'px'],['marginLeft','margin-left','number',-1000,1000,'px']
+  ['boxWidth','width','number',0,10000,'px'],['boxHeight','height','number',0,10000,'px']
  ];
  const boxLayoutProperties=boxLayoutSpec.map(([,property])=>property);
- const boxStyleSpec=[...textStyleSpec.filter(([id])=>['bgColor','opacity','borderRadius'].includes(id)),...boxLayoutSpec];
+ const boxAppearanceSpec=textStyleSpec.filter(([id])=>['bgColor','opacity','borderRadius'].includes(id));
+ const boxStyleSpec=[...boxAppearanceSpec,...boxLayoutSpec];
  const styleDraftIds=[...new Set([...textStyleSpec,...boxLayoutSpec,...rangeFieldSpec].map(([id])=>id))];
 function designValue(spec,raw){
  const v=raw.trim();if(!v)return '';
@@ -2329,7 +2311,17 @@ function designValue(spec,raw){
    return [labels[i],width,kinds[style]||style,colorLabel].join(' ');
   }).join(' / '):'';
  }
- function designInput(){const pairs=[];for(const spec of selected.kind==='box'?boxStyleSpec:textStyleSpec){const el=$(spec[0]);if(el.validity?.badInput)throw Error('数値を確認してください。');const v=designValue(spec,el.value);if(v)pairs.push([spec[1],v])}return [...pairs,...borderInput()]}
+ function designInput(){
+  const specs=selected.kind==='box'?(selected.pageBox?boxAppearanceSpec:boxStyleSpec):textStyleSpec;
+  const pairs=[];
+  for(const spec of specs){
+   const el=$(spec[0]);
+   if(el.validity.badInput)throw Error('数値を確認してください。');
+   const value=designValue(spec,el.value);
+   if(value)pairs.push([spec[1],value]);
+  }
+  return [...pairs,...borderInput()];
+ }
  function hasStyleDraft(id){const field=$(id);return field.value!==''||field.validity.badInput}
  function designDirty(){return rangeFormat?rangeFieldIds.some(hasStyleDraft):spaceDirty()||borderDirty()||imageDirty()||styleDraftIds.some(hasStyleDraft)}
  function clearStyleDraft(ids){for(const id of ids){$(id).value='';$(id).removeAttribute('aria-invalid')}}
@@ -5245,7 +5237,8 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    const paragraph=!trusted&&(isText||kind==='block')?el.closest('p'):null;
    const paragraphIndex=paragraph&&!paragraph.closest('svg,math,'+excluded)?elements.indexOf(paragraph):null;
    setMoveStatus();
-   selected={index,id:d.id,kind,space:kind==='space'?spaceSpec(el):null,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,table:isFragment?null:selectedTable(el,elements),lineAllowed:kind!=='space'&&!isFragment&&lineAllowed(el),paragraphIndex,paragraphInsertAllowed:paragraphIndex!==null&&lineAllowed(paragraph)};
+   const pageBox=kind==='box'&&el.matches('.slide,.page');
+   selected={index,id:d.id,kind,pageBox,space:kind==='space'?spaceSpec(el):null,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,table:isFragment?null:selectedTable(el,elements),lineAllowed:kind!=='space'&&!isFragment&&lineAllowed(el),paragraphIndex,paragraphInsertAllowed:paragraphIndex!==null&&lineAllowed(paragraph)};
    $('lineStatus').textContent='';
    updateSelectionStyle(d.current);
    clearDesign();
@@ -5253,7 +5246,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
    $('value').value=isText?d.value:'';
    $('value').disabled=!isText;
-   $('status').textContent=isText?(trusted?'文章を選択しました。右の欄で修正できます。':'文章を選択しました。ダブルクリックまたは右の欄で修正できます。'):kind==='block'?tagLabels[el.localName]+'を選択しました。右の文字・デザインで書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右のデザインで色や余白を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'スペースを選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
+   $('status').textContent=isText?(trusted?'文章を選択しました。右の欄で修正できます。':'文章を選択しました。ダブルクリックまたは右の欄で修正できます。'):kind==='block'?tagLabels[el.localName]+'を選択しました。右の文字・デザインで書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右のデザインで背景色や枠線などを変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'スペースを選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPath').querySelector('button:last-of-type')||$('showElementCode')).focus();
@@ -6343,7 +6336,7 @@ function saveDocument(){
  endImagePlacement();
  if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}
  const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');
- a.href=url;a.download=name.replace(/\.html?$/i,'')+'-edited.html';a.click();
+ a.href=url;a.download=name.replace(/\.html?$/i,'')+'_編集済.html';a.click();
  setTimeout(()=>URL.revokeObjectURL(url),1500);
  $('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';
 }
@@ -6546,6 +6539,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
  }
  set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',fragment);set('boxSelected',selected?.kind==='box');set('blockSelected',block);
  $('blockHint').hidden=!block;$('fragmentHint').hidden=!fragment;
+ $('boxLayout').hidden=selected?.kind!=='box'||selected.pageBox;
  set('busy',!!pending);set('trusted',trusted);set('interactionBlocked',editingBlocked());
   document.querySelector('.interactionChoice').hidden=!trusted;document.querySelector('.pageChoice').hidden=trusted||!pageState;$('pageNumber').textContent=pageState?(pageState.index+1)+' / '+pageState.count:'—';
   $('runMode').textContent=!trusted?'ページ編集':modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集（文章）';set('diff',source!==saved);set('notice',!!$('notice').textContent);
@@ -6734,7 +6728,7 @@ function syncCurrent(){const now=currentValues();
  for(const id of Object.keys(optionLabels)){const v=now?.[id];$(id).options[0].textContent='変更しない';$(id+'Now').textContent=v&&optionLabels[id][v]?'現在：'+optionLabels[id][v]:''}}
 // Step from the field value, or from the current rendered value when the field is empty. Writes only on an explicit click.
  const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],opacity:[0.1,0,1],borderRadius:[2,0,500]};
- for(const [id,property,,min,max] of boxLayoutSpec)stepSpec[id]=[property==='width'||property==='height'?10:2,min,max];
+ for(const [id,,,min,max] of boxLayoutSpec)stepSpec[id]=[10,min,max];
 for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=>{const id=b.dataset.stepFor,[step,min,max]=stepSpec[id],el=$(id),typed=el.value.trim()!==''?Number(el.value):NaN;const now=Number(currentValues()?.[id]);const base=Number.isFinite(typed)?typed:id==='lineHeight'&&currentValues()?.lineHeight==='標準'?1.2:now;
  if(!Number.isFinite(base)){$('styleStatus').textContent='現在の値が分からないため、数値を入力してください。';return}
  el.value=trimNum(Math.min(max,Math.max(min,base+step*Number(b.dataset.dir))));el.dispatchEvent(new Event('input',{bubbles:true}))});
