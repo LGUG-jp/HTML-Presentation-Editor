@@ -2768,12 +2768,13 @@ async function selectResizeTable(page, zoom = 1, cell = '#resizeCell', expected 
   await status(page, 'selKindText', /表（table）/);
 }
 
-async function beginResize(page, axis, zoom = 1, overlay = 'hpe-table-resize') {
+async function beginResize(page, axis, zoom = 1, overlay = 'hpe-table-resize', target = null) {
   const selector = overlay + ' [data-axis="' + axis + '"]';
   const handle = preview(page).locator(selector);
+  const handleSize = axis === 'move' ? 22 : 14;
   // The old handle may still be visible while the iframe receives its new
-  // resize permit after a zoom/layout change. Wait for the new 14px screen
-  // size, two rendering frames, and actual pointer hover before pressing.
+  // permit after a zoom/layout or selection change. Wait for the expected
+  // screen size, two rendering frames, and actual pointer hover before pressing.
   const point = await until(async () => {
     await handle.waitFor({ state: 'visible', timeout: 500 });
     const size = () => handle.evaluate(el => {
@@ -2782,15 +2783,21 @@ async function beginResize(page, axis, zoom = 1, overlay = 'hpe-table-resize') {
     });
     const checkSize = async () => {
       const [width, height] = await size();
-      assert.ok(Math.abs(width * zoom - 14) < .05 && Math.abs(height * zoom - 14) < .05,
-        'Resize handle has not reached the requested zoom');
+      assert.ok(Math.abs(width * zoom - handleSize) < .05 && Math.abs(height * zoom - handleSize) < .05,
+        'Handle has not reached the requested zoom');
     };
     await checkSize();
     await handle.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await checkSize();
     const point = await framePoint(page, selector, zoom);
+    if (target) {
+      const { left, top, right, bottom } = await target.evaluate(el => el.getBoundingClientRect().toJSON());
+      const frameBox = await field(page, 'preview').boundingBox();
+      const x = (point.x - frameBox.x) / zoom, y = (point.y - frameBox.y) / zoom;
+      assert.ok(x > left && x < right && y > top && y < bottom, 'The move handle belongs to the selected element');
+    }
     await page.mouse.move(point.x, point.y);
-    assert.ok(await handle.evaluate(el => el.matches(':hover')), 'Pointer did not reach the resize handle');
+    assert.ok(await handle.evaluate(el => el.matches(':hover')), 'Pointer did not reach the handle');
     return point;
   });
   await page.mouse.down();
@@ -7682,19 +7689,8 @@ test('165 部分装飾の折り返し・はみ出し・選択変更時の入力�
 
 const moveHandle=(page,tag)=>preview(page).locator(tag+' button[data-axis="move"]');
 async function dragMove(page,target,tag,zoom,dx,dy){
-  const handle=moveHandle(page,tag);
-  const start=await until(async()=>{
-    const box=await handle.boundingBox();
-    assert.ok(box,'The move handle is visible');
-    const x=box.x+box.width/2,y=box.y+box.height/2;
-    const targetBox=await target.boundingBox();
-    assert.ok(targetBox&&x>targetBox.x&&x<targetBox.x+targetBox.width&&y>targetBox.y&&y<targetBox.y+targetBox.height,
-      'The move handle belongs to the selected element');
-    await page.mouse.move(x,y);
-    assert.equal(await handle.evaluate(el=>el.matches(':hover')),true);
-    return {x,y};
-  });
-  await page.mouse.down();
+  const start=await beginResize(page,'move',zoom,tag,target);
+  await until(async()=>assert.equal(await page.evaluate(()=>resizePermit?.axis),'move'));
   await page.mouse.move(start.x+dx*zoom,start.y+dy*zoom,{steps:6});
 }
 const moveBounds=locator=>locator.evaluate(el=>{
