@@ -4413,7 +4413,7 @@ test('99 画像ドラッグの中止・未反映入力の保護・枠付き画�
   const png = await imageData(page, 'image/png', 120, 60);
   const raw = html('<img id="resizeImage" src="' + png +
     '" style="display:block;box-sizing:border-box;padding:2px;border:2px solid;max-width:200px">');
-  const handle = preview(page).locator(imageResizeOverlay + ' button');
+  const handle = preview(page).locator(imageResizeOverlay + ' button[data-axis="both"]');
   const ghost = preview(page).locator(imageResizeOverlay + ' [data-ghost]');
   await paste(page, raw);
   await selectResizeImage(page, 1);
@@ -4473,11 +4473,11 @@ test('100 角丸画像とCSSトランジションのドラッグ調整・制約�
   });
   await paste(page, raw);
   await selectResizeImage(page, 1);
-  const handle = preview(page).locator(imageResizeOverlay + ' button');
+  const handle = preview(page).locator(imageResizeOverlay + ' button[data-axis="both"]');
   await handle.waitFor({ state: 'visible' });
   const anchors = await image.evaluate(el => {
     const r = el.getBoundingClientRect();
-    const b = document.querySelector('hpe-image-resize').shadowRoot.querySelector('button').getBoundingClientRect();
+    const b = document.querySelector('hpe-image-resize').shadowRoot.querySelector('button[data-axis="both"]').getBoundingClientRect();
     const x = b.left + b.width / 2, y = b.top + b.height / 2;
     const hit = (px,py) => document.elementsFromPoint(px,py).find(node => node.localName !== 'hpe-image-resize');
     return {corner:hit(r.right-1,r.bottom-1)===el,handle:hit(x,y)===el};
@@ -7680,9 +7680,198 @@ test('165 部分装飾の折り返し・はみ出し・選択変更時の入力�
   await history(page,1,0);
 });
 
+const moveHandle=(page,tag)=>preview(page).locator(tag+' button[data-axis="move"]');
+async function dragMove(page,target,tag,zoom,dx,dy){
+  const handle=moveHandle(page,tag);
+  const start=await until(async()=>{
+    const box=await handle.boundingBox();
+    assert.ok(box,'The move handle is visible');
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    const targetBox=await target.boundingBox();
+    assert.ok(targetBox&&x>targetBox.x&&x<targetBox.x+targetBox.width&&y>targetBox.y&&y<targetBox.y+targetBox.height,
+      'The move handle belongs to the selected element');
+    await page.mouse.move(x,y);
+    assert.equal(await handle.evaluate(el=>el.matches(':hover')),true);
+    return {x,y};
+  });
+  await page.mouse.down();
+  await page.mouse.move(start.x+dx*zoom,start.y+dy*zoom,{steps:6});
+}
+const moveBounds=locator=>locator.evaluate(el=>{
+  const {left,top,width,height}=el.getBoundingClientRect();
+  return [left,top,width,height];
+});
+async function assertMoved(locator,before,dx,dy,zoom=1){
+  const expected=[before[0]+dx,before[1]+dy,before[2],before[3]],actual=await moveBounds(locator);
+  assert.ok(actual.every((n,i)=>Math.abs(n-expected[i])<=1/zoom),JSON.stringify({actual,expected,zoom}));
+}
+
+test('166 範囲を指定したテキストの配置・移動・編集と保存',async page=>{
+  const css='<style>.slide{display:none;width:680px;height:430px;padding:12px;border:4px solid #def;box-sizing:border-box;overflow:hidden}'+
+    '.slide.on{display:block}p{margin:0;font:20px/1.4 sans-serif}</style>';
+  const raw=staticDeck('<p id="keep">既存の文章</p>',css);
+  await loadPayload(page,'text-placement.html',raw);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  await field(page,'zoomLevel').selectOption('0.5');
+  const p=preview(page),slide=p.locator('.slide').nth(1),box=slide.locator('p:not(#keep)');
+  const keep=await moveBounds(p.locator('#keep'));
+  const draw=async (end)=>{
+    await click(page,'textPlacementPick');
+    await status(page,'status',/テキストボックスの範囲/);
+    await p.locator('hpe-image-placement').waitFor({state:'attached'});
+    await dragPlacement(page,slide,0.5,[200,80],end);
+    await page.mouse.up();
+    await status(page,'paragraphTitle',/テキストボックス/);
+  };
+  await draw([420,100]);
+  await field(page,'paragraphValue').fill('高さを超える\n二行目');
+  await click(page,'paragraphAdd');
+  await status(page,'paragraphError',/テキストが枠に収まりません/);
+  assert.equal(await field(page,'paragraphValue').inputValue(),'高さを超える\n二行目');
+  assert.equal(await source(page),raw);
+  await click(page,'paragraphCancel');
+  await history(page,0,0);
+
+  const value='先頭 & <確認>\n二行目';
+  await draw([420,170]);
+  await field(page,'paragraphValue').fill(value);
+  await click(page,'paragraphAdd');
+  await status(page,'status',/テキストボックスを配置しました/);
+  await history(page,1,0);
+  assert.equal(await box.textContent(),value);
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
+  assert.deepEqual(await moveBounds(p.locator('#keep')),keep);
+  const inserted=await source(page),initial=await moveBounds(box);
+  assert.match(inserted,/先頭 &amp; &lt;確認&gt;\n二行目/);
+  assert.equal(await p.locator('.slide').nth(0).locator('p').count(),1);
+  await dragMove(page,box,'hpe-text-move',0.5,70,60);
+  await page.mouse.up();
+  await status(page,'status',/テキストボックスを移動しました/);
+  await history(page,2,0);
+  await assertMoved(box,initial,70,60,0.5);
+  assert.equal(await field(page,'value').inputValue(),value);
+  const moved=await source(page);
+  await click(page,'undo');
+  await staticPage(page,2,3);
+  assert.equal(await source(page),inserted);
+  await history(page,1,1);
+  await click(page,'redo');
+  await staticPage(page,2,3);
+  assert.equal(await source(page),moved);
+  await box.click();
+  await field(page,'value').fill('短く更新');
+  await click(page,'apply');
+  await history(page,3,0);
+  assert.equal(await box.textContent(),'短く更新');
+  await field(page,'value').fill('長い文章\n'.repeat(8)+'末尾');
+  await click(page,'apply');
+  await status(page,'status',/テキストが枠に収まりません/);
+  assert.equal(await box.textContent(),'短く更新');
+  assert.match(await field(page,'value').inputValue(),/末尾/);
+  await field(page,'value').fill('短く更新');
+  await history(page,3,0);
+  const saved=await download(page,'text-placement-edited.html');
+  assert.equal(saved.toString('utf8'),await source(page));
+  assert.doesNotMatch(saved.toString('utf8'),/data-hpe-|hpe-text-move/);
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'text-reopened.html',saved)]);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  await assertMoved(box,initial,70,60,0.5);
+  await box.click();
+  await moveHandle(page,'hpe-text-move').waitFor({state:'visible'});
+});
+
+test('167 範囲指定で挿入した画像と元からある自由配置画像を移動する',async page=>{
+  const png=await imageData(page,'image/png',40,20);
+  const css='<style>.slide{display:none;position:relative;width:650px;height:400px;overflow:hidden}.slide.on{display:block}'+
+    '#existing{position:absolute;left:420px;top:65px;width:100px;height:50px}p{margin:0}</style>';
+  const raw=staticDeck('<p id="keep">変えない本文</p><img id="existing" src="'+png+'" alt="元の画像">',css);
+  await paste(page,raw);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  const p=preview(page),slide=p.locator('.slide').nth(1),existing=p.locator('#existing'),added=slide.locator('img:not(#existing)');
+  const keep=await moveBounds(p.locator('#keep'));
+  const beforeExisting=await moveBounds(existing);
+  await choosePlacementImage(page,40,20);
+  await dragPlacement(page,slide,1,[150,100],[310,200]);
+  await page.mouse.up();
+  await insertedImage(page);
+  const beforeAdded=await moveBounds(added);
+  const inserted=await source(page),addedSrc=await added.getAttribute('src');
+  await dragMove(page,added,'hpe-image-resize',1,35,50);
+  await page.mouse.up();
+  await status(page,'status',/画像を移動しました/);
+  await history(page,2,0);
+  await assertMoved(added,beforeAdded,35,50);
+  assert.equal(await added.getAttribute('src'),addedSrc);
+  assert.deepEqual(await moveBounds(existing),beforeExisting);
+  await p.locator('hpe-image-resize button[data-axis="both"]').waitFor({state:'visible'});
+  await existing.click({position:{x:50,y:25}});
+  await dragMove(page,existing,'hpe-image-resize',1,40,38);
+  await page.mouse.up();
+  await status(page,'status',/画像を移動しました/);
+  await history(page,3,0);
+  await assertMoved(existing,beforeExisting,40,38);
+  assert.equal(await existing.getAttribute('src'),png);
+  assert.equal(await existing.getAttribute('alt'),'元の画像');
+  assert.deepEqual(await moveBounds(p.locator('#keep')),keep);
+  await click(page,'undo');
+  await staticPage(page,2,3);
+  assert.deepEqual(await moveBounds(existing),beforeExisting);
+  await click(page,'undo');
+  await staticPage(page,2,3);
+  assert.equal(await source(page),inserted);
+  assert.deepEqual(await moveBounds(added),beforeAdded);
+  await history(page,1,2);
+});
+
+test('168 別ページ・重なり・位置を上書きするCSSで移動を取り消す',async page=>{
+  const png=await imageData(page,'image/png',60,30);
+  const raw=html('<style>.page{position:relative;width:640px;height:350px;margin:12px;overflow:hidden}'+
+    '#target,#fixed{position:absolute;width:80px;height:40px}#target{left:150px;top:100px}#fixed{left:430px!important;top:240px}'+
+    '#blocker{position:absolute;left:310px;top:124px;font:22px monospace;margin:0}</style>'+
+    '<div class="page" id="first"><img id="flow" src="'+png+'"><img id="target" src="'+png+'">'+
+    '<img id="fixed" src="'+png+'"><p id="blocker">Blocked here</p></div>'+
+    '<div class="page" id="second"><p>別ページ</p></div>');
+  await paste(page,raw);
+  const p=preview(page),image=p.locator('#target');
+  await p.locator('#flow').click();
+  await status(page,'moveStatus',/段落に沿う配置/);
+  assert.equal(await moveHandle(page,'hpe-image-resize').isVisible(),false);
+  await image.click({position:{x:50,y:20}});
+  const before=await moveBounds(image);
+  await dragMove(page,image,'hpe-image-resize',1,160,20);
+  await page.mouse.up();
+  await status(page,'status',/重なるため/);
+  await dragMove(page,image,'hpe-image-resize',1,0,360);
+  await page.mouse.up();
+  await status(page,'status',/同じページの表示範囲/);
+  await dragMove(page,image,'hpe-image-resize',1,40,35);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await dragMove(page,image,'hpe-image-resize',1,2,1);
+  await page.mouse.up();
+  assert.deepEqual(await moveBounds(image),before);
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+
+  const fixed=p.locator('#fixed'),fixedBounds=await moveBounds(fixed);
+  await fixed.click({position:{x:50,y:20}});
+  await dragMove(page,fixed,'hpe-image-resize',1,-60,0);
+  await page.mouse.up();
+  await status(page,'status',/寸法を保てないため、移動を中止/);
+  assert.deepEqual(await moveBounds(fixed),fixedBounds);
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
