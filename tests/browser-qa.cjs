@@ -7955,9 +7955,229 @@ test('170 枠線付きテキストを移動し、CSSトランジションで収�
   await history(page,1,0);
 });
 
+const deletionSlideCss='<style>body,p,h1{margin:0}.slide{display:none;width:640px;height:240px}.slide.on{display:block}</style>';
+const deletionSlide=(id,active=false,body='')=>'<SECTION id="'+id+'" CLASS='+ (active?'"slide on"':'slide')+
+ '><h1>共通の見出し</h1><p>'+id+'</p>'+body+'</SECTION>';
+function deletionDeck(slides,common='',css=''){
+  return '<!DOCTYPE html>\r\n<html lang="ja"><head><meta charset="utf-8">'+deletionSlideCss+css+
+   '</head><body><header id="common">共通領域</header><main>\r\n'+slides.join('\r\n')+
+   '\r\n</main>'+common+'</body></html>\r\n';
+}
+async function confirmSlideDeletion(page,index,count) {
+  await click(page,'pageDelete');
+  await status(page,'pageDeletePrompt',new RegExp(index+' / '+count+'ページ「共通の見出し」'));
+  await click(page,'pageDeleteConfirm');
+}
+async function deletedSlideShown(page,index,ids){
+  await staticPage(page,index,ids.length);
+  assert.deepEqual(await preview(page).locator('section.slide').evaluateAll(slides=>slides.map(slide=>slide.id)),ids);
+  assert.equal(await page.locator('#slideList button[aria-current="page"]').getAttribute('data-index'),String(index-1));
+  assert.equal(await page.locator('#slideList button').count(),ids.length);
+  assert.equal(await field(page,'pagePrev').isDisabled(),index===1);
+  assert.equal(await field(page,'pageNext').isDisabled(),index===ids.length);
+}
+
+test('171 静的ページの削除・初期表示・履歴と1枚の再読み込み',async (page,tmp)=>{
+  const first=deletionSlide('first',true),middle=deletionSlide('middle',false,
+    '<!-- </section> --><section><p>入れ子の節</p></section><script type="application/json">{"tag":"</SECTION>"}</script>');
+  const last=deletionSlide('last');
+  const raw=deletionDeck([first,middle,last],'<a href="#first">残すリンク</a>');
+  await loadPayload(page,'slide-delete.html',raw);
+  await staticPage(page,1,3);
+  await page.locator('#slideList button').nth(1).click();
+  await staticPage(page,2,3);
+  const retainedRect=await preview(page).locator('#middle').boundingBox();
+  assert.ok(retainedRect?.width);
+  await confirmSlideDeletion(page,2,3);
+  await deletedSlideShown(page,2,['first','last']);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.index),'1');
+  assert.equal(await preview(page).locator('#last').evaluate(el=>getComputedStyle(el).width),'640px');
+  assert.equal(await source(page),raw.replace(middle,''));
+  await history(page,1,0);
+  await click(page,'fullscreenOpen');await fullscreenState(page,true);
+  await staticPage(page,2,2);
+  await click(page,'fullscreenExit');await fullscreenState(page,false);
+  await click(page,'pagePrev');await staticPage(page,1,2);
+  await click(page,'undo');await deletedSlideShown(page,2,['first','middle','last']);
+  assert.equal(await source(page),raw);
+  await click(page,'pageNext');await staticPage(page,3,3);
+  await click(page,'redo');await deletedSlideShown(page,2,['first','last']);
+  await confirmSlideDeletion(page,2,2);
+  await deletedSlideShown(page,1,['first']);
+  assert.equal(await field(page,'pageDelete').isDisabled(),true);
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  await staticPage(page,1,1);
+  assert.equal(await field(page,'pagePrev').isDisabled(),true);
+  assert.equal(await field(page,'pageNext').isDisabled(),true);
+  await click(page,'fullscreenExit');
+  await fullscreenState(page,false);
+  await deletedSlideShown(page,1,['first']);
+  const expected=raw.replace(middle,'').replace(last,'');
+  const bytes=await download(page,'slide-delete-edited.html');
+  assert.deepEqual(bytes,Buffer.from(expected));
+  await history(page,2,0);
+  await click(page,'undo');await deletedSlideShown(page,2,['first','last']);
+  await click(page,'redo');await deletedSlideShown(page,1,['first']);
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'slide-delete-reloaded.html',bytes)]);
+  await deletedSlideShown(page,1,['first']);
+  await manualMode(page);
+  await pick(page,'#first p','first');
+  await manualText(page,'編集可能');
+  assert.equal(await source(page),expected.replace('<p>first</p>','<p>編集可能</p>'));
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'slide-initial-delete.html',deletionDeck([first,last]))]);
+  await confirmSlideDeletion(page,1,2);
+  await deletedSlideShown(page,1,['last']);
+  const moved=deletionDeck([first,last]).replace(first,'').replace('id="last" CLASS=slide','id="last" CLASS="slide on"');
+  const exported=await download(page,'slide-initial-delete-edited.html');
+  assert.deepEqual(exported,Buffer.from(moved));
+  const pathForBrowser=path.join(tmp,'slide-direct.html');
+  await fs.writeFile(pathForBrowser,exported);
+  const direct=await page.context().newPage();
+  try{
+    await direct.goto(pathToFileURL(pathForBrowser).href);
+    assert.deepEqual(await direct.locator('section.slide:visible').evaluateAll(slides=>slides.map(slide=>slide.id)),['last']);
+  }finally{await direct.close()}
+
+  const noOn=deletionDeck([deletionSlide('first'),middle,last]);
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'slide-no-initial.html',noOn)]);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await confirmSlideDeletion(page,2,3);
+  await deletedSlideShown(page,2,['first','last']);
+  const defaulted=noOn.replace(middle,'').replace('id="first" CLASS=slide','id="first" CLASS="slide on"');
+  assert.equal(await source(page),defaulted);
+  await fs.writeFile(pathForBrowser,await download(page,'slide-no-initial-edited.html'));
+  const firstDirect=await page.context().newPage();
+  try{
+    await firstDirect.goto(pathToFileURL(pathForBrowser).href);
+    assert.deepEqual(await firstDirect.locator('section.slide:visible').evaluateAll(slides=>slides.map(slide=>slide.id)),['first']);
+  }finally{await firstDirect.close()}
+});
+
+test('172 ページ削除で残る参照とCSSへの影響を防ぐ',async page=>{
+  const first=deletionSlide('first',true),last=deletionSlide('last');
+  const variants=[
+    ['<p id="dest">参照先</p>','<a href="#%64est">リンク</a>','',/ID参照/],
+    ['<p id="dest">参照先</p>','<div aria-labelledby="other dest">共通</div>','',/ID参照/],
+    ['<svg><linearGradient id="dest"></linearGradient></svg>',
+     '<svg><rect fill="url(#dest)" width="5" height="5"></rect></svg>','',/CSSのURL参照/],
+    ['<script>void 0;</script>','','',/JavaScript/],
+    ['','<p onclick="void 0">共通</p>','',/イベント属性/],
+    ['<style>#common{color:red}</style>','','',/ページ内にCSS/],
+    ['','','<style>@media print{section:first-of-type+#common{color:red}}</style>',/兄弟要素に依存するCSS/],
+    ['','','<style>main{counter-reset:page}section{counter-increment:page}</style>',/兄弟要素に依存するCSS/],
+    ['','','<style>#last{width:0;padding:0}</style>',/表示・寸法を確認できない/],
+  ];
+  for(const [i,[body,common,css,reason]] of variants.entries()){
+    const raw=deletionDeck([first,deletionSlide('middle',false,body),last],common,css);
+    await loadPayload(page,'slide-reject-'+i+'.html',raw);
+    await click(page,'pageNext');await staticPage(page,2,3);
+    await confirmSlideDeletion(page,2,3);
+    await status(page,'status',reason);
+    await staticPage(page,2,3);
+    assert.equal(await source(page),raw);
+    await history(page,0,0);
+    if(i===2)assert.deepEqual(await download(page,'slide-reject-2-edited.html'),Buffer.from(raw));
+  }
+  const radio='<input type="radio" name="g">', checkedRadio='<input type="radio" name="g" checked>';
+  const outline='<style>input:indeterminate{outline:4px solid red}</style>';
+  const radioDeck=deletionDeck([deletionSlide('first',true,radio),deletionSlide('middle',false,checkedRadio),last],'',outline);
+  const separateForms=deletionDeck([
+    deletionSlide('first',true,'<form>'+radio+'</form>'),
+    deletionSlide('middle',false,'<form>'+checkedRadio+'</form>'),
+    last
+  ]);
+  const sharedForm=deletionDeck([
+    deletionSlide('first',true,'<input name="recipient" form="shared">'),
+    deletionSlide('middle',false,'<button form="shared">送信</button>'),
+    last
+  ],'<form id="shared"></form>');
+  const formCases=[
+    ['slide-radio-outline.html',radioDeck,/同じフォームまたはラジオボタンのグループ/],
+    ['slide-shared-form.html',sharedForm,/同じフォームまたはラジオボタンのグループ/],
+    ['slide-indeterminate-css.html',deletionDeck([first,deletionSlide('middle'),last],
+      '<progress></progress>','<style>progress:indeterminate{outline:4px solid red}</style>'),/フォームなどの状態に依存するCSS/],
+  ];
+  for(const [name,raw,reason] of formCases){
+    await loadPayload(page,name,raw);
+    await staticPage(page,1,3);
+    if(raw===radioDeck)assert.equal(await preview(page).locator('#first input').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+    await click(page,'pageNext');await staticPage(page,2,3);
+    const rendered=await renderSource(page);
+    await confirmSlideDeletion(page,2,3);
+    await status(page,'status',reason);
+    await deletedSlideShown(page,2,['first','middle','last']);
+    assert.equal(await renderSource(page),rendered);
+    assert.equal(await source(page),raw);
+    await history(page,0,0);
+    if(raw===radioDeck)assert.deepEqual(await download(page,'slide-radio-outline-edited.html'),Buffer.from(raw));
+  }
+
+  const unsupported=deletionDeck([first,last]).replace('.slide{display:none','.slide{display:block');
+  await loadPayload(page,'slide-scroll-only.html',unsupported);
+  assert.equal(await field(page,'pageDelete').isVisible(),false);
+  assert.equal(await preview(page).locator('section.slide:visible').count(),2);
+  assert.equal(await source(page),unsupported);
+  await loadPayload(page,'slide-separate-forms.html',separateForms);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await confirmSlideDeletion(page,2,3);
+  await deletedSlideShown(page,2,['first','last']);
+  assert.equal(await preview(page).locator('#first form input').count(),1);
+  await history(page,1,0);
+});
+
+test('173 ページ削除のキャンセル・未反映・照合失敗とタイムアウト',async page=>{
+  const first=deletionSlide('first',true),last=deletionSlide('last');
+  const raw=deletionDeck([first,last]);
+  await loadPayload(page,'slide-delete-race.html',raw);
+  await staticPage(page,1,2);
+  await manualMode(page);
+  await pick(page,'#first p','first');
+  await field(page,'value').fill('未反映');
+  await status(page,'pageDeleteHint',/反映するか取り消して/);
+  assert.equal(await field(page,'pageDelete').isDisabled(),true);
+  await field(page,'value').fill('first');
+  await field(page,'value').dispatchEvent('compositionstart');
+  assert.equal(await field(page,'pageDelete').isDisabled(),true);
+  await field(page,'value').dispatchEvent('compositionend');
+  const shown=await renderSource(page);
+  for(const cancel of [()=>click(page,'pageDeleteCancel'),()=>page.keyboard.press('Escape')]){
+    await until(async()=>assert.equal(await field(page,'pageDelete').isEnabled(),true));
+    await field(page,'pageDelete').press('Enter');
+    await until(async()=>assert.equal(await page.evaluate(()=>document.activeElement.id),'pageDeleteCancel'));
+    await cancel();
+    assert.equal(await field(page,'pageDeleteDialog').isVisible(),false);
+    assert.equal(await field(page,'value').inputValue(),'first');
+    assert.equal(await renderSource(page),shown);
+    assert.equal(await source(page),raw);
+    await history(page,0,0);
+  }
+  const f=await frame(page);
+  await f.locator('#first').evaluate(el=>el.setAttribute('title','表示だけに加えた属性'));
+  await confirmSlideDeletion(page,1,2);
+  await status(page,'status',/元のHTMLと表示中のページが一致しません/);
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+  await f.locator('#first').evaluate(el=>el.removeAttribute('title'));
+  await page.evaluate(()=>{window.qaDropSlideDeletionReply=true});
+  await confirmSlideDeletion(page,1,2);
+  assert.equal(await field(page,'pageDelete').isDisabled(),true);
+  assert.equal(await field(page,'pageNext').isDisabled(),true);
+  await until(async()=>assert.match(await field(page,'status').innerText(),/時間内に完了しません/),6500);
+  assert.equal(await source(page),raw);
+  assert.equal(await renderSource(page),shown);
+  assert.equal(await field(page,'value').inputValue(),'first');
+  await staticPage(page,1,2);
+  await history(page,0,0);
+  await confirmSlideDeletion(page,1,2);
+  await deletedSlideShown(page,1,['last']);
+  await history(page,1,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
@@ -8013,6 +8233,14 @@ async function runCases(queue) {
             const req=typeof pageRequest==='undefined'?null:pageRequest;
             if(!req||!window.qaDropPageResponse||e.source!==document.getElementById('preview')?.contentWindow||e.data?.key!==session||e.data?.seq!==req.seq||e.data?.kind!==window.qaDropPageResponse)return;
             window.qaDroppedPageResponses.push(e.data.kind);window.qaDropPageResponse=null;e.stopImmediatePropagation();
+          },true);
+        });
+        if(name.startsWith('173 '))await page.addInitScript(()=>{
+          window.addEventListener('message',e=>{
+            if(!window.qaDropSlideDeletionReply||e.source!==document.getElementById('preview')?.contentWindow||
+              e.data?.key!==session||e.data?.kind!=='page-delete-checked'||e.data.seq!==pending?.seq)return;
+            window.qaDropSlideDeletionReply=false;
+            e.stopImmediatePropagation();
           },true);
         });
         if(/^(127|133) /.test(name))await page.addInitScript(()=>{
