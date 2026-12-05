@@ -7493,9 +7493,196 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   assert.deepEqual(await dimensions(), originalDimensions);
 });
 
+test('163 選択文字のフォント・サイズ・背景色をまとめて反映して保存する',async page=>{
+  const raw=html('<style>p,h2{font:20px/1.5 monospace}</style>'+
+    '<h2 id="heading">before heading after</h2>'+
+    '<p id="paragraph" style="background-color:#eef"><strong><em id="word" style="color:#123456">before A&amp;B after</em></strong></p>');
+  await paste(page,raw);
+  await dragFormatRange(page,['#word',0,7],['#word',0,10]);
+  await expectRangeFormat(page,'font-weight',true);
+  assert.equal(await field(page,'fontSize').getAttribute('placeholder'),'現在 20');
+  const font=field(page,'rangeFontFamily'),background=field(page,'rangeBgColor'),picker=field(page,'rangeBgColorPick');
+  assert.equal(await font.inputValue(),'');
+  await font.selectOption({label:'BIZ UDゴシック'});
+  await field(page,'fontSize').fill('28');
+  // Moving focus to the picker and an unconfirmed input keep the text range and draft intact.
+  await field(page,'fontColor').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await picker.evaluate(el=>el===document.activeElement),true);
+  await picker.evaluate(el=>{
+    const before=el.value;
+    el.value='#ffeeaa';
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+    el.value=before;
+  });
+  assert.equal(await background.inputValue(),'');
+  assert.equal(await source(page),raw);
+  await picker.fill('#ffeeaa');
+  assert.equal(await background.inputValue(),'#ffeeaa');
+  await background.focus();
+  await background.dispatchEvent('compositionstart');
+  assert.equal(await field(page,'styleApply').isEnabled(),false);
+  assert.equal(await rangeButton(page,'line-through').isEnabled(),false);
+  assert.equal(await background.isEnabled(),true);
+  await background.dispatchEvent('compositionend');
+  await click(page,'styleApply');
+  await history(page,1,0);
+  await expectRangeFormat(page,'font-style',true);
+  assert.equal(await field(page,'fontSize').getAttribute('placeholder'),'現在 28');
+  const first=await source(page);
+  assert.match(first,/<em id="word" style="color:#123456">before <span style="[^"]+">A&amp;B<\/span> after<\/em>/);
+  const colorsAndFont=()=>preview(page).locator('#word > span').evaluate(el=>{
+    const css=getComputedStyle(el);
+    return {font:css.fontFamily,style:css.fontStyle,weight:css.fontWeight,size:css.fontSize,
+      color:css.color,background:css.backgroundColor,paragraph:getComputedStyle(el.closest('p')).backgroundColor};
+  });
+  const appearance=await colorsAndFont();
+  assert.match(appearance.font,/BIZ UDGothic.*Yu Gothic.*Meiryo.*sans-serif/);
+  assert.deepEqual(appearance,{font:appearance.font,style:'italic',weight:'700',size:'28px',
+    color:'rgb(18, 52, 86)',background:'rgb(255, 238, 170)',paragraph:'rgb(238, 238, 255)'});
+  await field(page,'fontSize').fill('28');
+  await click(page,'styleApply');
+  await status(page,'styleStatus',/現在の値と同じ/);
+  await history(page,1,0);
+  assert.equal(await source(page),first);
+  await click(page,'undo');
+  await history(page,0,1);
+  assert.equal(await source(page),raw);
+  await click(page,'redo');
+  await history(page,1,0);
+  assert.equal(await source(page),first);
+  await dragFormatRange(page,['#heading',0,7],['#heading',0,14]);
+  await expectRangeFormat(page,'line-through',false);
+  await font.selectOption({label:'Times New Roman'});
+  await field(page,'fontSize').fill('23.5');
+  await field(page,'fontColor').fill('#112233');
+  await background.fill('#eeffcc');
+  await click(page,'styleApply');
+  await history(page,2,0);
+  await rangeButton(page,'line-through').click();
+  await expectRangeFormat(page,'line-through',true);
+  await history(page,3,0);
+  assert.equal(await preview(page).locator('#heading span').count(),1);
+  assert.deepEqual(await preview(page).locator('#heading > span').evaluate(el=>{
+    const css=getComputedStyle(el);return [css.textDecorationLine,css.fontSize,css.color,css.backgroundColor];
+  }),['line-through','23.5px','rgb(17, 34, 51)','rgb(238, 255, 204)']);
+  const edited=await source(page);
+  assert.doesNotMatch(edited,/data-hpe-|hpe-format-range|@font-face/);
+  const saved=await download(page,'pasted-edited.html');
+  assert.equal(saved.toString('utf8'),edited);
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'range-font-saved.html',saved)]);
+  await history(page,0,0);
+  assert.deepEqual(await colorsAndFont(),appearance);
+  assert.equal(await preview(page).locator('#heading > span').textContent(),'heading');
+});
+
+test('164 箇条書きの下線と取り消し線を独立して切り替える',async page=>{
+  const raw=html('<style>p,li{font:20px/1.5 monospace}#inherited{text-decoration:underline line-through}'+
+    '#item::marker{color:#345}</style>'+
+    '<ol start="4"><li id="item">before words after</li><li>next item</li></ol>'+
+    '<p id="inherited">before words after</p>');
+  await paste(page,raw);
+  const marker=()=>preview(page).locator('#item').evaluate(el=>{
+    const css=getComputedStyle(el,'::marker');return [css.content,css.color,css.fontSize];
+  });
+  const originalMarker=await marker();
+  const underline='text-decoration-line',strike='line-through';
+  await dragFormatRange(page,['#item',0,7],['#item',0,12]);
+  await expectRangeFormat(page,strike,false);
+  await field(page,'rangeBgColor').fill('#ffdd99');
+  await rangeButton(page,strike).click();
+  await expectRangeFormat(page,strike,true);
+  assert.equal(await field(page,'rangeBgColor').inputValue(),'#ffdd99');
+  assert.doesNotMatch(await source(page),/background-color/);
+  await click(page,'styleClear');
+  await rangeButton(page,underline).click();
+  await expectRangeFormat(page,underline,true);
+  await expectRangeFormat(page,strike,true);
+  const both=await source(page);
+  await rangeButton(page,underline).click();
+  await expectRangeFormat(page,underline,false);
+  await expectRangeFormat(page,strike,true);
+  await rangeButton(page,underline).click();
+  await expectRangeFormat(page,underline,true);
+  await rangeButton(page,strike).click();
+  await expectRangeFormat(page,strike,false);
+  await expectRangeFormat(page,underline,true);
+  await history(page,5,0);
+  const onlyUnderline=await source(page);
+  assert.match(onlyUnderline,/<ol start="4"><li id="item">before <span style="text-decoration-line: underline;">words<\/span> after<\/li><li>next item<\/li><\/ol>/);
+  assert.deepEqual(await marker(),originalMarker);
+  await click(page,'undo');
+  await history(page,4,1);
+  assert.equal(await source(page),both);
+  await click(page,'redo');
+  await history(page,5,0);
+  assert.equal(await source(page),onlyUnderline);
+  await dragFormatRange(page,['#inherited',0,7],['#inherited',0,12]);
+  for(const property of [underline,strike]){
+    await expectRangeFormat(page,property,true);
+    await rangeButton(page,property).click();
+    await status(page,'styleStatus',/適用できません/);
+    await history(page,5,0);
+    assert.equal(await source(page),onlyUnderline);
+  }
+});
+
+test('165 部分装飾の折り返し・はみ出し・選択変更時の入力保護',async page=>{
+  const raw=html('<style>.slide{display:none;width:720px;height:420px}.slide.on{display:block}'+
+    'p{font:20px/1.5 monospace;margin:0;width:210px}.sample{margin:0 0 25px}'+
+    '#clipped{height:30px;overflow:hidden}#shared{position:relative;height:90px}'+
+    '#overlaps{height:90px}#overlay{position:absolute;top:28px;left:150px;width:55px;height:15px;background:#ddd}'+
+    '#push-box{height:100px;overflow:hidden}#footer{height:46px}</style>'+
+    '<section class="slide on"><div id="clipped" class="sample"><p id="clip">before words end</p></div>'+
+    '<div id="shared" class="sample"><p id="overlaps">before words end</p><div id="overlay"></div></div>'+
+    '<div id="push-box" class="sample"><p id="pusher">before words end</p><p id="footer">Footer</p></div>'+
+    '<p id="flow">before words end</p></section>'+
+    '<section class="slide"><p id="next">other words here</p></section>');
+  await paste(page,raw);
+  await staticPage(page,1,2);
+  for(const selector of ['#clip','#overlaps','#pusher']){
+    await dragFormatRange(page,[selector,0,7],[selector,0,12]);
+    await expectRangeFormat(page,'line-through',false);
+    await field(page,'fontSize').fill('301');
+    await field(page,'rangeBgColor').fill('#ffeedd');
+    await click(page,'styleApply');
+    await status(page,'styleStatus',/範囲外/);
+    assert.equal(await source(page),raw);
+    await field(page,'fontSize').fill('38');
+    await click(page,'styleApply');
+    await status(page,'styleStatus',/配置を安全に維持できない/);
+    assert.equal(await source(page),raw);
+    assert.equal(await field(page,'rangeBgColor').inputValue(),'#ffeedd');
+    assert.equal(await preview(page).locator(selector+' span').count(),0);
+    await click(page,'styleClear');
+    await history(page,0,0);
+  }
+  const flow=preview(page).locator('#flow');
+  const height=()=>flow.evaluate(el=>el.getBoundingClientRect().height);
+  const before=await height();
+  await dragFormatRange(page,['#flow',0,7],['#flow',0,12]);
+  await expectRangeFormat(page,'line-through',false);
+  await field(page,'fontSize').fill('38');
+  await click(page,'styleApply');
+  await history(page,1,0);
+  assert.ok(await height()>before);
+  assert.equal(await flow.locator('span').textContent(),'words');
+  const edited=await source(page);
+  await field(page,'rangeFontFamily').selectOption({label:'Arial'});
+  await Promise.all([answer(page,true,/まだ反映していない/),click(page,'pageNext')]);
+  await staticPage(page,2,2);
+  assert.equal(await field(page,'rangeFormat').isVisible(),false);
+  await dragFormatRange(page,['#next',0,6],['#next',0,11]);
+  await expectRangeFormat(page,'line-through',false);
+  assert.equal(await field(page,'rangeFontFamily').inputValue(),'');
+  assert.equal(await field(page,'styleApply').isEnabled(),false);
+  assert.equal(await source(page),edited);
+  await history(page,1,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

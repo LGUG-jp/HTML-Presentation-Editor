@@ -182,7 +182,8 @@ body[data-fragment-selected]:not([data-range-format]) #stylePanel{display:none}
 body[data-range-format] #stylePanel{display:block}
 body[data-range-format] .card[data-card=text],body[data-range-format] #blockHint,
 body[data-range-format] #styleMore,body[data-range-format] #borderLayout,
-body[data-range-format] #textDesign .fld:not(#fontColorField){display:none}
+body[data-range-format] #textDesign .fld:not(:is(#fontSizeField,#fontColorField,[data-range-field])),
+body:not([data-range-format]) [data-range-field]{display:none}
 #rangeFormat{margin:0 0 8px}
 #rangeFormat [aria-pressed="true"]{background:var(--accent-weak);border-color:var(--accent-line);color:var(--accent-strong)}
 body[data-box-selected] #textDesign,body[data-box-selected] #textMore,body[data-box-selected] #styleMore>summary,body:not([data-box-selected]) #boxLayout{display:none}
@@ -655,11 +656,14 @@ SOFTWARE.
      <button type="button" data-range-style="font-weight" aria-label="太字" aria-pressed="false"><strong>B</strong></button>
      <button type="button" data-range-style="font-style" aria-label="斜体" aria-pressed="false"><i>I</i></button>
      <button type="button" data-range-style="text-decoration-line" aria-label="下線" aria-pressed="false"><u>U</u></button>
+     <button type="button" data-range-style="line-through" aria-label="取り消し線" aria-pressed="false"><s>S</s></button>
     </div>
     <div id="textDesign">
     <div class="styleGrid">
-     <label class="fld" title="文字サイズ（1〜300px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fsize"/></svg>サイズ</span><span class="ctl"><input id="fontSize" type="number" min="1" max="300" step="0.5" placeholder="変更なし" aria-label="文字サイズ（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="fontSize" data-dir="-1" aria-label="文字サイズを下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="fontSize" data-dir="1" aria-label="文字サイズを上げる" title="現在の値から上げる">＋</button></span></label>
+     <label class="fld wide" data-range-field><span class="lab">フォント</span><select id="rangeFontFamily"><option value="">変更しない</option></select></label>
+     <label id="fontSizeField" class="fld" title="文字サイズ（1〜300px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fsize"/></svg>サイズ</span><span class="ctl"><input id="fontSize" type="number" min="1" max="300" step="0.5" placeholder="変更なし" aria-label="文字サイズ（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="fontSize" data-dir="-1" aria-label="文字サイズを下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="fontSize" data-dir="1" aria-label="文字サイズを上げる" title="現在の値から上げる">＋</button></span></label>
      <div id="fontColorField" class="fld" title="文字色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fcolor"/></svg>文字色</span><span class="ctl"><span class="swatch unset" data-for="fontColor"><input id="fontColorPick" type="color" aria-label="文字色を選ぶ" tabindex="-1"></span><input id="fontColor" placeholder="変更なし" maxlength="7" aria-label="文字色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
+     <div class="fld wide" data-range-field title="文字の背景色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-bg"/></svg>文字の背景色</span><span class="ctl"><span class="swatch unset" data-for="rangeBgColor"><input id="rangeBgColorPick" type="color" aria-label="文字の背景色を選ぶ"></span><input id="rangeBgColor" placeholder="変更なし" maxlength="7" aria-label="文字の背景色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
      <div class="fld wide" title="太字" role="group" aria-labelledby="fontWeightLab"><span class="lab" id="fontWeightLab"><span class="glyph" aria-hidden="true" style="font-weight:800">B</span>太字</span><select id="fontWeight"><option value="">変更しない</option><option value="bold">太字</option><option value="normal">標準</option></select></div>
      <div class="fld wide" title="文字揃え" role="group" aria-labelledby="textAlignLab"><span class="lab" id="textAlignLab"><svg class="ic" aria-hidden="true"><use href="#i-align"/></svg>揃え</span><select id="textAlign"><option value="">変更しない</option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></div>
     </div>
@@ -923,11 +927,13 @@ function syncSaveButton(){$('save').disabled=!!(pending||pageRequest||directEdit
 function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
- $('styleFields').disabled=rangeFormat?!rangeFormatAvailable():busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=rangeFormat?rangeColorComposing||!$('fontColor').value.trim():!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
+ $('styleFields').disabled=rangeFormat?!rangeFormatAvailable():busy||!designableSelection()||!ready||td||cd||tableDraft;
+ $('styleApply').disabled=$('styleClear').disabled=!sd||rangeColorComposing;
+ $('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing||rangeColorComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
   if(pending?.insertion)$('value').readOnly=true;
   const switching=!!modeRequest&&modeRequest.timer!==null,modeLocked=!ready||busy||textComposing||codeComposing||tableComposing||!!imageReading||switching;
   for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){$(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);$(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode))}
-  const pageLocked=trusted||!ready||!pageState||busy||textComposing||codeComposing||tableComposing||!!imageReading;
+  const pageLocked=trusted||!ready||!pageState||busy||textComposing||codeComposing||tableComposing||rangeColorComposing||!!imageReading;
    $('pagePrev').disabled=pageLocked||pageState?.index===0;$('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
    syncSlideList(pageLocked);
    $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshInsertionControls();refreshSpaceControls();refreshDeleteControls();syncChrome();}
@@ -1324,10 +1330,63 @@ function rawFormatBounds(raw,text,from,to){
  return result;
 }
 
-const rangeStyleValues={
- 'font-weight':['bold','normal'], 'font-style':['italic','normal'], 'text-decoration-line':['underline','none']
-};
-function patchRangeFormat(s,range,property,value){
+const rangeFonts=[
+ ['BIZ UDゴシック','"BIZ UDGothic", "Yu Gothic", Meiryo, sans-serif'],
+ ['BIZ UDPゴシック','"BIZ UDPGothic", "Yu Gothic", Meiryo, sans-serif'],
+ ['游ゴシック','"Yu Gothic", Meiryo, sans-serif'],
+ ['游ゴシック UI','"Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif'],
+ ['メイリオ','Meiryo, "Yu Gothic", sans-serif'],
+ ['MS ゴシック','"MS Gothic", "Yu Gothic", sans-serif'],
+ ['MS Pゴシック','"MS PGothic", "Yu Gothic", sans-serif'],
+ ['MS 明朝','"MS Mincho", "Yu Mincho", serif'],
+ ['MS P明朝','"MS PMincho", "Yu Mincho", serif'],
+ ['Segoe UI','"Segoe UI", Arial, sans-serif'],
+ ['Arial','Arial, sans-serif'],
+ ['Times New Roman','"Times New Roman", serif']
+];
+const rangeFontStacks=rangeFonts.map(([,stack])=>stack);
+const rangeStyleValues={'font-weight':['bold','normal'],'font-style':['italic','normal']};
+const rangeDecorationKinds={'text-decoration-line':'underline','line-through':'line-through'};
+
+// Shared by the source edit and the sandbox's independent style check.
+function makeRangeStyleRules(fonts){
+ const probe=document.createElement('span').style;
+ const serializedFonts=new Set(fonts.map(font=>{probe.fontFamily=font;return probe.fontFamily}));
+ function validValue(property,value,serialized=false){
+  if(typeof value!=='string')return false;
+  switch(property){
+   case 'font-weight':return value==='bold'||value==='normal';
+   case 'font-style':return value==='italic'||value==='normal';
+   case 'font-family':return serialized?serializedFonts.has(value):fonts.includes(value);
+   case 'font-size':return /^(?:\d+|\d*\.\d+)px$/.test(value)&&parseFloat(value)>=1&&parseFloat(value)<=300;
+   case 'color':
+   case 'background-color':return serialized?/^rgb\(\d+, \d+, \d+\)$/.test(value):/^#[0-9a-f]{6}$/.test(value);
+   case 'text-decoration-line':return serialized&&(value==='none'||value.split(' ').every(line=>['underline','line-through','overline'].includes(line)));
+   default:return false;
+  }
+ }
+ return {
+  valid(pairs,decoration){
+   if(!Array.isArray(pairs))return false;
+   if(decoration!==null)return pairs.length===0&&['underline','line-through'].includes(decoration?.line)&&typeof decoration.enabled==='boolean';
+   return pairs.length>=1&&pairs.length<=4&&pairs.every(pair=>Array.isArray(pair)&&pair.length===2&&validValue(...pair))&&
+    new Set(pairs.map(([property])=>property)).size===pairs.length;
+  },
+  reusable(style){
+   return style.length>0&&Array.from(style).every(property=>!style.getPropertyPriority(property)&&validValue(property,style.getPropertyValue(property),true));
+  },
+  apply(style,pairs,decoration){
+   for(const [property,value] of pairs)style.setProperty(property,value);
+   if(!decoration)return;
+   const lines=new Set(style.textDecorationLine.split(' ').filter(line=>line&&line!=='none'));
+   if(decoration.enabled)lines.add(decoration.line);
+   else lines.delete(decoration.line);
+   style.textDecorationLine=[...lines].join(' ')||'none';
+  }
+ };
+}
+const rangeStyleRules=makeRangeStyleRules(rangeFontStacks);
+function patchRangeFormat(s,range,pairs,decoration){
  const {index,nodeIndex,old,from,to}=range;
  const target=nodeIndex===null?locate(s,index,old):locateFragment(s,index,nodeIndex,old);
  const {doc,start,end}=target,node=target.node??target.base.firstChild,base=node.parentElement;
@@ -1342,11 +1401,9 @@ function patchRangeFormat(s,range,property,value){
  const oldStyle=base.getAttribute('style');
  style.cssText=oldStyle??'';
  const reusable=from===0&&to===old.length&&base.localName==='span'&&base.childNodes.length===1&&
-  base.attributes.length===1&&oldStyle===style.cssText&&style.length>0&&Array.from(style).every(name=>
-   !style.getPropertyPriority(name)&&(name==='color'?/^rgb\(\d+, \d+, \d+\)$/.test(style.color):
-    rangeStyleValues[name]?.includes(style.getPropertyValue(name))));
+  base.attributes.length===1&&oldStyle===style.cssText&&rangeStyleRules.reusable(style);
  if(!reusable)style.cssText='';
- style.setProperty(property,value);
+ rangeStyleRules.apply(style,pairs,decoration);
  const nextStyle=style.cssText;
  let next,span;
  if(reusable){
@@ -2120,6 +2177,13 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  ['underline','text-decoration-line','enum','underline','none'],['textAlign','text-align','enum','left','center','right','justify'],
  ['lineHeight','line-height','number',0.5,5,''],['opacity','opacity','number',0,1,''],['borderRadius','border-radius','number',0,500,'px']
 ];
+ const rangeFieldSpec=[
+  ['rangeFontFamily','font-family','enum',...rangeFontStacks],
+  ...textStyleSpec.filter(([id])=>id==='fontSize'||id==='fontColor'),
+  ['rangeBgColor','background-color','color']
+ ];
+ const rangeFieldIds=rangeFieldSpec.map(([id])=>id);
+ const rangeValueProperties=rangeFieldSpec.map(([,property])=>property);
  const boxLayoutSpec=[
   ['boxWidth','width','number',0,10000,'px'],['boxHeight','height','number',0,10000,'px'],
   ['paddingTop','padding-top','number',0,1000,'px'],['paddingRight','padding-right','number',0,1000,'px'],
@@ -2129,7 +2193,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  ];
  const boxLayoutProperties=boxLayoutSpec.map(([,property])=>property);
  const boxStyleSpec=[...textStyleSpec.filter(([id])=>['bgColor','opacity','borderRadius'].includes(id)),...boxLayoutSpec];
- const styleSpec=[...textStyleSpec,...boxLayoutSpec];
+ const styleDraftIds=[...new Set([...textStyleSpec,...boxLayoutSpec,...rangeFieldSpec].map(([id])=>id))];
 function designValue(spec,raw){
  const v=raw.trim();if(!v)return '';
  if(spec[2]==='color'){if(!/^#[0-9a-f]{6}$/i.test(v))throw Error('色は #RRGGBB で入力してください。');return v.toLowerCase()}
@@ -2178,8 +2242,10 @@ function designValue(spec,raw){
   }).join(' / '):'';
  }
  function designInput(){const pairs=[];for(const spec of selected.kind==='box'?boxStyleSpec:textStyleSpec){const el=$(spec[0]);if(el.validity?.badInput)throw Error('数値を確認してください。');const v=designValue(spec,el.value);if(v)pairs.push([spec[1],v])}return [...pairs,...borderInput()]}
-function designDirty(){return spaceDirty()||borderDirty()||imageDirty()||styleSpec.some(spec=>$(spec[0]).value!==''||$(spec[0]).validity?.badInput)}
- function clearDesign(){clearSpaceDraft();clearImage();clearImageInsert();clearBorder();for(const spec of styleSpec)$(spec[0]).value='';$('styleStatus').textContent=designableSelection()?'変更したい項目だけ入力してください。':'文章または箱を選択してください。'}
+ function hasStyleDraft(id){const field=$(id);return field.value!==''||field.validity.badInput}
+ function designDirty(){return rangeFormat?rangeFieldIds.some(hasStyleDraft):spaceDirty()||borderDirty()||imageDirty()||styleDraftIds.some(hasStyleDraft)}
+ function clearStyleDraft(ids){for(const id of ids){$(id).value='';$(id).removeAttribute('aria-invalid')}}
+ function clearDesign(){clearSpaceDraft();clearImage();clearImageInsert();clearBorder();clearStyleDraft(styleDraftIds);$('styleStatus').textContent=designableSelection()?'変更したい項目だけ入力してください。':'文章または箱を選択してください。'}
 function styleAttrEscape(v){return v.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
 // Only simple CSS declaration lists are accepted. Reject comments, escapes, functions,
 // custom properties and !important rather than guessing where a declaration ends.
@@ -2853,8 +2919,12 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
 function applyDesign(){
   if(rangeFormat){
    try{
-    const value=designValue(['fontColor','color','color'],$('fontColor').value);
-    if(value)applyRangeFormat('color',value);
+    const pairs=[];
+    for(const spec of rangeFieldSpec){
+     const value=designValue(spec,$(spec[0]).value);
+     if(value)pairs.push([spec[1],value]);
+    }
+    applyRangeFormat(pairs);
    }catch(err){$('styleStatus').textContent=err.message}
    return;
   }
@@ -2887,7 +2957,7 @@ function validScrollSnapshot(v){
   if(e.key==='ArrowRight')return 'next';
   return null;
  }
- function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage,referenceShortcut,referencePreview){
+ function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage,referenceShortcut,referencePreview,makeRangeStyleRules,rangeFontStacks){
    let mode='edit',revision=0;
   const send=(kind,extra={})=>parent.postMessage({key,kind,...extra,revision},'*');
   if(!trustedPreview)window.addEventListener('paste',e=>{
@@ -3571,14 +3641,16 @@ let insertionTarget=null,lastGuide='';
   // Read the native drag selection without making the slide editable. The
   // highlight stays visible across focus changes without adding elements.
   let formatPointer=null,skipFormatClick=false,pickedFormat=null,formatToken=0,formatSheet=null;
+  const rangeStyles=makeRangeStyleRules(rangeFontStacks);
   const formatBlock='p,h1,h2,h3,h4,h5,h6,li';
-  const typography=('color font-family font-size font-weight font-style font-stretch font-variant font-kerning '+
+  const typography=('color font-family font-size font-size-adjust font-weight font-style font-stretch font-variant font-kerning '+
    'font-feature-settings font-variation-settings font-optical-sizing letter-spacing word-spacing line-height '+
    'text-transform text-shadow white-space text-wrap-mode text-wrap-style text-emphasis-style direction writing-mode text-orientation '+
    '-webkit-text-stroke-width -webkit-text-stroke-color').split(' ');
   const surroundingStyles=[...typography,...('display visibility position opacity filter clip-path transform '+
    'text-align text-align-last text-indent text-justify vertical-align text-decoration-line text-decoration-color text-decoration-style '+
-   'background-color background-image -webkit-text-fill-color border-top-style border-right-style border-bottom-style border-left-style '+
+   'text-decoration-thickness text-underline-offset background-color background-image background-clip -webkit-text-fill-color '+
+   'border-top-style border-right-style border-bottom-style border-left-style '+
    'margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left overflow-x overflow-y '+
     'list-style-type list-style-position list-style-image counter-increment counter-reset counter-set').split(' ')];
   const formatBoxProperties='width height min-width min-height max-width max-height top right bottom left'.split(' ');
@@ -3604,7 +3676,7 @@ let insertionTarget=null,lastGuide='';
    if(!pickedFormat)return;
    if(!formatSheet){
     formatSheet=new CSSStyleSheet();
-    formatSheet.replaceSync('::highlight(hpe-format-range) { background-color: #b9d5ff; }');
+    formatSheet.replaceSync('::highlight(hpe-format-range) { background-color: rgb(57 130 246 / .24); }');
     document.adoptedStyleSheets=[...document.adoptedStyleSheets,formatSheet];
    }
    const {node,from,to}=pickedFormat,range=document.createRange();
@@ -3629,9 +3701,10 @@ let insertionTarget=null,lastGuide='';
    if(!el||from<0||to>node.length||from>=to||!node.data.slice(from,to).trim())return false;
    const id=el.getAttribute(attribute),index=kinds.get(id)==='text'?null:Array.from(el.childNodes).indexOf(node);
    if(formatNode(el,index)!==node||!pageVisible(el))return false;
-   const css=getComputedStyle(el),appearance={
-    color:css.color,'font-weight':Number(css.fontWeight)>=600,'font-style':css.fontStyle!=='normal',
-    'text-decoration-line':decorationLines(el).includes('underline')
+   const css=getComputedStyle(el),lines=decorationLines(el),appearance={
+    color:css.color,'background-color':css.backgroundColor,'font-family':css.fontFamily,'font-size':css.fontSize,
+    'font-weight':Number(css.fontWeight)>=600,'font-style':css.fontStyle!=='normal',
+    'text-decoration-line':lines.includes('underline'),'line-through':lines.includes('line-through')
    };
    pickedFormat={node,el,index,from,to,token:++formatToken,value:node.data};
    highlightFormat();
@@ -3664,10 +3737,15 @@ let insertionTarget=null,lastGuide='';
    document.addEventListener('pointercancel',()=>{formatPointer=null},true);
   }
 
+  function selectedFormatStyle(el,style,property,changed){
+   // A unitless line height keeps its authored multiplier as the font grows.
+   if(property==='line-height'&&changed?.has('font-size'))return el.computedStyleMap().get(property)?.toString()??style.lineHeight;
+   return formatStyleValue(style,property);
+  }
   function surroundingFormatStyle(el,changed=null){
    const style=getComputedStyle(el);
-   const properties=surroundingStyles.map(property=>property===changed||
-    changed==='color'&&['-webkit-text-fill-color','text-decoration-color'].includes(property)?'':formatStyleValue(style,property));
+   const properties=surroundingStyles.map(property=>changed?.has(property)||
+    changed?.has('color')&&['-webkit-text-fill-color','text-decoration-color'].includes(property)?'':selectedFormatStyle(el,style,property,changed));
    // Keep authored sizing/offset changes separate from used dimensions,
    // which can naturally grow as text wraps inside an auto-sized paragraph.
    const boxStyle=el.computedStyleMap();
@@ -3687,56 +3765,83 @@ let insertionTarget=null,lastGuide='';
    }
    return properties.join('\n');
   }
-  function neutralFormatSpan(span){
+  function neutralFormatSpan(span,changed){
    const css=getComputedStyle(span);
    return css.display==='inline'&&css.position==='static'&&css.cssFloat==='none'&&css.opacity==='1'&&css.visibility==='visible'&&
-    css.transform==='none'&&css.filter==='none'&&css.clipPath==='none'&&css.backgroundImage==='none'&&css.backgroundColor==='rgba(0, 0, 0, 0)'&&
+    css.transform==='none'&&css.filter==='none'&&css.clipPath==='none'&&css.backgroundImage==='none'&&
+    (changed.has('background-color')||css.backgroundColor==='rgba(0, 0, 0, 0)')&&
     css.verticalAlign==='baseline'&&css.boxShadow==='none'&&
     ['counter-increment','counter-reset','counter-set'].every(property=>css.getPropertyValue(property)==='none')&&
     ['top','right','bottom','left'].every(side=>
      ['margin-'+side,'padding-'+side,'border-'+side+'-width'].every(property=>css.getPropertyValue(property)==='0px'))&&
     ['::before','::after'].every(pseudo=>['none','normal'].includes(getComputedStyle(span,pseudo).content));
   }
-  function formatLayout(paragraph,root){
-   const slide=root!==document.body,canvas=slide?placementCanvas(root):null;
-   if(slide&&!canvas)return null;
-   const rect=root.getBoundingClientRect();
-   let {left,top,right,bottom}=canvas??{left:-Infinity,top:-Infinity,right:Infinity,bottom:Infinity};
-   // Include fixed clipping boxes inside the slide as well as the canvas.
-   for(let parent=paragraph.parentElement;parent&&parent!==root;parent=parent.parentElement){
-    const css=getComputedStyle(parent);
-    const clipsX=css.overflowX==='hidden'||css.overflowX==='clip';
-    const clipsY=css.overflowY==='hidden'||css.overflowY==='clip';
-    if((!clipsX&&!clipsY)||css.display==='contents'||css.display==='inline')continue;
-    const box=parent.getBoundingClientRect(),x=box.left+parent.clientLeft,y=box.top+parent.clientTop;
-    if(clipsX){left=Math.max(left,x);right=Math.min(right,x+parent.clientWidth)}
-    if(clipsY){top=Math.max(top,y);bottom=Math.min(bottom,y+parent.clientHeight)}
+  function formatClipBounds(element,root,canvas,cache){
+   if(!element||element===root)return canvas;
+   if(cache.has(element))return cache.get(element);
+   // Include clipping boxes inside the slide as well as the canvas.
+   let bounds=formatClipBounds(element.parentElement,root,canvas,cache);
+   const css=getComputedStyle(element);
+   const clipsX=css.overflowX==='hidden'||css.overflowX==='clip';
+   const clipsY=css.overflowY==='hidden'||css.overflowY==='clip';
+   if((clipsX||clipsY)&&css.display!=='contents'&&css.display!=='inline'){
+    const box=element.getBoundingClientRect(),x=box.left+element.clientLeft,y=box.top+element.clientTop;
+    bounds={...bounds};
+    if(clipsX){bounds.left=Math.max(bounds.left,x);bounds.right=Math.min(bounds.right,x+element.clientWidth)}
+    if(clipsY){bounds.top=Math.max(bounds.top,y);bounds.bottom=Math.min(bounds.bottom,y+element.clientHeight)}
    }
+   cache.set(element,bounds);
+   return bounds;
+  }
+  function formatOverflow(rects,{left,top,right,bottom}){
    const overflow=[0,0,0,0];
-   for(const r of paragraph.getClientRects()){
+   for(const r of rects){
     overflow[0]=Math.max(overflow[0],left-r.left);
     overflow[1]=Math.max(overflow[1],top-r.top);
     overflow[2]=Math.max(overflow[2],r.right-right);
     overflow[3]=Math.max(overflow[3],r.bottom-bottom);
    }
-   return [rect.width,slide?rect.height:0,...overflow,paragraph.scrollWidth-paragraph.clientWidth,
+   return overflow;
+  }
+  function formatLayout(paragraph,root,textParent,textBounds,otherBoxes){
+   const slide=root!==document.body;
+   const canvas=slide?placementCanvas(root):{left:-Infinity,top:-Infinity,right:Infinity,bottom:Infinity};
+   if(!canvas)return null;
+   const clipping=new Map(),boundsFor=element=>formatClipBounds(element,root,canvas,clipping);
+   const rect=root.getBoundingClientRect();
+   const paragraphBounds=paragraph.getBoundingClientRect();
+   const overflow=[...formatOverflow(paragraph.getClientRects(),boundsFor(paragraph.parentElement)),
+    ...formatOverflow(textBounds,boundsFor(textParent)),paragraph.scrollWidth-paragraph.clientWidth,
     paragraph.scrollHeight-paragraph.clientHeight,document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth];
+   const boxes=otherBoxes.map(element=>{
+    const rects=Array.from(element.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
+    return {
+     paragraphOverlap:!paragraph.contains(element)&&rects.some(bounds=>formatRectsOverlap(bounds,paragraphBounds)),
+     textOverlap:rects.some(bounds=>textBounds.some(text=>formatRectsOverlap(bounds,text))),
+     overflow:formatOverflow(rects,boundsFor(element.parentElement))
+    };
+   });
+   return {width:rect.width,height:slide?rect.height:0,overflow,boxes};
+  }
+  function formatRectsOverlap(a,b){
+   return Math.min(a.right,b.right)-Math.max(a.left,b.left)>1/32&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1/32;
+  }
+  function formatLayoutPreserved(before,after){
+   const overflowIncreased=(old,next)=>next.some((value,i)=>value>old[i]+1/32);
+   return after&&Math.abs(after.width-before.width)<=1/32&&Math.abs(after.height-before.height)<=1/32&&
+    !overflowIncreased(before.overflow,after.overflow)&&after.boxes.every((box,i)=>{
+     const old=before.boxes[i];
+     return (!box.paragraphOverlap||old.paragraphOverlap)&&(!box.textOverlap||old.textOverlap)&&!overflowIncreased(old.overflow,box.overflow);
+    });
   }
   function validateRangeFormat(d,selection){
    const {node,el,from,to}=selection;
    const paragraph=el.closest(formatBlock),root=paragraph.closest('['+pageAttribute+'],.slide,.page')??document.body;
-   const oldLayout=formatLayout(paragraph,root),elements=[root,...root.querySelectorAll('*')];
-   if(!oldLayout||elements.length>2000||document.fonts.status==='loading'||root.getAnimations({subtree:true}).length)return 'layout';
-   const otherBoxes=elements.filter(element=>!paragraph.contains(element)&&!element.contains(paragraph));
-   function overlappingBoxes(){
-    const paragraphRect=paragraph.getBoundingClientRect();
-    return otherBoxes.map(element=>{
-     const rect=element.getBoundingClientRect();
-     return Math.min(rect.right,paragraphRect.right)-Math.max(rect.left,paragraphRect.left)>1/32&&
-      Math.min(rect.bottom,paragraphRect.bottom)-Math.max(rect.top,paragraphRect.top)>1/32;
-    });
-   }
-   const oldOverlaps=overlappingBoxes();
+   const elements=[root,...root.querySelectorAll('*')],oldTextBounds=textRects(node);
+   if(oldTextBounds.length>2000||elements.length>2000||document.fonts.status==='loading'||root.getAnimations({subtree:true}).length)return 'layout';
+   const otherBoxes=elements.filter(element=>!element.contains(el));
+   const oldLayout=formatLayout(paragraph,root,el,oldTextBounds,otherBoxes);
+   if(!oldLayout)return 'layout';
    let compareDocument=false;
    function unsupportedRules(rules){
     for(const rule of rules){
@@ -3758,10 +3863,16 @@ let insertionTarget=null,lastGuide='';
    const beforeAnimations=new Set(animations());
    const neighbors=styleElements.filter(element=>!d.reuse||element!==el);
    const before=neighbors.map(element=>surroundingFormatStyle(element));
-   const beforeSpan=d.reuse?surroundingFormatStyle(el,d.property):null;
+   const changed=new Set(d.pairs.map(([property])=>property));
+   const expectedLines=new Set(decorationLines(el));
+   if(d.decoration){
+    changed.add('text-decoration-line');
+    if(d.decoration.enabled)expectedLines.add(d.decoration.line);
+    else expectedLines.delete(d.decoration.line);
+   }
+   const beforeSpan=d.reuse?surroundingFormatStyle(el,changed):null;
    const beforeText=getComputedStyle(el),beforeFill=beforeText.webkitTextFillColor;
-   const beforeTypography=typography.map(property=>formatStyleValue(beforeText,property));
-   const beforeLines=decorationLines(el).filter(line=>d.property!=='text-decoration-line'||line!=='underline');
+   const beforeTypography=typography.map(property=>selectedFormatStyle(el,beforeText,property,changed));
    const span=d.reuse?el:document.createElement('span'),oldStyle=el.getAttribute('style');
    const left=document.createTextNode(node.data.slice(0,from)),right=document.createTextNode(node.data.slice(to));
    if(!d.reuse)span.textContent=node.data.slice(from,to);
@@ -3769,17 +3880,16 @@ let insertionTarget=null,lastGuide='';
     span.setAttribute('style',d.style);
     if(!d.reuse)node.replaceWith(...[left,span,right].filter(part=>part===span||part.length));
     const after=getComputedStyle(span),lines=decorationLines(span);
-    const matches=d.property==='text-decoration-line'?lines.includes('underline')===(d.value==='underline'):
-     designMatches(after,span.style,d.property);
-    if(!matches||d.property==='color'&&after.webkitTextFillColor!==after.color)return 'conflict';
-    if((d.reuse?surroundingFormatStyle(span,d.property)!==beforeSpan:!neutralFormatSpan(span))||
-     d.property!=='color'&&after.webkitTextFillColor!==beforeFill||
-     !typography.every((property,i)=>property===d.property||formatStyleValue(after,property)===beforeTypography[i])||
-     lines.filter(line=>d.property!=='text-decoration-line'||line!=='underline').join(' ')!==beforeLines.join(' '))return 'conflict';
+    if(!d.pairs.every(([property])=>designMatches(after,span.style,property))||
+     after.webkitTextFillColor!==(changed.has('color')?after.color:beforeFill)||
+     changed.has('background-color')&&(after.backgroundImage!=='none'||after.backgroundClip==='text')||
+     lines.length!==expectedLines.size||lines.some(line=>!expectedLines.has(line)))return 'conflict';
+    if((d.reuse?surroundingFormatStyle(span,changed)!==beforeSpan:!neutralFormatSpan(span,changed))||
+     !typography.every((property,i)=>changed.has(property)||selectedFormatStyle(span,after,property,changed)===beforeTypography[i]))return 'conflict';
     if(neighbors.some((element,i)=>surroundingFormatStyle(element)!==before[i]))return 'outside';
-    const nextLayout=formatLayout(paragraph,root);
-    if(!nextLayout||nextLayout.some((value,i)=>i<2?Math.abs(value-oldLayout[i])>1/32:value>oldLayout[i]+1/32)||
-     animations().some(animation=>!beforeAnimations.has(animation))||overlappingBoxes().some((overlap,i)=>overlap&&!oldOverlaps[i]))return 'layout';
+    const nextTextBounds=d.reuse?textRects(node):[...textRects(left),...textRects(span.firstChild),...textRects(right)];
+    if(nextTextBounds.length>2000||document.fonts.status==='loading'||animations().some(animation=>!beforeAnimations.has(animation))||
+     !formatLayoutPreserved(oldLayout,formatLayout(paragraph,root,el,nextTextBounds,otherBoxes)))return 'layout';
     return null;
    }finally{
     if(d.reuse)el.setAttribute('style',oldStyle);
@@ -3793,16 +3903,13 @@ let insertionTarget=null,lastGuide='';
     formatNode(selection.el,selection.index)!==selection.node||selection.el.outerHTML!==d.expected){
     send('range-formatted',{...reply,ok:false});return;
    }
-   const values={'font-weight':['bold','normal'],'font-style':['italic','normal'],'text-decoration-line':['underline','none']};
-   const color=d.property==='color'&&typeof d.value==='string'&&/^#[0-9a-f]{6}$/.test(d.value);
-   const validValue=color||Object.hasOwn(values,d.property)&&values[d.property].includes(d.value);
-   if(!validValue||typeof d.style!=='string'||d.style.length>256||typeof d.reuse!=='boolean'||
+   if(!rangeStyles.valid(d.pairs,d.decoration)||typeof d.style!=='string'||d.style.length>512||typeof d.reuse!=='boolean'||
     d.reuse&&(selection.el.localName!=='span'||selection.from!==0||selection.to!==selection.node.length||!selection.el.hasAttribute('style'))){
     send('range-formatted',{...reply,ok:false});return;
    }
    const expected=document.createElement('span');
    if(d.reuse)expected.style.cssText=selection.el.getAttribute('style');
-   expected.style.setProperty(d.property,d.value);
+   rangeStyles.apply(expected.style,d.pairs,d.decoration);
    if(expected.style.cssText!==d.style){send('range-formatted',{...reply,ok:false});return}
    const position=scrollState();
    let reason;
@@ -4749,7 +4856,12 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
    if(!trusted&&previousPage&&pageWanted===null)readyMessage+=' ページ構造が変わったため初期表示に戻しました。';
   const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-  const script=doc.createElement('script');script.setAttribute('nonce',session);script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+','+JSON.stringify(trusted)+','+JSON.stringify(pages?{count:pages.count,initial:pages.initial,wanted:pageWanted}:null)+','+clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+');';doc.head.prepend(script);doc.head.prepend(meta);
+  const script=doc.createElement('script');script.setAttribute('nonce',session);
+  script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+
+   JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+','+
+   JSON.stringify(trusted)+','+JSON.stringify(pages?{count:pages.count,initial:pages.initial,wanted:pageWanted}:null)+','+
+   clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+','+makeRangeStyleRules.toString()+','+JSON.stringify(rangeFontStacks)+');';
+  doc.head.prepend(script);doc.head.prepend(meta);
   // A character reference can leave a CR in the parsed DOM. Keep it escaped
   // so reparsing srcdoc preserves the node and attribute values used at verification.
   frame.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
@@ -4821,11 +4933,16 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
  function clearRangeFormat(){
   if(!rangeFormat)return;
   const {token,session:rangeSession}=rangeFormat;
-  rangeFormat=null;rangeColorComposing=false;$('fontColor').value='';
+  rangeFormat=null;rangeColorComposing=false;clearStyleDraft(rangeFieldIds);
   if(rangeSession===session)frame.contentWindow?.postMessage({key:session,kind:'range-clear',token},'*');
  }
  function receiveFormatRange(d){
-  if(trusted||d.revision!==pageRevision||pending||!ready||editingBlocked())return;
+  if(trusted||d.revision!==pageRevision||!ready||editingBlocked())return;
+  if(d.kind==='range-cleared'){
+   if(rangeFormat?.token===d.token){clearRangeFormat();refreshEditState()}
+   return;
+  }
+  if(pending)return;
   const restore=d.restore===true?restoreFormatRange:null;
   if(d.restore===true){
    if(restore?.session!==session||d.id!==restore.id||d.value!==restore.value||d.fromOffset!==restore.from||d.toOffset!==restore.to)return;
@@ -4837,16 +4954,17 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    }
    return;
   }
-  if(d.kind==='range-cleared'){
-   if(rangeFormat?.token===d.token){clearRangeFormat();refreshEditState()}
-   return;
-  }
   const {appearance,token,fromOffset:from,toOffset:to,value:old}=d;
   if(!rangeFormatAvailable()||rangeColorComposing||!Number.isSafeInteger(token)||token<1||
    !['text','fragment'].includes(d.selection)||typeof old!=='string'||old.length>MAX||
    !Number.isInteger(from)||!Number.isInteger(to)||from<0||to>old.length||from>=to||!old.slice(from,to).trim()||
-   !appearance||typeof appearance.color!=='string'||appearance.color.length>120||
-   !Object.keys(rangeStyleValues).every(property=>typeof appearance[property]==='boolean')){
+   !appearance||!rangeValueProperties.every(property=>typeof appearance[property]==='string'&&appearance[property].length<=512)||
+   ![...Object.keys(rangeStyleValues),...Object.keys(rangeDecorationKinds)].every(property=>typeof appearance[property]==='boolean')){
+   frame.contentWindow.postMessage({key:session,kind:'range-clear',token},'*');
+   return;
+  }
+  if(!rangeFormat&&designDirty()){
+   $('status').textContent='デザインを反映またはクリアしてから文字範囲を選んでください。';
    frame.contentWindow.postMessage({key:session,kind:'range-clear',token},'*');
    return;
   }
@@ -4857,7 +4975,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
   cancelResize();
   rangeFormat={token,session,revision:pageRevision,before:source,index:selected.index,nodeIndex:selected.node,old,from,to,appearance};
   $('stylePanel').open=true;
-  $('fontColor').value=restore?.colorDraft??'';
+  if(restore?.draft)rangeFieldIds.forEach((id,i)=>{$(id).value=restore.draft[i]});
   $('status').textContent='選択した文字の書式を右のパネルで変更できます。';
   $('styleStatus').textContent=restore?'選択した文字に書式を反映しました。':'';
   refreshEditState();
@@ -4866,26 +4984,29 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    if(restore.toggle)$('rangeFormat').querySelector('[data-range-style="'+restore.toggle+'"]')?.focus({preventScroll:true});
   }
  }
- function applyRangeFormat(property,value){
+ function applyRangeFormat(pairs,decoration=null,keepDraft=false){
   const range=rangeFormat;
   if(!range||!rangeFormatAvailable()||rangeColorComposing||range.session!==session||range.revision!==pageRevision||range.before!==source)return;
   try{
-   if(property==='color'){
-    const probe=document.createElement('span');probe.style.color=value;
-    if(probe.style.color===range.appearance.color){
-     $('fontColor').value='';$('styleStatus').textContent='文字色は現在の値と同じです。';refreshEditState();return;
-    }
+   const probe=document.createElement('span').style;
+   pairs=pairs.filter(([property,value])=>{
+    probe.setProperty(property,value);
+    return probe.getPropertyValue(property)!==range.appearance[property];
+   });
+   if(!pairs.length&&!decoration){
+    clearStyleDraft(rangeFieldIds);$('styleStatus').textContent='指定した書式は現在の値と同じです。';refreshEditState();return;
    }
-   const change=patchRangeFormat(source,range,property,value);
+   if(!rangeStyleRules.valid(pairs,decoration))throw Error('指定できない書式です。');
+   const change=patchRangeFormat(source,range,pairs,decoration);
    const expected=previewModel(source,attr).elements[range.index].outerHTML;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
    const focus=document.activeElement;
-   pending={kind:'range-format',seq,range,change,colorDraft:property==='color'?'':$('fontColor').value,
+   pending={kind:'range-format',seq,range,change,draft:keepDraft?rangeFieldIds.map(id=>$(id).value):null,
     button:focus===$('styleApply')?'styleApply':null,toggle:focus?.dataset.rangeStyle??null,
     timer:setTimeout(()=>render('書式変更を確認できないため中止しました。',false,previewScroll),2500)};
    refreshEditState();$('styleStatus').textContent='選択した文字の書式を確認中…';
    frame.contentWindow.postMessage({key:session,kind:'range-format',seq,revision:pageRevision,token:range.token,
-    property,value,expected,style:change.style,reuse:change.reuse},'*');
+    pairs,decoration,expected,style:change.style,reuse:change.reuse},'*');
   }catch(err){$('styleStatus').textContent=err.message;refreshEditState()}
  }
  function finishRangeFormat(d){
@@ -4907,7 +5028,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
   }
   commitChange(request.change.next);
   render('選択した文字に書式を反映しました。',false,validScrollSnapshot(d.position)?d.position:previewScroll);
-  restoreFormatRange={...request.change.restore,session,colorDraft:request.colorDraft,button:request.button,toggle:request.toggle};
+  restoreFormatRange={...request.change.restore,session,draft:request.draft,button:request.button,toggle:request.toggle};
  }
 
  window.addEventListener('message',e=>{
@@ -5219,7 +5340,7 @@ async function loadFile(file){
  resizeLoading=epoch;
  syncImagePlacementButton();refreshDeleteControls();
  cancelResize();
- const snapshot=()=>JSON.stringify([$('value').value,$('code').value,$('tableValue').value,tableComposing,...styleSpec.map(spec=>$(spec[0]).value),...borderDraft(),...tableBorderDraft(),...tableSizeDraft()]);
+ const snapshot=()=>JSON.stringify([$('value').value,$('code').value,$('tableValue').value,tableComposing,...styleDraftIds.map(id=>$(id).value),...borderDraft(),...tableBorderDraft(),...tableSizeDraft()]);
  const previousDraft=snapshot();
  try{
   const bytes=await file.arrayBuffer(),s=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
@@ -5270,7 +5391,7 @@ function setInteractionMode(mode){
    frame.contentWindow.postMessage({key:session,kind:'read-page',seq},'*');
  }
  function showPage(index){
-   if(trusted||pageRequest||!ready||!pageState||pending||textComposing||codeComposing||tableComposing||imageReading)return;
+   if(trusted||pageRequest||!ready||!pageState||pending||textComposing||codeComposing||tableComposing||rangeColorComposing||imageReading)return;
    if(!Number.isInteger(index)||index<0||index>=pageState.count||index===pageState.index||!discardDraftOK(true))return;
    if(referencePreview)$('referenceNotice').textContent='';
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-'),revision=++pageRevision;
@@ -5505,7 +5626,7 @@ function setInteractionMode(mode){
  }).observe(slideRail);
  function setSlides(open){
   slidesExpanded=open;
-  syncSlideList(!ready||!!pending||!!pageRequest||textComposing||codeComposing||tableComposing||!!imageReading);
+  syncSlideList(!ready||!!pending||!!pageRequest||textComposing||codeComposing||tableComposing||rangeColorComposing||!!imageReading);
   (open?slideButtons[pageState?.index]:slidesToggle)?.focus();
  }
  slidesToggle.onclick=()=>setSlides(slideRail.hidden);
@@ -5539,15 +5660,21 @@ function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null
 for(const id of [...borderIds,'borderKind','borderWidth','borderColor'])$(id).addEventListener('input',borderChanged);
 function setBorders(actions){for(let i=0;i<4;i++)$(borderIds[i]).value=actions[i];borderChanged()}
 $('borderAll').onclick=()=>setBorders(['set','set','set','set']);$('borderBottomOnly').onclick=()=>setBorders(['','','set','']);$('borderNone').onclick=()=>setBorders(['none','none','none','none']);
-for(const spec of styleSpec)$(spec[0]).addEventListener('input',()=>{cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()});
+for(const [label,stack] of rangeFonts)$('rangeFontFamily').add(new Option(label,stack));
+for(const id of styleDraftIds)$(id).addEventListener('input',()=>{cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()});
 $('styleApply').onclick=()=>{if(validFields($('styleFields'),'styleStatus'))applyDesign()};$('styleClear').onclick=()=>{clearDesign();refreshEditState()};
 for(const button of $('rangeFormat').querySelectorAll('[data-range-style]'))button.onclick=()=>{
  if(!rangeFormat)return;
+ if($('fontSize').validity.badInput){validFields($('styleFields'),'styleStatus');return}
  const property=button.dataset.rangeStyle;
- applyRangeFormat(property,rangeStyleValues[property][rangeFormat.appearance[property]?1:0]);
+ const enabled=!rangeFormat.appearance[property],line=rangeDecorationKinds[property];
+ if(line)applyRangeFormat([],{line,enabled},true);
+ else applyRangeFormat([[property,rangeStyleValues[property][enabled?0:1]]],null,true);
 };
-$('fontColor').addEventListener('compositionstart',()=>{if(rangeFormat){rangeColorComposing=true;refreshEditState()}});
-$('fontColor').addEventListener('compositionend',()=>{if(rangeColorComposing){rangeColorComposing=false;refreshEditState()}});
+for(const id of ['fontColor','rangeBgColor']){
+ $(id).addEventListener('compositionstart',()=>{if(rangeFormat){rangeColorComposing=true;refreshEditState()}});
+ $(id).addEventListener('compositionend',()=>{if(rangeColorComposing){rangeColorComposing=false;refreshEditState()}});
+}
 // UI bindings for debounced input, IME and code tools.
 $('apply').onclick=()=>applyText(null);
 $('value').addEventListener('input',()=>{nextGroup('text');refreshEditState();scheduleText()});
@@ -5707,7 +5834,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
   syncGuide();$('imageFileName').textContent=$('imageFile').files?.[0]?.name||'未選択';endAutoFitOnEdit();
   $('stylePanelLabel').textContent=rangeFormat?'選択文字の書式':selected?.kind==='box'?'デザイン':'文字・デザイン';$('styleActLabel').textContent='未反映：'+$('stylePanelLabel').textContent;
   set('tableInputDirty',!!selected?.table?.empty&&$('tableValue').value!=='');set('tableBorderDirty',!!selected?.table&&tableBorderDirty());
- syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncBorder();syncHighlight();syncResize();syncPanelScroll();syncMore();syncLayout()}
+ syncSwatch('fontColor');syncSwatch('bgColor');syncSwatch('rangeBgColor');syncCurrent();syncBorder();syncHighlight();syncResize();syncPanelScroll();syncMore();syncLayout()}
 // A new selection starts at the top of the panel, so the first card is always in view.
 let panelSelection='';
 function syncPanelScroll(){const k=selected?session+'|'+selected.id+'|'+selected.kind+'|'+(selected.node??''):'';if(k===panelSelection)return;panelSelection=k;document.querySelector('aside').scrollTop=0;
@@ -5815,7 +5942,13 @@ function showInsertionGuide(d){
  marker.hidden=false;
 }
 // The color picker only assists the HEX field: it writes a value only when the user picks a color. Empty still means "no change".
-for(const id of ['fontColor','bgColor']){$(id+'Pick').addEventListener('input',e=>{$(id).value=e.target.value;$(id).dispatchEvent(new Event('input',{bubbles:true}))});$(id).addEventListener('input',()=>syncSwatch(id))}
+for(const id of ['fontColor','bgColor','rangeBgColor']){
+ const picker=$(id+'Pick'),update=()=>{$(id).value=picker.value;$(id).dispatchEvent(new Event('input',{bubbles:true}))};
+ // In the range panel, wait for the picker to confirm the color.
+ picker.addEventListener('input',()=>{if(!rangeFormat&&id!=='rangeBgColor')update()});
+ picker.addEventListener('change',()=>{if(rangeFormat&&id!=='bgColor')update()});
+ $(id).addEventListener('input',()=>syncSwatch(id));
+}
 // Values reported by the preview are display hints only: strings are bounded, rendered as text, and never written into the source.
 let selStyle=null,docMetrics=null;
 const styleKeys=['fontSize','color','backgroundColor','fontWeight','fontStyle','textDecorationLine','textAlign','lineHeight','opacity','borderRadius'];
@@ -5835,8 +5968,9 @@ const trimNum=n=>String(Math.round(n*100)/100);
 // Current values in the units of the editor fields. Missing entries mean "unknown".
 function currentValues(){
  if(rangeFormat){
-  const color=cssHex(rangeFormat.appearance.color);
-  return color&&color!=='transparent'?{fontColor:color}:null;
+  const css=rangeFormat.appearance,fs=parseFloat(css['font-size']);
+  return {fontSize:Number.isFinite(fs)?trimNum(fs):undefined,fontColor:cssHex(css.color)??undefined,
+   rangeBgColor:cssHex(css['background-color'])??undefined};
  }
  if(!selStyle||selStyle.session!==session||!selected||selStyle.id!==selected.id)return null;const c=selStyle.style,o={},fs=parseFloat(c.fontSize);
  if(Number.isFinite(fs))o.fontSize=trimNum(fs);
@@ -5873,7 +6007,7 @@ function syncSegs(){const now=currentValues();for(const id of Object.keys(option
  for(const b of $(id+'Seg').children){const on=b.dataset.value===v,isCur=!!cur&&b.dataset.value===cur;b.setAttribute('aria-pressed',String(on));b.classList.toggle('cur',isCur);
   b.title=(b.dataset.value===''?'変更しない':optionLabels[id][b.dataset.value])+(isCur?'（現在）':'')}}}
 function syncCurrent(){const now=currentValues();
- for(const id of ['fontSize','lineHeight','opacity','borderRadius','fontColor','bgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}
+ for(const id of ['fontSize','lineHeight','opacity','borderRadius','fontColor','bgColor','rangeBgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}
  for(const id of Object.keys(optionLabels)){const v=now?.[id];$(id).options[0].textContent='変更しない';$(id+'Now').textContent=v&&optionLabels[id][v]?'現在：'+optionLabels[id][v]:''}}
 // Step from the field value, or from the current rendered value when the field is empty. Writes only on an explicit click.
  const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],opacity:[0.1,0,1],borderRadius:[2,0,500]};
