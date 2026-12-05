@@ -6833,8 +6833,10 @@ async function expectRangeFormat(page,property,pressed){
 test('155 文字範囲の4種類の書式・履歴・保存と再読込',async page=>{
   const text='XX & 日本語 👩‍💻 YY';
   const raw=html('<style>p {font: 20px/1.5 monospace}</style>'+
-   '<p id="first">XX &amp; 日本語 👩‍💻 YY</p><p id="second">XX &amp; 日本語 👩‍💻 YY</p>');
+   '<p id="first">XX &amp; 日本語 👩‍💻 YY</p><p id="second">XX &amp; 日本語 👩‍💻 YY</p>'+
+   '<script>document.body.dataset.rangeScript = "ran";</script>');
   await paste(page,raw);
+  assert.equal(await preview(page).locator('body').getAttribute('data-range-script'),null);
   await dragFormatRange(page,['#second',0,3],['#second',0,text.indexOf(' YY')]);
   await expectRangeFormat(page,'font-weight',false);
   await field(page,'fontColor').dispatchEvent('compositionstart');
@@ -6856,6 +6858,8 @@ test('155 文字範囲の4種類の書式・履歴・保存と再読込',async p
   await expectRangeFormat(page,'text-decoration-line',true);
   const decorated=await source(page);
   assert.ok(decorated.includes('<p id="first">XX &amp; 日本語 👩‍💻 YY</p>'));
+  assert.ok(decorated.includes('<script>document.body.dataset.rangeScript = "ran";</script>'));
+  assert.equal(await preview(page).locator('body').getAttribute('data-range-script'),null);
   assert.match(decorated,/<p id="second">XX <span style="[^"]+">&amp; 日本語 👩‍💻<\/span> YY<\/p>/u);
   assert.doesNotMatch(decorated,/data-hpe-|hpe-format-range/);
   assert.deepEqual(await preview(page).locator('#second > span').evaluate(el=>{
@@ -6880,9 +6884,13 @@ test('155 文字範囲の4種類の書式・履歴・保存と再読込',async p
 });
 
 test('156 段落の再選択と既存書式・CSSで安全に変更できない範囲の拒否',async page=>{
-  const raw=html('<style>p {font: 20px/1.5 monospace} #risk:has(span) {color: red} #under {text-decoration: underline}</style>'+
+  const raw=html('<style>p {font: 20px/1.5 monospace} #risk:has(span) {color: red} #under {text-decoration: underline}'+
+   '#stroke span {-webkit-text-stroke: 1px red} #stroke-color {-webkit-text-stroke: 1px green}'+
+   '#stroke-color span {-webkit-text-stroke-color: red} #indent:has(span) {text-indent: 30px}</style>'+
    '<p id="mix"><strong id="keep">HEAD</strong>middle<em>tail</em></p>'+
-   '<p id="risk">before risky after</p><p id="under">before underline after</p>');
+   '<p id="risk">before risky after</p><p id="stroke">before words after</p>'+
+   '<p id="stroke-color">before words after</p><p id="indent">before words after</p>'+
+   '<p id="under">before underline after</p>');
   await paste(page,raw);
   await dragFormatRange(page,['#keep',0,1],['#mix',1,3]);
   await status(page,'status',/同じひとまとまり/);
@@ -6911,6 +6919,20 @@ test('156 段落の再選択と既存書式・CSSで安全に変更できない�
   await history(page,3,0);
   assert.equal(await source(page),beforeRejection);
   assert.equal(await preview(page).locator('#risk').evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 0)');
+  for(const [selector,message] of [
+    ['#stroke',/指定した書式を選択範囲だけに適用できません/],
+    ['#stroke-color',/指定した書式を選択範囲だけに適用できません/],
+    ['#indent',/選択していない部分の表示が変わる/]
+  ]){
+    await dragFormatRange(page,[selector,0,7],[selector,0,12]);
+    await expectRangeFormat(page,'font-weight',false);
+    await rangeButton(page,'font-weight').click();
+    await status(page,'styleStatus',message);
+    await history(page,3,0);
+    assert.equal(await source(page),beforeRejection);
+    assert.equal(await preview(page).locator(selector+' span').count(),0);
+  }
+  assert.equal(await preview(page).locator('#indent').evaluate(el=>getComputedStyle(el).textIndent),'0px');
   await dragFormatRange(page,['#under',0,7],['#under',0,16]);
   await expectRangeFormat(page,'text-decoration-line',true);
   await rangeButton(page,'text-decoration-line').click();
@@ -6920,7 +6942,22 @@ test('156 段落の再選択と既存書式・CSSで安全に変更できない�
   await doubleClickText(page,'#under');
   await until(async()=>assert.equal(await field(page,'directTextValue').inputValue(),'before underline after'));
   await click(page,'directTextCancel');
-  page.once('dialog',dialog=>dialog.accept());
+  const sourceMarkupCases=[
+    ['p:has(span) + a[href] {color:red}','<a href="#dest">リンク</a><div id="dest">終点</div>'],
+    ['p:has(span) + script + p {color:red}', '<script>void 0;</script><p>次の段落</p>']
+  ];
+  for(const [i,[css,after]] of sourceMarkupCases.entries()){
+    const fixture=html('<style>p {font:20px monospace} '+css+'</style><p id="markup">before words after</p>'+after);
+    if(i===0)await Promise.all([answer(page,true,/破棄/),paste(page,fixture)]);
+    else await paste(page,fixture);
+    await dragFormatRange(page,['#markup',0,7],['#markup',0,12]);
+    await expectRangeFormat(page,'font-weight',false);
+    await rangeButton(page,'font-weight').click();
+    await status(page,'styleStatus',/保存後の表示を確認できず/);
+    await history(page,0,0);
+    assert.equal(await source(page),fixture);
+    assert.equal(await preview(page).locator('#markup span').count(),0);
+  }
   await paste(page,html('<style>.slide {display:none;width:680px;height:200px}.slide.on {display:block} p {font:20px monospace}</style>'+
    '<section class="slide on"><p id="first-page">before words after</p></section>'+
    '<section class="slide"><p id="next-page">page two</p></section>'));

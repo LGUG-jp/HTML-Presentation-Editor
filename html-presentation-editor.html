@@ -1308,6 +1308,8 @@ function patchRangeFormat(s,range,property,value){
  const target=nodeIndex===null?locate(s,index,old):locateFragment(s,index,nodeIndex,old);
  const {doc,start,end}=target,node=target.node??target.base.firstChild,base=node.parentElement;
  if(!base.closest(formatBlockSelector)||base.closest(excluded+',svg,math'))throw Error('選択した文字は部分装飾の対象外です。');
+ if(!previewPreservesMarkup(doc,{allowHiddenScripts:true}))
+  throw Error('プレビューで除去される要素や属性（リンク等）があるため、保存後の表示を確認できず書式変更を中止しました。');
  const graphemes=new Intl.Segmenter('ja',{granularity:'grapheme'}).segment(old);
  if(graphemes.containing(from)?.index!==from||to<old.length&&graphemes.containing(to)?.index!==to){
   throw Error('絵文字や合成文字は文字全体を選んでください。');
@@ -2358,14 +2360,7 @@ function patchDesign(s,index,oldText,pairs){
   if(Array.from(doc.querySelectorAll('script')).some(script=>!inertTypes.has(script.type.trim().toLowerCase()))||
    all(doc).some(node=>Array.from(node.attributes).some(a=>/^on/i.test(a.name)||/^javascript:/i.test(a.value.replace(/[\t\n\r]/g,'').trimStart()))))
    throw Error('資料のJavaScriptから要素が参照される可能性があるため、削除を中止しました。');
-  // The layout check compares the sanitized preview, not the saved document.
-  // Removed nodes/attributes can participate in selectors (including :has,
-  // sibling selectors and :any-link) anywhere in the document. Without an
-  // equivalent DOM we cannot prove that saved HTML retains its appearance.
-  // Use the actual sanitizer on an inert clone; do not relax preview isolation.
-  const sanitized=doc.cloneNode(true);
-  sanitizePreview(sanitized,false);
-  if(!doc.isEqualNode(sanitized))
+  if(!previewPreservesMarkup(doc))
    throw Error('プレビューで除去される要素や属性（リンク等）があるため、保存後の表示を確認できず削除を中止しました。');
   return {doc,el};
  }
@@ -3486,11 +3481,17 @@ let insertionTarget=null,lastGuide='';
   const formatBlock='p,h1,h2,h3,h4,h5,h6';
   const typography=('color font-family font-size font-weight font-style font-stretch font-variant font-kerning '+
    'font-feature-settings font-variation-settings font-optical-sizing letter-spacing word-spacing line-height '+
-   'text-transform text-shadow white-space text-emphasis-style direction writing-mode text-orientation').split(' ');
+   'text-transform text-shadow white-space text-wrap-mode text-wrap-style text-emphasis-style direction writing-mode text-orientation '+
+   '-webkit-text-stroke-width -webkit-text-stroke-color').split(' ');
   const surroundingStyles=[...typography,...('display visibility position opacity filter clip-path transform '+
-   'text-align text-decoration-line text-decoration-color text-decoration-style background-color background-image '+
-   '-webkit-text-fill-color -webkit-text-stroke-width border-top-style border-right-style border-bottom-style border-left-style '+
+   'text-align text-align-last text-indent text-justify vertical-align text-decoration-line text-decoration-color text-decoration-style '+
+   'background-color background-image -webkit-text-fill-color border-top-style border-right-style border-bottom-style border-left-style '+
    'margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left').split(' ')];
+  function formatStyleValue(style,property){
+   // At zero width the stroke is invisible, even when currentColor changes.
+   if(property==='-webkit-text-stroke-color'&&style.webkitTextStrokeWidth==='0px')return '';
+   return style.getPropertyValue(property);
+  }
   function decorationLines(el){
    const lines=new Set();
    for(let parent=el;parent;parent=parent.parentElement){
@@ -3571,12 +3572,12 @@ let insertionTarget=null,lastGuide='';
   function surroundingFormatStyle(el,changed=null){
    const style=getComputedStyle(el);
    const properties=surroundingStyles.map(property=>property===changed||
-    changed==='color'&&['-webkit-text-fill-color','text-decoration-color'].includes(property)?'':style.getPropertyValue(property));
+    changed==='color'&&['-webkit-text-fill-color','text-decoration-color'].includes(property)?'':formatStyleValue(style,property));
    for(const pseudo of ['::before','::after']){
     const generated=getComputedStyle(el,pseudo);
     properties.push(generated.content);
     if(!['none','normal'].includes(generated.content)){
-     for(const property of surroundingStyles)properties.push(generated.getPropertyValue(property));
+     for(const property of surroundingStyles)properties.push(formatStyleValue(generated,property));
     }
    }
    return properties.join('\n');
@@ -3627,7 +3628,7 @@ let insertionTarget=null,lastGuide='';
    const before=neighbors.map(element=>surroundingFormatStyle(element));
    const beforeSpan=d.reuse?surroundingFormatStyle(el,d.property):null;
    const beforeText=getComputedStyle(el),beforeFill=beforeText.webkitTextFillColor;
-   const beforeTypography=typography.map(property=>beforeText.getPropertyValue(property));
+   const beforeTypography=typography.map(property=>formatStyleValue(beforeText,property));
    const beforeLines=decorationLines(el).filter(line=>d.property!=='text-decoration-line'||line!=='underline');
    const span=d.reuse?el:document.createElement('span'),oldStyle=el.getAttribute('style');
    const left=document.createTextNode(node.data.slice(0,from)),right=document.createTextNode(node.data.slice(to));
@@ -3641,7 +3642,7 @@ let insertionTarget=null,lastGuide='';
     if(!matches||d.property==='color'&&after.webkitTextFillColor!==after.color)return 'conflict';
     if((d.reuse?surroundingFormatStyle(span,d.property)!==beforeSpan:!neutralFormatSpan(span))||
      d.property!=='color'&&after.webkitTextFillColor!==beforeFill||
-     !typography.every((property,i)=>property===d.property||after.getPropertyValue(property)===beforeTypography[i])||
+     !typography.every((property,i)=>property===d.property||formatStyleValue(after,property)===beforeTypography[i])||
      lines.filter(line=>d.property!=='text-decoration-line'||line!=='underline').join(' ')!==beforeLines.join(' '))return 'conflict';
     if(neighbors.some((element,i)=>surroundingFormatStyle(element)!==before[i]))return 'outside';
     const nextLayout=formatLayout(paragraph,root);
@@ -4515,6 +4516,39 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    for(const el of all(doc))for(const a of Array.from(el.attributes))if(/^on/i.test(a.name)||a.name==='srcdoc')el.removeAttribute(a.name);
   }
   for(const e of doc.querySelectorAll('a,area')){e.removeAttribute('href');e.removeAttributeNS('http://www.w3.org/1999/xlink','href');e.removeAttribute('ping')}
+ }
+ // Removed markup can change selector matching in the saved HTML. Check
+ // the same sanitizer on an inert clone before relying on preview geometry.
+ function previewPreservesMarkup(doc,{allowHiddenScripts=false}={}){
+  const sanitized=doc.cloneNode(true);
+  sanitizePreview(sanitized,false);
+  if(doc.isEqualNode(sanitized))return true;
+  if(!allowHiddenScripts)return false;
+
+  const scripts=Array.from(doc.querySelectorAll('script'));
+  if(!scripts.length||scripts.some(script=>script.attributes.length))return false;
+  const withoutScripts=doc.cloneNode(true);
+  for(const script of withoutScripts.querySelectorAll('script'))script.remove();
+  if(!withoutScripts.isEqualNode(sanitized))return false;
+
+  // Bare scripts contribute no rendered boxes. Removing them is CSS-neutral
+  // when selectors cannot match a script or depend on siblings or positions.
+  function simpleRules(rules){
+   return Array.from(rules).every(rule=>{
+    if(rule instanceof CSSStyleRule)
+     return /^[-\w.#,>\s]+$/.test(rule.selectorText)&&!rule.cssRules?.length&&
+      !scripts.some(script=>script.matches(rule.selectorText));
+    if(rule instanceof CSSMediaRule||rule instanceof CSSSupportsRule)return simpleRules(rule.cssRules);
+    return rule instanceof CSSFontFaceRule||rule instanceof CSSKeyframesRule;
+   });
+  }
+  try{
+   return Array.from(doc.querySelectorAll('style')).every(style=>{
+    const sheet=new CSSStyleSheet();
+    sheet.replaceSync(style.textContent);
+    return simpleRules(sheet.cssRules);
+   });
+  }catch{return false}
  }
  function previewModel(s,attribute){
   const doc=parse(s),elements=all(doc),notice=[warnings(doc),documentModeNotice(doc)].filter(Boolean).join('\n');
