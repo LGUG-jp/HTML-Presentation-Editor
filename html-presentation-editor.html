@@ -120,6 +120,16 @@ body[data-trusted] #stage{box-shadow:inset 0 0 0 3px var(--run-line)}
  .pageChoice button:last-child{border-radius:0 6px 6px 0}
  .pageChoice button:disabled{background:var(--surface-2)}
  #pageNumber{min-width:66px;display:grid;place-items:center;height:30px;background:var(--surface);border-block:1px solid var(--line-strong);font-weight:600;font-variant-numeric:tabular-nums}
+ .previewActions{display:contents}
+ #referenceCaption,#fullscreenExit{display:none}
+ #stageWrap:fullscreen{min-height:0;background:var(--canvas)}
+ #stageWrap:fullscreen :is(.runBand,#insertMarker){display:none}
+ #stageWrap:fullscreen .previewActions{display:flex;flex:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;padding:6px 12px;background:var(--surface);border-top:1px solid var(--line-strong)}
+ #stageWrap:fullscreen .pageChoice{padding:0;margin-inline:auto;background:transparent}
+ #stageWrap:fullscreen #referenceCaption{display:block;color:var(--text-2)}
+ #stageWrap:fullscreen #fullscreenExit{display:inline-flex}
+ body:not([data-trusted]) #referenceJs{display:none}
+ :is(#referenceNotice,#referenceFitNotice):not(:empty){color:var(--pending);margin-left:8px}
  #preview[inert]{pointer-events:none}
  .runBand #runMode{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .runBand .interactionChoice{display:flex;flex:none;gap:2px;white-space:nowrap}
@@ -407,6 +417,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
 <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.5"/></symbol>
 <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-1.3-1.2-1.7-1.2-2.9 0-1 .8-1.8 1.9-1.8H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
@@ -542,6 +553,7 @@ SOFTWARE.
   <input id="imagePlacementFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
  </div>
  <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
+ <button id="fullscreenOpen" class="ghost" type="button" aria-controls="stageWrap" title="全画面プレビューで資料の見た目を確認（参考表示）"><svg class="ic" aria-hidden="true"><use href="#i-fullscreen"/></svg><span class="toolbarLabel">全画面プレビュー</span></button>
  <button id="panelTab" type="button" aria-controls="inspector" title="編集パネルを開く"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg><span class="toolbarLabel">編集パネル</span><span class="pendDot" title="未反映の入力があります"></span></button>
 </div>
 <main>
@@ -554,7 +566,11 @@ SOFTWARE.
   <div id="stageWrap">
   <div class="runBand"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span id="runMode" role="status">JS実行中・編集中</span><div class="interactionChoice" role="group" aria-label="JS実行中の操作"><button id="interactionEdit" type="button" aria-pressed="true" title="文章を選択して編集">編集</button><button id="interactionOperate" type="button" aria-pressed="false" title="資料のページ送りやボタンを操作">資料操作</button></div></div>
   <div id="stage" tabindex="-1"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe><div id="insertMarker" hidden><button id="insertHere" class="primary" type="button" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>ここに挿入</button></div></div>
-  <div class="pageChoice" role="group" aria-label="静的ページの移動" hidden><button id="pagePrev" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>前へ</button><span id="pageNumber" role="status">—</span><button id="pageNext" type="button" disabled>次へ<svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+  <div class="previewActions">
+   <p id="referenceCaption">参考表示<span id="referenceJs">・資料のJS実行中</span><span id="referenceNotice" role="status"></span><span id="referenceFitNotice" role="status"></span></p>
+   <div class="pageChoice" role="group" aria-label="静的ページの移動" hidden><button id="pagePrev" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>前へ</button><span id="pageNumber" role="status">—</span><button id="pageNext" type="button" disabled>次へ<svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+   <button id="fullscreenExit" type="button" title="編集に戻る（Esc）"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>編集に戻る</button>
+  </div>
   </div>
   <details id="codePanel"><summary><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソース<span class="badge" data-for="code">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-up"/></svg></summary><div class="codeBody">
    <div class="codeTools"><label class="search" title="検索（Enterで次、Shift+Enterで前）"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">検索</span><input id="codeSearch" type="search" placeholder="検索"></label><button id="findPrev" class="icon" title="前を検索" aria-label="前へ"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button id="findNext" class="icon" title="次を検索" aria-label="次へ"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button><span class="grow"></span><button id="copyCode" title="確定済みHTMLをコピー"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>コピー</button></div>
@@ -787,7 +803,8 @@ let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted
  // Interaction state is preview-only; independent of page visibility and source.
  let interactionMode='edit',interactionRevision=0,modeRequest=null;
  let pagePlan=null,pageState=null,pageWanted=null,pageRequest=null,pageRevision=0;
- const editingBlocked=()=>pageRequest!==null||trusted&&(interactionMode!=='edit'||modeRequest!==null);
+ let referencePreview=false;
+ const editingBlocked=()=>referencePreview||pageRequest!==null||trusted&&(interactionMode!=='edit'||modeRequest!==null);
 // Editing history and source difference: independent of UI / preview.
 function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
  const past=[],future=[];let bytes=0,lastGroup=null;
@@ -2851,10 +2868,19 @@ function validScrollSnapshot(v){
  if(!v||!coord(v.x)||!coord(v.y)||!Array.isArray(v.items)||v.items.length>32)return false;
  return v.items.every(p=>p&&Array.isArray(p.path)&&p.path.length>0&&p.path.length<=64&&p.path.every(n=>Number.isInteger(n)&&n>=0&&n<1000000)&&typeof p.tag==='string'&&p.tag.length<=80&&typeof p.id==='string'&&p.id.length<=512&&coord(p.x)&&coord(p.y));
 }
- function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage){
+ function referenceShortcut(e,hasPages){
+  if(!e.isTrusted||e.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return null;
+  if(e.key==='Escape')return 'close';
+  if(!hasPages||e.target.closest?.('input,textarea,select,[contenteditable]'))return null;
+  if(e.key==='ArrowLeft')return 'previous';
+  if(e.key==='ArrowRight')return 'next';
+  return null;
+ }
+ function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage,referenceShortcut,referencePreview){
    let mode='edit',revision=0;
   const send=(kind,extra={})=>parent.postMessage({key,kind,...extra,revision},'*');
   if(!trustedPreview)window.addEventListener('paste',e=>{
+   if(referencePreview)return;
    const file=clipboardImage(e);
    if(!file)return;
    e.preventDefault();
@@ -2916,13 +2942,16 @@ function validScrollSnapshot(v){
     try{for(const sheet of document.styleSheets){if(!sheet.disabled&&sheet.media?.mediaText!=='print')visit(sheet.cssRules,!sheet.media?.mediaText||sheet.media.mediaText==='all')}}catch{return null}
     return !invalid&&base&&active?active:null;
    }
+   function uniquelyVisiblePage(pages,index){
+    return !!pages&&pageVisible(pages[index])&&pages.every((page,i)=>i===index||getComputedStyle(page).display==='none');
+   }
    function displayPage(index){
     const pages=pageElements();
     if(!activeRule||!pages||!Number.isInteger(index)||index<0||index>=pages.length)return false;
     const previous=activeRule.selectorText;
     try{
      activeRule.selectorText='.slide['+pageAttribute+'="'+index+'"]';
-     if(!pageVisible(pages[index])||pages.some((p,i)=>i!==index&&getComputedStyle(p).display!=='none'))throw Error('ambiguous page visibility');
+     if(!uniquelyVisiblePage(pages,index))throw Error('ambiguous page visibility');
      activeIndex=index;return true;
     }catch{
      activeRule.selectorText=previous;return false;
@@ -3017,6 +3046,31 @@ function validScrollSnapshot(v){
    return values;
   }
  function metrics(){const r=document.scrollingElement||document.documentElement;send('metrics',{sw:r.scrollWidth,cw:r.clientWidth})}
+ function referenceSlide(){
+  if(activeIndex!==null)return pageRefs?.[activeIndex];
+  const slides=document.querySelectorAll('section.slide');
+  return slides.length===1?slides[0]:null;
+ }
+ function referenceSlideSize(){
+  const slide=referenceSlide();
+  if(!pageVisible(slide))return [];
+  const {width,height,right,bottom}=slide.getBoundingClientRect();
+  return [Math.ceil(Math.max(width,right+scrollX)),Math.ceil(Math.max(height,bottom+scrollY))];
+ }
+ function referenceSlideClipped(){
+  const slide=referenceSlide();
+  if(!pageVisible(slide))return false;
+  const {left,top,right,bottom}=slide.getBoundingClientRect();
+  const {clientWidth,clientHeight}=document.documentElement;
+  return left< -1||top< -1||right>clientWidth+1||bottom>clientHeight+1;
+ }
+ window.addEventListener('keydown',e=>{
+  if(!referencePreview)return;
+  const action=referenceShortcut(e,activeIndex!==null);
+  if(!action)return;
+  if(action!=='close')e.preventDefault();
+  send('reference-shortcut',{action});
+ },true);
  const marks={},targets={hover:null,sel:null,ctx:null};let selZoom=1,selLabel=null;
  function markBox(kind,index=0){const name=index?kind+':'+index:kind;if(marks[name]?.isConnected)return marks[name];const m=document.createElement('hpe-mark');m.setAttribute('aria-hidden','true');m.style.cssText='all:initial;position:fixed;display:none;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:3px;'+(kind==='sel'?'outline:2px solid #1d5fc4;outline-offset:2px;box-shadow:0 0 0 4px rgba(255,255,255,.75)':kind==='ctx'?'outline:1.5px dashed #6b8fd0;outline-offset:3px':'outline:1px dashed #1d5fc4;outline-offset:2px;background:rgba(29,95,196,.07)');document.documentElement.appendChild(m);return marks[name]=m}
  function textRects(node){if(!node?.isConnected)return [];const range=document.createRange();range.selectNodeContents(node);return Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0)}
@@ -3469,7 +3523,7 @@ let insertionTarget=null,lastGuide='';
    send('selected',{id,selection,value,node:fragment?nodeIndex:null,from,tableChild,size:selection==='table'&&el.localName==='table'?tableDimensions(el):null,current:['image','table','fragment'].includes(selection)?null:currentStyle(el)});
    return true;
   }
-  function hoverTarget(e){if(mode!=='edit'||placement)return;const fragment=hitFragment(e),el=fragment?.node??(selectable(e.target)&&!['fragmentHost','block'].includes(kinds.get(e.target.getAttribute(attribute)))?e.target:null);targets.hover=el!==targets.sel?el:null;placeMarks()}
+  function hoverTarget(e){if(referencePreview||mode!=='edit'||placement)return;const fragment=hitFragment(e),el=fragment?.node??(selectable(e.target)&&!['fragmentHost','block'].includes(kinds.get(e.target.getAttribute(attribute)))?e.target:null);targets.hover=el!==targets.sel?el:null;placeMarks()}
   document.addEventListener('mouseover',hoverTarget,true);
   document.addEventListener('mousemove',hoverTarget,true);
  document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
@@ -3547,7 +3601,7 @@ let insertionTarget=null,lastGuide='';
   }
   if(!trustedPreview){
    document.addEventListener('pointerdown',e=>{
-    if(!e.isTrusted||e.button!==0||!e.isPrimary)return;
+    if(referencePreview||!e.isTrusted||e.button!==0||!e.isPrimary)return;
     clearPickedFormat(true);skipFormatClick=false;
     formatPointer=mode==='edit'&&!placement&&!resizeDrag&&e.target!==resizeOverlay&&e.target!==spaceOverlay?
      {id:e.pointerId,x:e.clientX,y:e.clientY}:null;
@@ -3722,7 +3776,7 @@ let insertionTarget=null,lastGuide='';
     return rect?{id,node:hit?.index??null,value:node.data,el,textNode:node,rect}:null;
    }
    if(!trustedPreview)document.addEventListener('dblclick',e=>{
-    if(!e.isTrusted||e.button!==0||mode!=='edit'||placement||resizeDrag||resizeClick!==null)return;
+    if(referencePreview||!e.isTrusted||e.button!==0||mode!=='edit'||placement||resizeDrag||resizeClick!==null)return;
     const target=directTextTarget(e);
     const confirmed=directDoubleClick;directDoubleClick=null;
     if(!target||confirmed!==target.textNode||unique(target.id)!==target.el)return;
@@ -3738,7 +3792,7 @@ let insertionTarget=null,lastGuide='';
     const suppress=e=>{if(e.cancelable)e.preventDefault();e.stopImmediatePropagation()};
     for(const type of ['pointerdown','pointerup','mousedown','mouseup','dblclick','click'])window.addEventListener(type,e=>{
      if(mode!=='edit'||!e.isTrusted||e.button!==0)return;
-     suppress(e);if(type==='click')pickClick(e);
+     suppress(e);if(type==='click'&&!referencePreview)pickClick(e);
     },capture);
     const pageKeys=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ','Spacebar','Enter']);
     for(const type of ['keydown','keyup','keypress'])window.addEventListener(type,e=>{
@@ -3752,7 +3806,7 @@ let insertionTarget=null,lastGuide='';
     if(e.target===spaceOverlay)return;
     if(e.target===resizeOverlay||resizeClick!==null&&e.pointerId===resizeClick){resizeClick=null;e.preventDefault();return}
     const link=e.target.closest?.('a,area');if(link)e.preventDefault();
-    if(trustedPreview)return;
+    if(trustedPreview||referencePreview)return;
     if(skipFormatClick){skipFormatClick=false;return}
     const hit=hitFragment(e),target=e.button===0?directTextTarget(e,hit):null;
     // A native dblclick is defined by the element, not its child text node.
@@ -4385,7 +4439,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    }
    window.addEventListener('message',e=>{
    const d=e.data;
-   if(e.source!==parent||!d||d.key!==key||mode!=='edit'||!['select-parent','select-table-cell'].includes(d.kind)||typeof d.from!=='string'||typeof d.id!=='string')return;
+   if(e.source!==parent||!d||d.key!==key||referencePreview||mode!=='edit'||!['select-parent','select-table-cell'].includes(d.kind)||typeof d.from!=='string'||typeof d.id!=='string')return;
    if(d.kind==='select-table-cell'){
     const table=originals.get(d.from),cell=originals.get(d.id);
     if(table?.localName!=='table'||unique(d.from)!==table||!['td','th'].includes(cell?.localName)||cell.closest('table')!==table||!reportSelection(cell,d.from,true)){
@@ -4414,26 +4468,60 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    }
    return actual===requested;
  }
+  function showPreviewPage(d){
+   if(trustedPreview||typeof d.seq!=='string'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
+   const previous=activeIndex;
+   revision=d.revision;
+   const ok=d.restore?[...new Set([d.index,d.fallback,pageConfig?.initial])].some(displayPage):displayPage(d.index);
+   if(d.restore&&!ok&&activeRule){activeRule.selectorText=activeSelector;activeRule=null;activeIndex=null}
+   if(!d.restore||activeIndex!==previous){
+    clearPickedFormat();lastDirectClick=directDoubleClick=null;targets.hover=targets.sel=targets.ctx=null;stopPlacement();finishResize();placeMarks();
+    if(ok){
+     interacted=true;
+     for(const el of scrolled.keys())if(el.isConnected)el.scrollTo({left:0,top:0,behavior:'instant'});
+     scrolled.clear();window.scrollTo({left:0,top:0,behavior:'instant'});snapshot();metrics();
+    }
+   }
+   send('page-shown',{seq:d.seq,ok,index:activeIndex});
+  }
   window.addEventListener('message',e=>{
    const d=e.data;
    if(e.source!==parent||!d||d.key!==key)return;
+    if(d.kind==='reference-mode'){
+     if(typeof d.active!=='boolean'||d.active===referencePreview)return;
+     referencePreview=d.active;
+     if(referencePreview){
+      clearPickedFormat();formatPointer=null;lastDirectClick=directDoubleClick=null;
+      targets.hover=targets.sel=targets.ctx=null;
+      spaceMarksEnabled=false;insertionTarget=null;
+      stopPlacement();configureResize({permit:null});
+     }else metrics();
+     placeMarks();return;
+    }
+    if(d.kind==='reference-size'){
+     if(referencePreview&&!trustedPreview)requestAnimationFrame(()=>{
+      if(!referencePreview||d.revision!==revision)return;
+      if(d.verify)send('reference-size',{request:d.request,verify:true,
+       visible:activeIndex===null||uniquelyVisiblePage(pageElements(),activeIndex),clipped:referenceSlideClipped()});
+      else send('reference-size',{request:d.request,size:referenceSlideSize()});
+     });
+     return;
+    }
     if(d.kind==='read-page'){
       if(trustedPreview&&typeof d.seq==='string')send('page-read',{seq:d.seq,index:readVisiblePage()});
       return;
      }
      if(d.kind==='show-page'){
-      if(trustedPreview||typeof d.seq!=='string'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
-      clearPickedFormat();revision=d.revision;lastDirectClick=directDoubleClick=null;targets.hover=targets.sel=targets.ctx=null;stopPlacement();finishResize();placeMarks();
-      const ok=displayPage(d.index);
-      if(ok){interacted=true;for(const el of scrolled.keys())if(el.isConnected)el.scrollTo({left:0,top:0,behavior:'instant'});scrolled.clear();window.scrollTo({left:0,top:0,behavior:'instant'});snapshot();metrics()}
-      send('page-shown',{seq:d.seq,ok,index:activeIndex});return;
+      if(d.restore)requestAnimationFrame(()=>showPreviewPage(d));
+      else showPreviewPage(d);
+      return;
      }
      if(d.kind==='interaction-mode'){
      if(!trustedPreview||!['edit','operate'].includes(d.mode)||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
      mode=d.mode;revision=d.revision;targets.hover=targets.sel=targets.ctx=null;placeMarks();
      send('interaction-ack',{mode});return;
     }
-    if(mode!=='edit')return;
+    if(referencePreview||mode!=='edit')return;
     if(!trustedPreview&&d.kind==='range-clear'){
      if(pickedFormat?.token===d.token)clearPickedFormat();
      return;
@@ -4597,7 +4685,8 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
  }
  function startPreview(s,msg,position,tableIndex=null){
   restoreFormatRange=null;
-  if(frame.hasAttribute('data-insert-fit')){delete frame.dataset.insertFit;layoutZoom()}
+  if(referencePreview)referenceZoom=1;
+  if(referencePreview||frame.hasAttribute('data-insert-fit')){delete frame.dataset.insertFit;layoutZoom()}
   endImagePlacement();
   cancelResize();
    if(modeRequest)clearTimeout(modeRequest.timer);modeRequest=null;interactionMode='edit';interactionRevision=0;
@@ -4614,7 +4703,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
    if(!trusted&&previousPage&&pageWanted===null)readyMessage+=' ページ構造が変わったため初期表示に戻しました。';
   const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-  const script=doc.createElement('script');script.setAttribute('nonce',session);script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+','+JSON.stringify(trusted)+','+JSON.stringify(pages?{count:pages.count,initial:pages.initial,wanted:pageWanted}:null)+','+clipboardImage.toString()+');';doc.head.prepend(script);doc.head.prepend(meta);
+  const script=doc.createElement('script');script.setAttribute('nonce',session);script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+','+JSON.stringify(trusted)+','+JSON.stringify(pages?{count:pages.count,initial:pages.initial,wanted:pageWanted}:null)+','+clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+');';doc.head.prepend(script);doc.head.prepend(meta);
   // A character reference can leave a CR in the parsed DOM. Keep it escaped
   // so reparsing srcdoc preserves the node and attribute values used at verification.
   frame.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
@@ -4778,6 +4867,11 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
  window.addEventListener('message',e=>{
   const d=e.data;
   if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
+  if(d.kind==='reference-size'){applyReferenceFit(d);return}
+  if(d.kind==='reference-shortcut'){
+   if(referencePreview&&(d.action==='close'||d.revision===(trusted?interactionRevision:pageRevision)))handleReferenceShortcut(d.action);
+   return;
+  }
   if(d.kind==='direct-text'){beginDirectText(d);return}
   if(['format-range','range-invalid','range-cleared'].includes(d.kind)){receiveFormatRange(d);return}
   if(d.kind==='range-formatted'){finishRangeFormat(d);return}
@@ -4806,7 +4900,11 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    }
    if(pending?.kind==='table'){handleTablePreview(d);return}
   if(d.kind==='ready'){
-   ready=true;$('status').textContent=readyMessage;refreshEditState();
+   ready=true;$('status').textContent=readyMessage;
+   syncReferenceMode();
+   if(referencePreview)fitReferencePage();
+   else restoreReferencePage();
+   refreshEditState();
    if(restoreFormatRange?.session===session){
     const {id,node,from,to,value}=restoreFormatRange;
     frame.contentWindow.postMessage({key:session,kind:'range-restore',id,node,from,to,value,revision:pageRevision},'*');
@@ -5066,7 +5164,7 @@ function discardOK(){
 function validateInput(s){checkHtmlSize(s);if(!s.trim())throw Error('HTMLソースを入力してください。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!isHtmlDocument(s,doc))throw Error('自己完結したHTML資料を入力してください。文書構造を確認してください。');}
 function acceptInput(s,inputName){editHistory.clear();pageState=null;source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;render();armAutoFit()}
 async function loadFile(file){
- if(!file||pending||pageRequest||directEdit)return;
+ if(!file||pending||pageRequest||directEdit||referencePreview)return;
  if(!/\.html?$/i.test(file.name)){$('status').textContent='HTMLファイルを選択してください。';return}
  if(file.size>MAX){$('status').textContent='読み込みできません：HTMLの上限は'+maxLabel+'です（UTF-8）。';return}
  if(!discardOK())return;
@@ -5128,9 +5226,10 @@ function setInteractionMode(mode){
  function showPage(index){
    if(trusted||pageRequest||!ready||!pageState||pending||textComposing||codeComposing||tableComposing||imageReading)return;
    if(!Number.isInteger(index)||index<0||index>=pageState.count||index===pageState.index||!discardDraftOK(true))return;
+   if(referencePreview)$('referenceNotice').textContent='';
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-'),revision=++pageRevision;
    pageRequest={kind:'show',seq,revision,index,timer:setTimeout(()=>{
-    if(pageRequest?.seq===seq)render('ページ切替の応答がないため、変更前のページを再表示しました。');
+    if(pageRequest?.seq===seq)restorePageAfterFailure('ページ切替の応答がないため、変更前のページを再表示しました。');
    },2500)};
    preparePageRequest('ページを切替中…');
    frame.contentWindow.postMessage({key:session,kind:'show-page',seq,index,revision},'*');
@@ -5142,10 +5241,41 @@ function setInteractionMode(mode){
     const index=Number.isInteger(d.index)&&d.index>=0&&d.index<pagePlan?.count?d.index:null;
     stopDocumentJS(index,index===null?'資料のJSを停止しました。現在ページを確認できないため初期表示に戻しました。':'');return;
    }
-   if(req.kind!=='show'||trusted||d.kind!=='page-shown'||d.revision!==req.revision)return;
-   if(d.ok!==true||d.index!==req.index){render('ページを表示できないため、変更前のページを再表示しました。');return}
-   clearTimeout(req.timer);pageRequest=null;pageState.index=d.index;frame.inert=false;highlighted='';
+   if(trusted||d.kind!=='page-shown'||d.revision!==req.revision)return;
+   if(req.kind==='reference-return'){
+    clearTimeout(req.timer);pageRequest=null;frame.inert=false;highlighted='';
+    if(d.ok===true&&Number.isInteger(d.index)&&d.index>=0&&d.index<pageState.count){
+     if(d.index!==pageState.index){
+      pageState.index=d.index;
+      clearSelection('全画面で表示したページは編集画面で表示できないため、'+(d.index+1)+'ページ目に戻りました。');
+     }
+    }else{
+     pageState=null;
+     clearSelection('編集画面で表示できるページを確認できませんでした。');
+    }
+    refresh();return;
+   }
+   if(req.kind!=='show')return;
+   const shown=d.ok===true&&d.index===req.index;
+   // The iframe already restored its previous page on a verified rejection.
+   // Keep it loaded in fullscreen, where responsive CSS can change visibility.
+   const stayed=(referencePreview||referenceEntryPage!==null)&&d.ok===false&&d.index===pageState.index;
+   if(!shown&&!stayed){restorePageAfterFailure('ページを表示できないため、変更前のページを再表示しました。');return}
+   clearTimeout(req.timer);pageRequest=null;frame.inert=false;highlighted='';
+   if(stayed){
+    const message='この表示サイズではページを切り替えられませんでした。';
+    $('referenceNotice').textContent=$('status').textContent=message;
+    if(referencePreview)fitReferencePage();else restoreReferencePage();
+    refresh();return;
+   }
+   pageState.index=d.index;
+   if(referencePreview)fitReferencePage();
+   else restoreReferencePage();
    $('status').textContent='ページを切り替えました。編集する要素をクリックしてください。';refresh();
+ }
+ function restorePageAfterFailure(message){
+  if(referencePreview)$('referenceNotice').textContent=message;
+  render(message);
  }
  $('pagePrev').onclick=()=>showPage(pageState?.index-1);$('pageNext').onclick=()=>showPage(pageState?.index+1);
 
@@ -5576,7 +5706,7 @@ document.addEventListener('pointerdown',e=>{if(!moreMenu.hidden&&!e.target.close
 moreMenu.addEventListener('focusout',e=>{if(moreMenu.hidden||moreMenu.contains(e.relatedTarget))return;if(e.relatedTarget===moreButton&&morePress){morePress=false;return}setMore(false)});
 addEventListener('resize',()=>{if(!moreMenu.hidden)placeMore()});
 document.addEventListener('paste',e=>{
- if(trusted||document.querySelector('dialog[open]'))return;
+ if(referencePreview||trusted||document.querySelector('dialog[open]'))return;
  const file=clipboardImage(e);
  if(!file)return;
  e.preventDefault();
@@ -5585,6 +5715,11 @@ document.addEventListener('paste',e=>{
 // Keep the Delete shortcut local to each document. The sandbox relays only
 // a genuine key event on its highlighted selection.
 document.addEventListener('keydown',e=>{
+ if(referencePreview){
+  const action=referenceShortcut(e,!trusted&&!!pageState);
+  if(action&&action!=='close')e.preventDefault();
+  handleReferenceShortcut(action);return;
+ }
  if(e.isTrusted&&e.key==='Escape'&&imagePlacement&&!document.querySelector('dialog[open]')){
   e.preventDefault();endImagePlacement((imagePlacement.space?'スペース':'画像')+'の範囲指定を取り消しました。');return;
  }
@@ -5702,8 +5837,117 @@ for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=
  el.value=trimNum(Math.min(max,Math.max(min,base+step*Number(b.dataset.dir))));el.dispatchEvent(new Event('input',{bubbles:true}))});
 // Preview zoom: scale the iframe box like browser zoom. The document lays out for the scaled viewport; source and scroll handling are unchanged.
 const stage=$('stage'),zoomLevels=Array.from($('zoomLevel').options,o=>Number(o.value));let zoom=1;
+const fullscreenArea=$('stageWrap');
+let openingFullscreen=false,referenceZoom=1,referenceFitRequest=0;
+let referenceEntryPage=null,referenceFitLimited=false;
+const MAX_REFERENCE_FRAME_SIDE=8192;
+const MAX_REFERENCE_FRAME_AREA=32*1024*1024;
+function referenceEntryProblem(){
+ if(!ready||pending||pageRequest||modeRequest||resizeLoading||imageReadInProgress())return '処理が完了してから全画面プレビューを開いてください。';
+ if(directEdit||document.querySelector('dialog[open]')||textComposing||codeComposing||tableComposing||rangeColorComposing||draftDirty())
+  return '編集中の入力を反映するか取り消してから全画面プレビューを開いてください。';
+ if(imagePlacement)return '範囲指定を取り消してから全画面プレビューを開いてください。';
+ return '';
+}
+async function openFullscreenPreview(){
+ if(openingFullscreen||document.fullscreenElement)return;
+ const problem=referenceEntryProblem();
+ if(problem){$('status').textContent=problem;return}
+ openingFullscreen=true;
+ try{await fullscreenArea.requestFullscreen()}
+ catch{$('status').textContent='このブラウザーでは全画面プレビューを開始できません。';}
+ finally{openingFullscreen=false}
+}
+async function closeFullscreenPreview(){
+ if(document.fullscreenElement!==fullscreenArea)return;
+ try{await document.exitFullscreen()}
+ catch{if(document.fullscreenElement===fullscreenArea)$('referenceNotice').textContent='Escで全画面表示を終了してください。';}
+}
+function syncReferenceMode(){
+ frame.contentWindow.postMessage({key:session,kind:'reference-mode',active:referencePreview},'*');
+}
+function handleReferenceShortcut(action){
+ if(document.fullscreenElement!==fullscreenArea)return;
+ if(action==='close')closeFullscreenPreview();
+ else if(action==='previous')showPage(pageState?.index-1);
+ else if(action==='next')showPage(pageState?.index+1);
+}
+function fitReferencePage(){
+ referenceZoom=1;layoutZoom();
+ if(ready&&!trusted)frame.contentWindow.postMessage({key:session,kind:'reference-size',request:++referenceFitRequest,revision:pageRevision},'*');
+}
+function applyReferenceFit(d){
+ if(!referencePreview||trusted||pageRequest||d.revision!==pageRevision||d.request!==referenceFitRequest)return;
+ const notice=$('referenceFitNotice');
+ const limitMessage='資料が大きいため、ページ全体を画面内に表示できません。';
+ if(d.verify===true){
+  if(d.visible===false)notice.textContent='この表示サイズでは現在のページを表示できません。';
+  else if(d.clipped===true)notice.textContent=referenceFitLimited?limitMessage:'資料のレイアウトにより、ページ全体が画面内に収まりません。';
+  else notice.textContent='';
+  return;
+ }
+ referenceFitLimited=false;
+ if(Array.isArray(d.size)&&d.size.length===2&&d.size.every(n=>Number.isFinite(n)&&n>0)){
+  const w=stage.clientWidth,h=stage.clientHeight;
+  if(!w||!h)return;
+  // Bound the unscaled iframe, including rounding room for its CSS dimensions.
+  const minScale=Math.min(1,Math.max(Math.max(w,h)/(MAX_REFERENCE_FRAME_SIDE-1),Math.sqrt((w+1)*(h+1)/MAX_REFERENCE_FRAME_AREA)));
+  const fit=Math.min(1,w/d.size[0],h/d.size[1]);
+  referenceFitLimited=fit<minScale;
+  referenceZoom=Math.max(fit,minScale);
+  layoutZoom();
+ }
+ frame.contentWindow.postMessage({key:session,kind:'reference-size',request:d.request,revision:pageRevision,verify:true},'*');
+}
+function restoreReferencePage(){
+ if(referencePreview||pageRequest||!ready||referenceEntryPage===null)return;
+ const fallback=referenceEntryPage;
+ referenceEntryPage=null;
+ if(trusted||!pageState)return;
+ const seq=crypto.getRandomValues(new Uint32Array(4)).join('-'),revision=++pageRevision;
+ pageRequest={kind:'reference-return',seq,revision,timer:setTimeout(()=>{
+  if(pageRequest?.seq!==seq)return;
+  pageState.index=fallback;
+  render('編集画面での表示を確認できなかったため、全画面を開く前のページを再表示します。');
+ },2500)};
+ frame.inert=true;
+ frame.contentWindow.postMessage({key:session,kind:'show-page',seq,revision,index:pageState.index,fallback,restore:true},'*');
+}
+$('fullscreenOpen').onclick=openFullscreenPreview;
+$('fullscreenExit').onclick=closeFullscreenPreview;
+document.addEventListener('fullscreenchange',()=>{
+ const active=document.fullscreenElement===fullscreenArea;
+ if(active===referencePreview)return;
+ referencePreview=active;
+ if(active){
+  const problem=referenceEntryProblem();
+  if(problem){$('status').textContent=problem;closeFullscreenPreview();return}
+  $('referenceNotice').textContent='';
+  $('referenceFitNotice').textContent='';
+  referenceEntryPage=trusted?null:pageState?.index??null;
+  clearRangeFormat();autoFit=null;
+ }
+ highlighted='';
+ syncReferenceMode();
+ if(active)fitReferencePage();
+ else{
+  docMetrics=null;layoutZoom();
+  restoreReferencePage();
+ }
+ refreshEditState();
+ $(active?'fullscreenExit':'fullscreenOpen').focus({preventScroll:true});
+});
 let lastPreviewLayout='';
-function layoutZoom(){const w=stage.clientWidth,h=stage.clientHeight,z=['size','paragraph-base','placement-base','deletion-base'].includes(frame.dataset.insertFit)?1:zoom,key=w+'|'+h+'|'+z;if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}if(!w||!h)return;if(z===1){frame.style.width=frame.style.height=frame.style.transform='';return}frame.style.width=Math.floor(w/z)+'px';frame.style.height=Math.floor(h/z)+'px';frame.style.transform='scale('+z+')'}
+function layoutZoom(){
+ const w=stage.clientWidth,h=stage.clientHeight;
+ const z=referencePreview?referenceZoom:['size','paragraph-base','placement-base','deletion-base'].includes(frame.dataset.insertFit)?1:zoom;
+ const key=w+'|'+h+'|'+z;
+ if(key!==lastPreviewLayout){lastPreviewLayout=key;cancelResizeForHostAction()}
+ if(!w||!h)return;
+ if(z===1){frame.style.width=frame.style.height=frame.style.transform='';return}
+ const round=referencePreview?Math.ceil:Math.floor;
+ frame.style.width=round(w/z)+'px';frame.style.height=round(h/z)+'px';frame.style.transform='scale('+z+')';
+}
 function setZoom(z){
  const before=zoom;
  zoom=Math.min(2,Math.max(0.25,Math.round(z*100)/100));
@@ -5727,7 +5971,7 @@ $('zoomLevel').onchange=e=>{autoFit=null;setZoom(Number(e.target.value))};
 $('zoomIn').onclick=()=>{autoFit=null;setZoom(zoomLevels.find(z=>z>zoom+0.001)??2)};
 $('zoomOut').onclick=()=>{autoFit=null;setZoom([...zoomLevels].reverse().find(z=>z<zoom-0.001)??0.25)};
 $('zoomFit').onclick=()=>{autoFit=null;if(!docMetrics||docMetrics.session!==session){$('status').textContent='資料の幅を確認中です。もう一度お試しください。';return}const {sw,cw}=docMetrics;setZoom(sw>cw+1?zoom*cw/sw:1)};
-new ResizeObserver(()=>{layoutZoom();positionDirectText()}).observe(stage);
+new ResizeObserver(()=>{if(referencePreview)fitReferencePage();else layoutZoom();positionDirectText()}).observe(stage);
 for(const type of ['pointerdown','pointerup','pointercancel','click','input','change','drop','keydown','scroll'])document.addEventListener(type,e=>{if(e.type!=='keydown'||e.key!=='Delete')cancelResizeForHostAction()},true);
 // Chromium can route a pointer leaving the frame to the editor despite the frame's capture.
 document.addEventListener('pointermove',()=>{if(resizePermit?.operation!=null)cancelResizeForHostAction()},true);
@@ -5745,7 +5989,7 @@ for(const type of ['pointermove','pointerup','pointercancel','pointerdown'])docu
 window.addEventListener('pagehide',()=>endImagePlacement());
 for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('close',syncResize);
 window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.contentWindow||!d||d.key!==session)return;
- if(d.kind==='metrics'){const ok=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<1e7;if(ok(d.sw)&&ok(d.cw)){docMetrics={session,sw:d.sw,cw:d.cw};autoFitMetrics()}return}
+ if(d.kind==='metrics'){const ok=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<1e7;if(!referencePreview&&ok(d.sw)&&ok(d.cw)){docMetrics={session,sw:d.sw,cw:d.cw};autoFitMetrics()}return}
  });
 setZoom(1);
 // Message tone is derived from the existing message text, for display only.
