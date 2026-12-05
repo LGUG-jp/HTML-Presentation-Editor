@@ -312,6 +312,18 @@ body[data-trusted] .jsChip .off{display:none}
 /* ===== Dialogs ===== */
 dialog{width:min(820px,calc(100% - 32px));max-height:90vh;border:1px solid var(--line);border-radius:12px;padding:18px 20px;color:inherit;background:var(--surface);box-shadow:0 12px 40px #1f2a3740}
 dialog::backdrop{background:#1f2a3780}
+#helpDialog{width:min(700px,calc(100% - 32px));max-height:min(85vh,760px);overflow:hidden}
+#helpDialog[open]{display:flex;flex-direction:column;gap:12px}
+.helpHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+.helpHead h2{margin:0}
+.helpContent{overflow:auto;min-height:0;padding:2px 8px 4px 2px;overscroll-behavior:contain;line-height:1.65}
+.helpContent section{padding:14px 0;border-top:1px solid var(--line)}
+.helpContent h3{font-size:14px;color:var(--accent-strong);margin:0 0 6px}
+.helpContent ol,.helpContent ul{margin:4px 0;padding-left:1.6em}
+.helpContent li+li{margin-top:5px}
+.helpContent .helpNotice{padding:10px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-ctl);margin-bottom:12px}
+@media(max-width:1200px){#helpOpen .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+
 dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
 #directTextDialog{position:fixed;inset:auto;margin:0;max-width:calc(100% - 16px);max-height:calc(100% - 16px);padding:10px 12px;overflow:auto;box-shadow:0 6px 24px #1f2a3750}
 #directTextDialog::backdrop{background:transparent}
@@ -535,7 +547,8 @@ SOFTWARE.
  <nav aria-label="操作">
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden></div>
   <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
-  <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><span class="menuWrap"><button id="moreButton" class="icon" title="その他の操作（原本に戻す）" aria-label="その他の操作" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button><div id="moreMenu" class="menu" role="menu" aria-label="その他の操作" hidden><button id="reset" class="danger" role="menuitem" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>原本に戻す<span class="menuNote">元に戻すで復元できます</span></button></div></span></div>
+  <button id="helpOpen" type="button" title="ヘルプ・使い方" aria-label="ヘルプ" aria-haspopup="dialog" aria-controls="helpDialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.8 9a2.3 2.3 0 1 1 3.6 1.9c-.9.6-1.4 1.1-1.4 2.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg><span class="lbl">ヘルプ</span></button>
+   <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><span class="menuWrap"><button id="moreButton" class="icon" title="その他の操作（原本に戻す）" aria-label="その他の操作" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button><div id="moreMenu" class="menu" role="menu" aria-label="その他の操作" hidden><button id="reset" class="danger" role="menuitem" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>原本に戻す<span class="menuNote">元に戻すで復元できます</span></button></div></span></div>
   <span class="grow"></span>
   <div class="seg" role="group" aria-label="資料のJavaScript" title="資料のJavaScript。通常は停止。信頼できる資料だけ実行してください。"><span class="segLabel" aria-hidden="true">資料のJS</span><button id="safe" aria-pressed="true" title="通常編集（資料のJSを停止）"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="lbl">停止</span></button><button id="trusted" aria-pressed="false" title="資料のJSを実行（信頼できる資料のみ）"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">実行</span></button></div>
   <div class="group" role="group" aria-label="表示"><button id="codeToggle" class="icon ghost" aria-pressed="false" aria-controls="codePanel" title="HTMLソース欄を開く・閉じる" aria-label="HTMLソース欄"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="panelToggle" class="icon ghost tgl" aria-pressed="true" aria-controls="inspector" title="編集パネルを開く・閉じる" aria-label="編集パネル"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg><span class="pendDot" title="未反映の入力があります"></span></button></div>
@@ -760,6 +773,27 @@ SOFTWARE.
  </aside>
 </main>
 <footer><p id="status" role="status" aria-live="polite">準備中</p><p id="editState" aria-live="polite"></p><span class="jsChip" title="資料のJavaScriptの状態"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="off">JS停止中</span><span class="on">JS実行中</span></span></footer>
+<dialog id="helpDialog" aria-labelledby="helpTitle">
+ <div class="helpHead"><h2 id="helpTitle">ヘルプ</h2><button id="helpClose" type="button" autofocus>閉じる</button></div>
+ <div class="helpContent" tabindex="0" role="region" aria-label="使い方と注意事項">
+  <p class="helpNotice">HTML資料の文章や見た目を、元の構造をできる限り保って編集するためのアプリです。発表用のアプリではありません。</p>
+  <section aria-labelledby="helpStart"><h3 id="helpStart">基本の使い方</h3>
+   <ol><li>［開く］からHTMLファイルを選ぶか、［貼り付け］からHTMLソースを読み込みます。</li><li>プレビューで編集したい文章・画像・表などをクリックします。</li><li>右の設定パネルで内容を変更し、必要に応じて［反映］を押します。未反映の入力は保存前に反映してください。</li><li>［差分］や全画面プレビュー（参考表示）で確認し、ヘッダーの保存ボタンで別ファイルとして保存します。原本は上書きしません。</li></ol>
+  </section>
+  <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
+   <ul><li>文章をクリックして設定パネルで編集します。対応する文章はダブルクリックで直接編集することもできます。</li><li>文字の大きさ・色・揃えなどを変更できます。対応する文字範囲をドラッグで選択すると、その部分の書式を変更できます。</li><li>［段落を追加］で段落の直後に文章を追加できます。［テキストを範囲指定］では配置する場所をドラッグで指定します。</li></ul>
+  </section>
+  <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
+   <ul><li>画像は段落の直後に挿入するか、［画像を範囲指定］で配置する場所をドラッグします。PNG・JPEG・WebPに対応します。</li><li>画像の貼り付け（Ctrl+V）やドラッグ＆ドロップにも対応します。画像を選択すると差し替えやサイズ調整ができます。</li><li>対応する画像・文章はドラッグで移動できます。［段落の後に空白］で間隔を調整できます。</li><li>対応するオブジェクトの削除では、位置を維持するための空白が残る場合があります。既存スペースの選択・サイズ変更・削除もできます。</li></ul>
+  </section>
+  <section aria-labelledby="helpKeys"><h3 id="helpKeys">履歴・キー操作</h3>
+   <ul><li><kbd>Ctrl</kbd>+<kbd>Z</kbd>：元に戻す／<kbd>Ctrl</kbd>+<kbd>Y</kbd>：やり直す（履歴は20回まで）</li><li><kbd>Ctrl</kbd>+<kbd>S</kbd>：保存。プレビュー内から効かない場合は、編集欄などにフォーカスを移してから操作してください。</li><li><kbd>Esc</kbd>：範囲指定の取消やダイアログの閉じる操作。</li><li>入力欄ではブラウザー標準のキー操作が優先される場合があります。</li></ul>
+  </section>
+  <section aria-labelledby="helpLimits"><h3 id="helpLimits">対応範囲と利用上の注意</h3>
+   <ul><li>UTF-8の自己完結型HTMLを対象にしています。外部の画像・フォント・スクリプトなどは読み込めない場合があります。</li><li>任意の複雑なHTMLへの完全対応を保証するものではありません。元の構造や動的な演出によって、編集できない箇所や表示差が生じる場合があります。</li><li>資料のJavaScriptは通常は停止しています。信頼できる資料で必要なときだけ実行してください。</li><li>保存したHTMLはブラウザーで開き直し、表示や内容を確認してから利用してください。</li></ul>
+  </section>
+ </div>
+</dialog>
 <dialog id="pasteDialog" aria-labelledby="pasteTitle"><h2 id="pasteTitle"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>HTMLを貼り付け</h2><p class="dlgNote">HTML文書全体、またはMarkdownの html コードブロック</p><textarea id="pasteSource" aria-label="貼り付けるHTMLソース" spellcheck="false" autocapitalize="off" placeholder="&lt;!DOCTYPE html&gt;"></textarea><p id="pasteError" role="alert"></p><div id="pasteActions"><button id="pasteCancel">キャンセル</button><button id="pasteLoad" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>読み込む</button></div></dialog>
 <dialog id="paragraphDialog" aria-labelledby="paragraphTitle"><h2 id="paragraphTitle">段落を追加</h2><label id="paragraphPrompt" for="paragraphValue" class="dlgNote">選択した段落の直後に入れる文章</label><textarea id="paragraphValue" required></textarea><p id="paragraphError" class="msg" role="alert" hidden></p><div class="dlgActions"><button id="paragraphImage" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を挿入</button><button id="paragraphCancel" type="button">キャンセル</button><button id="paragraphAdd" type="button" class="primary">追加</button></div></dialog>
 <dialog id="directTextDialog" aria-labelledby="directTextTitle"><h2 id="directTextTitle">文章の直接編集</h2><p id="directTextHint" class="dlgNote">確定するまで資料は変わりません。</p><textarea id="directTextValue" aria-label="編集する文章" aria-describedby="directTextHint" spellcheck="false"></textarea><p id="directTextError" role="alert" hidden></p><div class="dlgActions"><button id="directTextCancel" type="button">キャンセル</button><button id="directTextApply" type="button" class="primary">確定</button></div></dialog>
@@ -884,8 +918,8 @@ function cancelText(){clearTimeout(textTimer);textTimer=null}
 function cancelCode(){clearTimeout(codeTimer);codeTimer=null}
 function nextGroup(kind){const now=Date.now();if(kind==='text'){if(textGroup===null||now-lastTextInput>1500)textGroup='text-'+(++groupCounter);lastTextInput=now;return textGroup}if(codeGroup===null||now-lastCodeInput>1500)codeGroup='code-'+(++groupCounter);lastCodeInput=now;return codeGroup}
 function syncCode(force=false){if(!force&&codeBase===source)return;const box=$('code'),next=normalizeText(source);if(box.value!==next){const a=box.selectionStart,b=box.selectionEnd;box.value=next;box.setSelectionRange(Math.min(a,next.length),Math.min(b,next.length))}codeBase=source}
-function scheduleText(){cancelText();if(editingBlocked()||pasteDialog.open||tableDirty()||tableComposing||designDirty()||!$('live').checked||!selected||!ready||pending||textComposing||codeDirty()||!textDirty())return;const target=selected,epoch=session,group=textGroup??nextGroup('text');textTimer=setTimeout(()=>{textTimer=null;if(selected===target&&session===epoch&&!textComposing&&$('live').checked)applyText(group)},400)}
-function scheduleCode(){cancelCode();if(editingBlocked()||pasteDialog.open||designDirty()||tableDirty()||tableComposing||!$('codeLive').checked||pending||codeComposing||textDirty()||!codeDirty())return;const base=source,group=codeGroup??nextGroup('code');codeTimer=setTimeout(()=>{codeTimer=null;if(source===base&&!codeComposing&&$('codeLive').checked)applyCode(group)},500)}
+function scheduleText(){cancelText();if(editingBlocked()||pasteDialog.open||$('helpDialog').open||tableDirty()||tableComposing||designDirty()||!$('live').checked||!selected||!ready||pending||textComposing||codeDirty()||!textDirty())return;const target=selected,epoch=session,group=textGroup??nextGroup('text');textTimer=setTimeout(()=>{textTimer=null;if(selected===target&&session===epoch&&!textComposing&&$('live').checked)applyText(group)},400)}
+function scheduleCode(){cancelCode();if(editingBlocked()||pasteDialog.open||$('helpDialog').open||designDirty()||tableDirty()||tableComposing||!$('codeLive').checked||pending||codeComposing||textDirty()||!codeDirty())return;const base=source,group=codeGroup??nextGroup('code');codeTimer=setTimeout(()=>{codeTimer=null;if(source===base&&!codeComposing&&$('codeLive').checked)applyCode(group)},500)}
 // Convert a normalized textarea position back to the original raw string. Preserve unchanged bytes/line endings.
 function rawOffset(raw,offset){let i=0,n=0;while(i<raw.length&&n<offset){if(raw[i]==='\r'&&raw[i+1]==='\n')i++;i++;n++}return i}
 function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';return raw.slice(0,a)+edited.slice(d.start,d.endB).replace(/\n/g,lineBreak)+raw.slice(b)}
@@ -6509,6 +6543,25 @@ $('imagePlacementFile').addEventListener('change',e=>{
  $('tableValue').addEventListener('compositionend',()=>{tableComposing=false;refreshEditState()});
  $('showCode').onclick=$('showElementCode').onclick=showSelectedCode;$('copyCode').onclick=copyCode;
 $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('redo');$('diff').onclick=showDiff;$('diffClose').onclick=()=>$('diffDialog').close();
+ // Help is part of this file; opening it never reloads the document or commits drafts.
+ const helpDialog=$('helpDialog');
+ $('helpOpen').onclick=()=>{
+  if(helpDialog.open||document.querySelector('dialog[open]'))return;
+  if(pending||pageRequest||modeRequest||resizeLoading||imageReadInProgress()||imagePlacement||directEdit||
+    referencePreview||textComposing||codeComposing||tableComposing||rangeColorComposing){
+   $('status').textContent='処理を完了するか範囲指定を取り消してからヘルプを開いてください。';return;
+  }
+  cancelText();cancelCode();
+  helpDialog.showModal();helpDialog.querySelector('.helpContent').scrollTop=0;
+  refreshSpaceControls();refreshDeleteControls();syncImagePlacementButton();syncResize();
+ };
+ $('helpClose').onclick=()=>helpDialog.close();
+ helpDialog.addEventListener('close',()=>{
+  if(helpDialog.open)return;
+  refreshSpaceControls();refreshDeleteControls();syncImagePlacementButton();syncResize();
+  $('helpOpen').focus();scheduleText();scheduleCode();
+ });
+
 // UI presentation layer: reflects editor state into attributes and styles only. It never changes source, history or the preview.
 const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:'見出し',h6:'見出し',p:'段落',li:'箇条書き',dt:'用語',dd:'説明',table:'表',tr:'行',td:'表のセル',th:'表の見出しセル',span:'文字',strong:'強調',b:'太字',em:'強調',i:'斜体',u:'下線',small:'小さい文字',label:'ラベル',blockquote:'引用',figcaption:'図の説明',caption:'表の題',div:'ブロック',section:'セクション',article:'記事',header:'ヘッダー',footer:'フッター',main:'本文',aside:'補足',figure:'図',img:'画像',hr:'区切り線'};
  function renderSelectionPath(){
