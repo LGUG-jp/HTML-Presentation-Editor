@@ -7213,9 +7213,73 @@ test('158 全画面の未反映入力保護・拒否時の復帰・スクロー�
   await history(page,0,0);
 });
 
+test('159 箇条書きの部分装飾・入れ子・マーカーの保護',async page=>{
+  const raw=html('<style>li {font:20px/1.5 monospace} #risk:has(span)::marker {color:red}'+
+   '#counter span {counter-increment:list-item 5}</style>'+
+   '<ul><li id="plain">before words after</li><li id="sibling">other item</li></ul>'+
+   '<ol start="3"><li id="outer">outer words after<ul><li id="inner"><strong>HEAD</strong> tail</li></ul></li>'+
+   '<li id="risk">before words after</li><li id="counter">before words after</li></ol>');
+  await paste(page,raw);
+  await dragFormatRange(page,['#plain',0,7],['#sibling',0,3]);
+  await status(page,'status',/同じひとまとまり/);
+  await history(page,0,0);
+  assert.equal(await source(page),raw);
+  await dragFormatRange(page,['#plain',0,7],['#plain',0,12]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await rangeButton(page,'font-style').click();
+  await expectRangeFormat(page,'font-style',true);
+  await rangeButton(page,'text-decoration-line').click();
+  await expectRangeFormat(page,'text-decoration-line',true);
+  await field(page,'fontColor').fill('#113366');
+  await click(page,'styleApply');
+  await history(page,4,0);
+  assert.deepEqual(await preview(page).locator('#plain > span').evaluate(el=>{
+    const css=getComputedStyle(el);
+    return [css.fontWeight,css.fontStyle,css.textDecorationLine,css.color];
+  }),['700','italic','underline','rgb(17, 51, 102)']);
+  await dragFormatRange(page,['#outer',0,6],['#outer',0,11]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await dragFormatRange(page,['#inner strong',0,1],['#inner strong',0,3]);
+  await expectRangeFormat(page,'font-weight',true);
+  await field(page,'fontColor').fill('#113366');
+  await click(page,'styleApply');
+  await history(page,6,0);
+  const edited=await source(page);
+  assert.match(edited,/<li id="plain">before <span style="[^"]+">words<\/span> after<\/li>/);
+  assert.match(edited,/<ol start="3"><li id="outer">outer <span style="[^"]+">words<\/span> after<ul><li id="inner"><strong>H<span style="[^"]+">EA<\/span>D<\/strong> tail<\/li><\/ul><\/li>/);
+  assert.ok(edited.includes('<li id="sibling">other item</li>'));
+  assert.doesNotMatch(edited,/data-hpe-|hpe-format-range/);
+  await click(page,'undo');
+  await history(page,5,1);
+  await click(page,'redo');
+  await history(page,6,0);
+  assert.equal(await source(page),edited);
+  for(const [selector,message] of [['#risk',/選択していない部分の表示が変わる/],['#counter',/指定した書式を選択範囲だけに適用できません/]]){
+    await dragFormatRange(page,[selector,0,7],[selector,0,12]);
+    await expectRangeFormat(page,'font-weight',false);
+    await rangeButton(page,'font-weight').click();
+    await status(page,'styleStatus',message);
+    await history(page,6,0);
+    assert.equal(await source(page),edited);
+    assert.equal(await preview(page).locator(selector+' span').count(),0);
+  }
+  const saved=await download(page,'pasted-edited.html');
+  assert.equal(saved.toString('utf8'),edited);
+  page.once('dialog',dialog=>dialog.accept());
+  await loadPayload(page,'list-format-saved.html',saved);
+  await history(page,0,0);
+  assert.equal(await preview(page).locator('#plain > span').textContent(),'words');
+  assert.equal(await preview(page).locator('#inner strong > span').textContent(),'EA');
+  assert.equal(await preview(page).locator('ol').getAttribute('start'),'3');
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

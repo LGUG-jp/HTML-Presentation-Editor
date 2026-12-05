@@ -1181,12 +1181,12 @@ function selectionKind(el){
   return Array.from(el.childNodes).flatMap((n,i)=>n.nodeType===3&&n.data.trim()?[i]:[]);
  }
  const blockTags=new Set('P H1 H2 H3 H4 H5 H6 LI DT DD BLOCKQUOTE FIGCAPTION CAPTION'.split(' '));
- const formatBlockSelector='p,h1,h2,h3,h4,h5,h6';
+ const formatBlockSelector='p,h1,h2,h3,h4,h5,h6,li';
  const formatInlineSelector='span,strong,em,b,i,u,s,small,mark,code,sub,sup,br';
  function blockKind(el,slots){
   if(!blockTags.has(el?.tagName))return false;
   if((slots??fragmentIndexes(el)).length)return true;
-  // Partial formatting can leave a paragraph with only decorated children.
+  // Partial formatting can leave a paragraph or list item with only decorated children.
   return !trusted&&el.matches(formatBlockSelector)&&el.closest('body')&&!el.closest(excluded+',svg,math')&&
    el.children.length>0&&el.textContent.trim()!==''&&Array.from(el.querySelectorAll('*')).every(child=>child.matches(formatInlineSelector));
  }
@@ -3532,7 +3532,7 @@ let insertionTarget=null,lastGuide='';
   // Read the native drag selection without making the slide editable. The
   // highlight stays visible across focus changes without adding elements.
   let formatPointer=null,skipFormatClick=false,pickedFormat=null,formatToken=0,formatSheet=null;
-  const formatBlock='p,h1,h2,h3,h4,h5,h6';
+  const formatBlock='p,h1,h2,h3,h4,h5,h6,li';
   const typography=('color font-family font-size font-weight font-style font-stretch font-variant font-kerning '+
    'font-feature-settings font-variation-settings font-optical-sizing letter-spacing word-spacing line-height '+
    'text-transform text-shadow white-space text-wrap-mode text-wrap-style text-emphasis-style direction writing-mode text-orientation '+
@@ -3540,7 +3540,8 @@ let insertionTarget=null,lastGuide='';
   const surroundingStyles=[...typography,...('display visibility position opacity filter clip-path transform '+
    'text-align text-align-last text-indent text-justify vertical-align text-decoration-line text-decoration-color text-decoration-style '+
    'background-color background-image -webkit-text-fill-color border-top-style border-right-style border-bottom-style border-left-style '+
-   'margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left overflow-x overflow-y').split(' ')];
+   'margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left overflow-x overflow-y '+
+    'list-style-type list-style-position list-style-image counter-increment counter-reset counter-set').split(' ')];
   const formatBoxProperties='width height min-width min-height max-width max-height top right bottom left'.split(' ');
   function formatStyleValue(style,property){
    // At zero width the stroke is invisible, even when currentColor changes.
@@ -3639,13 +3640,21 @@ let insertionTarget=null,lastGuide='';
      for(const property of surroundingStyles)properties.push(formatStyleValue(generated,property));
     }
    }
+   // A list marker can be restyled by a selector such as li:has(span)::marker,
+   // without changing the computed style of the list item itself.
+   if(el.localName==='li'||style.display.split(' ').includes('list-item')){
+    const marker=getComputedStyle(el,'::marker');
+    properties.push(marker.content,...surroundingStyles.map(property=>formatStyleValue(marker,property)));
+   }
    return properties.join('\n');
   }
   function neutralFormatSpan(span){
    const css=getComputedStyle(span);
    return css.display==='inline'&&css.position==='static'&&css.cssFloat==='none'&&css.opacity==='1'&&css.visibility==='visible'&&
     css.transform==='none'&&css.filter==='none'&&css.clipPath==='none'&&css.backgroundImage==='none'&&css.backgroundColor==='rgba(0, 0, 0, 0)'&&
-    css.verticalAlign==='baseline'&&css.boxShadow==='none'&&['top','right','bottom','left'].every(side=>
+    css.verticalAlign==='baseline'&&css.boxShadow==='none'&&
+    ['counter-increment','counter-reset','counter-set'].every(property=>css.getPropertyValue(property)==='none')&&
+    ['top','right','bottom','left'].every(side=>
      ['margin-'+side,'padding-'+side,'border-'+side+'-width'].every(property=>css.getPropertyValue(property)==='0px'))&&
     ['::before','::after'].every(pseudo=>['none','normal'].includes(getComputedStyle(span,pseudo).content));
   }
@@ -4787,7 +4796,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
   }
   if(d.kind==='range-invalid'){
    if(!draftDirty()&&!directEdit){
-    emptyNote='段落・見出し内の同じひとまとまりの文字を選んでください。';clearSelection(emptyNote);
+    emptyNote='段落・見出し・箇条書き内の同じひとまとまりの文字を選んでください。';clearSelection(emptyNote);
    }
    return;
   }
