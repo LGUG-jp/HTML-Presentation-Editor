@@ -771,7 +771,7 @@ SOFTWARE.
    <ol><li>［開く］からHTMLファイルを選ぶか、［貼り付け］からHTMLソースを読み込みます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>右の編集パネルで内容を変更します。文章はリアルタイム更新を利用でき、それ以外の入力は必要に応じて［反映］を押します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>段落を選んで［段落を追加］を押すと、その直後に文章を追加できます。［テキストを範囲指定］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>段落を選んで［段落を追加］を押すと、その直後に文章を追加できます。［テキストを範囲指定］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
    <ul><li>段落を選んで［画像を挿入］を押すと、その直後に画像を挿入できます。［画像を範囲指定］では画像ファイルを選び、ページ上で枠をドラッグします。PNG・JPEG・WebPに対応します。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
@@ -6757,10 +6757,11 @@ function currentValues(){
  if(!selStyle||selStyle.session!==session||!selected||selStyle.id!==selected.id)return null;const c=selStyle.style,o={},fs=parseFloat(c.fontSize);
  if(Number.isFinite(fs))o.fontSize=trimNum(fs);
  const fc=cssHex(c.color);if(fc)o.fontColor=fc;const bg=cssHex(c.backgroundColor);if(bg)o.bgColor=bg;
- const weight=Number(c.fontWeight);
- if(weight>=1&&weight<=1000)o.fontWeight=weight>=600?'bold':'normal';
- if(c.fontStyle==='normal')o.fontStyle='normal';
- else if(c.fontStyle==='italic'||/^oblique(?: |$)/.test(c.fontStyle))o.fontStyle='italic';
+ // Only an exact choice is cancellable. Medium/semibold/black and oblique
+ // must remain selectable as explicit normal/bold/italic changes.
+ if(c.fontWeight==='400'||c.fontWeight==='normal')o.fontWeight='normal';
+ else if(c.fontWeight==='700'||c.fontWeight==='bold')o.fontWeight='bold';
+ if(c.fontStyle==='normal'||c.fontStyle==='italic')o.fontStyle=c.fontStyle;
  const lines=c.textDecorationLine.split(' ');
  if(lines.includes('underline'))o.underline='underline';
  else if(lines.every(line=>['none','line-through','overline','blink','spelling-error','grammar-error'].includes(line)))o.underline='none';

@@ -3325,7 +3325,10 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
   assert.equal(await choice('fontWeight', 'bold').isDisabled(), true);
   const raw = html('<style>#title{font-weight:700;text-align:center;font-style:italic;text-decoration:underline line-through}</style>' +
     '<h1 id="title">書式の確認</h1><p id="rtl" dir="rtl">右から左へ</p>' +
-    '<p id="unknown" style="text-align:-webkit-center">揃えの選択肢にない段落</p>');
+    '<p id="unknown" style="text-align:-webkit-center">揃えの選択肢にない段落</p>'+
+    '<p id="medium" style="font-weight:500">中間の太さ</p>'+
+    '<p id="black" style="font-weight:900">非常に太い文字</p>'+
+    '<p id="oblique" style="font-style:oblique">斜めの文字</p>');
   await paste(page, raw);
   await pick(page, '#title', '書式の確認');
   await openStyleMore(page);
@@ -3404,6 +3407,30 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
   await pick(page, '#title', '書式の確認');
   assert.equal(await state('textAlign', 'right'), 'current');
   assert.deepEqual(await download(page, 'pasted_編集済.html'), Buffer.from(edited));
+
+  // A nearby CSS value is not the exact current choice: explicit normalization
+  // must still be possible without selecting the opposite value first.
+  for (const [selector, label, id, value, property, before, after] of [
+    ['#medium', '中間の太さ', 'fontWeight', 'normal', 'fontWeight', '500', '400'],
+    ['#black', '非常に太い文字', 'fontWeight', 'bold', 'fontWeight', '900', '700'],
+    ['#oblique', '斜めの文字', 'fontStyle', 'italic', 'fontStyle', 'oblique', 'italic'],
+  ]) {
+    await pick(page, selector, label);
+    if (id === 'fontStyle') await openStyleMore(page);
+    const actual = () => preview(page).locator(selector).evaluate((el, prop) => getComputedStyle(el)[prop], property);
+    assert.equal(await actual(), before);
+    assert.equal(await field(page, id+'Now').innerText(), '現在値不明');
+    assert.equal(await field(page, id+'Seg').getByRole('button', {pressed:true}).count(), 0);
+    const beforeSource = await source(page);
+    await choice(id, value).click();
+    assert.equal(await state(id, value), 'pending');
+    assert.equal(await source(page), beforeSource);
+    await click(page, 'styleApply');
+    await status(page, 'styleStatus', /デザインを反映しました/);
+    assert.equal(await actual(), after);
+    assert.equal(await state(id, value), 'current');
+    assert.equal(await field(page, 'styleApply').isDisabled(), true);
+  }
 });
 
 test('79 B-1 表・セルの札と表の点線・倍率・保存に混入しない', async (page) => {
