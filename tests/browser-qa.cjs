@@ -229,7 +229,7 @@ test('175 オフラインヘルプ・未反映の文章と選択・履歴の維�
   const editState=await field(page,'editState').innerText();
   const rendered=await renderSource(page);
   await click(page,'helpOpen');
-  const dialog=page.getByRole('dialog',{name:'ヘルプ',exact:true});
+  const dialog=page.getByRole('dialog',{name:'ヘルプ・使い方',exact:true});
   assert.equal(await dialog.isVisible(),true);
   assert.equal(await dialog.getByRole('heading',{name:'基本の使い方'}).count(),1);
   assert.equal(await dialog.getByRole('heading',{name:'対応範囲と利用上の注意'}).count(),1);
@@ -252,6 +252,23 @@ test('175 オフラインヘルプ・未反映の文章と選択・履歴の維�
   await status(page,'status',/^反映しました。/);
   assert.equal(await source(page),raw.replace('ヘルプの確認','未反映の文章'));
   await history(page,1,0);
+  await pick(page,'#help-target','未反映の文章');
+  const edited=await source(page);
+  await click(page,'helpOpen');
+  let downloaded=false;
+  const onDownload=()=>{downloaded=true};
+  page.on('download',onDownload);
+  try{
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Control+s');
+    await delay(200);
+    assert.equal(downloaded,false);
+    assert.equal(await source(page),edited);
+    await history(page,1,0);
+  }finally{page.off('download',onDownload)}
+  await click(page,'helpClose');
+  await until(async()=>assert.equal(await dialog.isVisible(),false));
   await click(page,'undo');
   await until(async()=>assert.equal(await source(page),raw));
   await history(page,0,1);

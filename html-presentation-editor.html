@@ -548,7 +548,7 @@ SOFTWARE.
   <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden></div>
   <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
   <button id="helpOpen" type="button" title="ヘルプ・使い方" aria-label="ヘルプ" aria-haspopup="dialog" aria-controls="helpDialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.8 9a2.3 2.3 0 1 1 3.6 1.9c-.9.6-1.4 1.1-1.4 2.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg><span class="lbl">ヘルプ</span></button>
-   <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><span class="menuWrap"><button id="moreButton" class="icon" title="その他の操作（原本に戻す）" aria-label="その他の操作" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button><div id="moreMenu" class="menu" role="menu" aria-label="その他の操作" hidden><button id="reset" class="danger" role="menuitem" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>原本に戻す<span class="menuNote">元に戻すで復元できます</span></button></div></span></div>
+  <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><span class="menuWrap"><button id="moreButton" class="icon" title="その他の操作（原本に戻す）" aria-label="その他の操作" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button><div id="moreMenu" class="menu" role="menu" aria-label="その他の操作" hidden><button id="reset" class="danger" role="menuitem" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>原本に戻す<span class="menuNote">元に戻すで復元できます</span></button></div></span></div>
   <span class="grow"></span>
   <div class="seg" role="group" aria-label="資料のJavaScript" title="資料のJavaScript。通常は停止。信頼できる資料だけ実行してください。"><span class="segLabel" aria-hidden="true">資料のJS</span><button id="safe" aria-pressed="true" title="通常編集（資料のJSを停止）"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="lbl">停止</span></button><button id="trusted" aria-pressed="false" title="資料のJSを実行（信頼できる資料のみ）"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">実行</span></button></div>
   <div class="group" role="group" aria-label="表示"><button id="codeToggle" class="icon ghost" aria-pressed="false" aria-controls="codePanel" title="HTMLソース欄を開く・閉じる" aria-label="HTMLソース欄"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="panelToggle" class="icon ghost tgl" aria-pressed="true" aria-controls="inspector" title="編集パネルを開く・閉じる" aria-label="編集パネル"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg><span class="pendDot" title="未反映の入力があります"></span></button></div>
@@ -774,23 +774,26 @@ SOFTWARE.
 </main>
 <footer><p id="status" role="status" aria-live="polite">準備中</p><p id="editState" aria-live="polite"></p><span class="jsChip" title="資料のJavaScriptの状態"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="off">JS停止中</span><span class="on">JS実行中</span></span></footer>
 <dialog id="helpDialog" aria-labelledby="helpTitle">
- <div class="helpHead"><h2 id="helpTitle">ヘルプ</h2><button id="helpClose" type="button" autofocus>閉じる</button></div>
+ <div class="helpHead"><h2 id="helpTitle">ヘルプ・使い方</h2><button id="helpClose" type="button" autofocus>閉じる</button></div>
  <div class="helpContent" tabindex="0" role="region" aria-label="使い方と注意事項">
-  <p class="helpNotice">HTML資料の文章や見た目を、元の構造をできる限り保って編集するためのアプリです。発表用のアプリではありません。</p>
+  <p class="helpNotice">AIなどで作成したHTML資料の文章や見た目を、元の構造をできるだけ保ちながら修正できます。</p>
   <section aria-labelledby="helpStart"><h3 id="helpStart">基本の使い方</h3>
-   <ol><li>［開く］からHTMLファイルを選ぶか、［貼り付け］からHTMLソースを読み込みます。</li><li>プレビューで編集したい文章・画像・表などをクリックします。</li><li>右の設定パネルで内容を変更し、必要に応じて［反映］を押します。未反映の入力は保存前に反映してください。</li><li>［差分］や全画面プレビュー（参考表示）で確認し、ヘッダーの保存ボタンで別ファイルとして保存します。原本は上書きしません。</li></ol>
+   <ol><li>［開く］からHTMLファイルを選ぶか、［貼り付け］からHTMLソースを読み込みます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>右の編集パネルで内容を変更します。文章はリアルタイム更新を利用でき、それ以外の入力は必要に応じて［反映］を押します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>文章をクリックして設定パネルで編集します。対応する文章はダブルクリックで直接編集することもできます。</li><li>文字の大きさ・色・揃えなどを変更できます。対応する文字範囲をドラッグで選択すると、その部分の書式を変更できます。</li><li>［段落を追加］で段落の直後に文章を追加できます。［テキストを範囲指定］では配置する場所をドラッグで指定します。</li></ul>
+   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>文字の大きさ・色・揃えなどを変更できます。段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>段落を選んで［段落を追加］を押すと、その直後に文章を追加できます。［テキストを範囲指定］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
-   <ul><li>画像は段落の直後に挿入するか、［画像を範囲指定］で配置する場所をドラッグします。PNG・JPEG・WebPに対応します。</li><li>画像の貼り付け（Ctrl+V）やドラッグ＆ドロップにも対応します。画像を選択すると差し替えやサイズ調整ができます。</li><li>対応する画像・文章はドラッグで移動できます。［段落の後に空白］で間隔を調整できます。</li><li>対応するオブジェクトの削除では、位置を維持するための空白が残る場合があります。既存スペースの選択・サイズ変更・削除もできます。</li></ul>
+   <ul><li>段落を選んで［画像を挿入］を押すと、その直後に画像を挿入できます。［画像を範囲指定］では画像ファイルを選び、ページ上で枠をドラッグします。PNG・JPEG・WebPに対応します。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
+  </section>
+  <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
+   <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>対応する表ではセルの文章や罫線、行・列、表の大きさを編集できます。編集パネルに表示される操作を利用してください。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
   </section>
   <section aria-labelledby="helpKeys"><h3 id="helpKeys">履歴・キー操作</h3>
-   <ul><li><kbd>Ctrl</kbd>+<kbd>Z</kbd>：元に戻す／<kbd>Ctrl</kbd>+<kbd>Y</kbd>：やり直す（履歴は20回まで）</li><li><kbd>Ctrl</kbd>+<kbd>S</kbd>：保存。プレビュー内から効かない場合は、編集欄などにフォーカスを移してから操作してください。</li><li><kbd>Esc</kbd>：範囲指定の取消やダイアログの閉じる操作。</li><li>入力欄ではブラウザー標準のキー操作が優先される場合があります。</li></ul>
+   <ul><li><kbd>Ctrl</kbd>+<kbd>Z</kbd>：元に戻す／<kbd>Ctrl</kbd>+<kbd>Y</kbd>：やり直す。履歴は最大20件で、変更量によっては少なくなります。</li><li><kbd>Ctrl</kbd>+<kbd>S</kbd>：保存。プレビュー内から効かない場合は、編集欄などにフォーカスを移してから操作してください。</li><li><kbd>Esc</kbd>：範囲指定や文章の直接編集を取り消す、またはヘルプを閉じる。</li><li>入力欄ではブラウザー標準のキー操作が優先される場合があります。</li></ul>
   </section>
   <section aria-labelledby="helpLimits"><h3 id="helpLimits">対応範囲と利用上の注意</h3>
-   <ul><li>UTF-8の自己完結型HTMLを対象にしています。外部の画像・フォント・スクリプトなどは読み込めない場合があります。</li><li>任意の複雑なHTMLへの完全対応を保証するものではありません。元の構造や動的な演出によって、編集できない箇所や表示差が生じる場合があります。</li><li>資料のJavaScriptは通常は停止しています。信頼できる資料で必要なときだけ実行してください。</li><li>保存したHTMLはブラウザーで開き直し、表示や内容を確認してから利用してください。</li></ul>
+   <ul><li>Windows版Chrome・Edgeでの利用を想定しています。UTF-8のHTMLを対象とし、CSS・画像・フォントなどはHTML内に含めてください。外部ファイルやCDNへの参照は通常の編集プレビューでは利用できません。</li><li>任意の複雑なHTMLへの完全対応を保証するものではありません。元の構造や配置を維持できないと判断した場合は、編集を中止することがあります。</li><li>資料のJavaScriptは通常は停止しています。信頼できる資料で必要なときだけ［実行］してください。実行時の通信・画面遷移・無限ループを完全には防止できません。</li><li>保存したHTMLは信頼できる資料に限りブラウザーで開き直し、表示や内容を確認してから利用してください。</li></ul>
   </section>
  </div>
 </dialog>
@@ -6547,7 +6550,7 @@ $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('red
  const helpDialog=$('helpDialog');
  $('helpOpen').onclick=()=>{
   if(helpDialog.open||document.querySelector('dialog[open]'))return;
-  if(pending||pageRequest||modeRequest||resizeLoading||imageReadInProgress()||imagePlacement||directEdit||
+  if(pending||pageRequest||(modeRequest&&modeRequest.timer!==null)||resizeLoading||imageReadInProgress()||imagePlacement||directEdit||
     referencePreview||textComposing||codeComposing||tableComposing||rangeColorComposing){
    $('status').textContent='処理を完了するか範囲指定を取り消してからヘルプを開いてください。';return;
   }
