@@ -7135,7 +7135,8 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
   await history(page,0,0);
 
   const wide=deck.replace('width:1600px;height:900px','width:5120px;height:2880px')
-    .replace('</style>','html,body{overflow:hidden}#deck > :nth-child(2){width:18000px;height:10125px}</style>');
+    .replace('</style>','html,body{overflow:hidden}#deck > :nth-child(2){width:18000px;height:10125px}'+
+      '#deck > :last-child{position:relative;left:10vw}</style>');
   await paste(page,wide);
   await field(page,'zoomLevel').selectOption('0.5');
   await click(page,'fullscreenOpen');
@@ -7148,9 +7149,12 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
   const dimensions=await field(page,'preview').evaluate(el=>[el.clientWidth,el.clientHeight]);
   assert.ok(dimensions.every(n=>n<=8192));
   assert.ok(dimensions[0]*dimensions[1]<=32*1024*1024);
+  await field(page,'pageNext').press('Enter');
+  await staticPage(page,3,3);
+  await status(page,'referenceFitNotice',/資料のレイアウトにより、ページ全体が画面内に収まりません/);
   await click(page,'fullscreenExit');
   await fullscreenState(page,false);
-  await staticPage(page,2,3);
+  await staticPage(page,3,3);
   assert.equal(await field(page,'zoomLevel').inputValue(),'0.5');
   assert.equal(await source(page),wide);
   await history(page,0,0);
