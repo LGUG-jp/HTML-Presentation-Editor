@@ -260,7 +260,7 @@ test('02 HTML貼り付け・Markdownフェンス・履歴初期化', async (page
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
   assert.equal(await field(page, 'codeLive').isChecked(), false);
-  const saved = await download(page, 'pasted-編集済み.html');
+  const saved = await download(page, 'pasted_ 編集済.html');
   assert.deepEqual(saved, Buffer.from(raw));
 });
 
@@ -674,7 +674,7 @@ test('17 保存・再読込・BOMとCRLF・原本のバイト維持', async (pag
   const originalPath = path.join(tmp, 'encoding.html');
   await fs.writeFile(originalPath, bytes);
   await openFile(page, originalPath);
-  const identical = await download(page, 'encoding-編集済み.html');
+  const identical = await download(page, 'encoding_ 編集済.html');
   assert.deepEqual(identical, bytes);
   await pick(page, 'h1', '業務改善');
   await manualText(page, '保存した見出し');
@@ -686,14 +686,14 @@ test('17 保存・再読込・BOMとCRLF・原本のバイト維持', async (pag
   await code.fill((await code.inputValue()).replace('</title>', '（確認）</title>\n<!-- 保存検証 -->'));
   await click(page, 'codeApply');
   await ready(page);
-  const result = await download(page, 'encoding-編集済み.html');
+  const result = await download(page, 'encoding_ 編集済.html');
   const expected = '\uFEFF' + body
     .replace('<h1>業務改善</h1>', '<h1 style="font-size: 26px;">保存した見出し</h1>')
     .replace('</title>', '（確認）</title>\r\n<!-- 保存検証 -->');
   assert.deepEqual(result, Buffer.from(expected));
   assert.deepEqual(await fs.readFile(originalPath), bytes);
   assert.doesNotMatch(result.toString(), /data-hpe-|Content-Security-Policy|scroll-position/);
-  const savedPath = path.join(tmp, 'encoding-編集済み.html');
+  const savedPath = path.join(tmp, 'encoding_ 編集済.html');
   await fs.writeFile(savedPath, result);
   const standalone = await page.context().newPage();
   try {
@@ -705,7 +705,7 @@ test('17 保存・再読込・BOMとCRLF・原本のバイト維持', async (pag
     await standalone.close();
   }
   await Promise.all([answer(page, true, /破棄/), openFile(page, savedPath)]);
-  await status(page, 'fileName', /^encoding-編集済み.html$/);
+  await status(page, 'fileName', /^encoding_ 編集済.html$/);
   assert.equal(await source(page), expected);
   await history(page, 0, 0);
   assert.equal(await preview(page).locator('h1').evaluate((el) => getComputedStyle(el).fontSize), '26px');
@@ -1007,7 +1007,7 @@ test('26 長い埋め込み画像の開始タグ・BOM/CRLF・保存の同一性
   assert.equal(await field(page, 'stylePanel').isVisible(), false);
   await click(page, 'showElementCode');
   assert.equal(await field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), tag.replace(/\r\n/g, '\n'));
-  assert.deepEqual(await download(page, 'image-編集済み.html'), Buffer.from(raw));
+  assert.deepEqual(await download(page, 'image_ 編集済.html'), Buffer.from(raw));
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
 });
@@ -1102,7 +1102,7 @@ test('28 箱のデザインと寸法・保存バイト・表示位置と履歴',
     assert.equal(await source(page), expected);
     await until(async () => assert.deepEqual(await position(), [300, 50, 32]));
   }
-  assert.deepEqual(await download(page, 'box-編集済み.html'), Buffer.from(edited));
+  assert.deepEqual(await download(page, 'box_ 編集済.html'), Buffer.from(edited));
   await pick(page, '#title', '元の文章');
   await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).last().click();
   await status(page, 'selKindText', /ブロック/);
@@ -1235,7 +1235,7 @@ test('31 画像の差し替え・比率を維持した幅と高さ・保存と�
     assert.equal(await source(page), expected);
     await until(async () => assert.equal(await position(), 230));
   }
-  assert.deepEqual(await download(page, 'images-編集済み.html'), Buffer.from(second));
+  assert.deepEqual(await download(page, 'images_ 編集済.html'), Buffer.from(second));
 });
 
 test('32 画像形式・デコード' + (smoke ? '' : '・埋め込み後の容量上限'), async (page) => {
@@ -1379,9 +1379,9 @@ test('34 表の行・列を変更し保存とUndo/Redoを照合', async (page, t
   assert.deepEqual(await pos(), [0, 40, 6, 120]);
   assert.equal(await field(page, 'zoomLevel').inputValue(), '1.25');
   await history(page, 3, 0);
-  const saved = await download(page, 'table-編集済み.html');
+  const saved = await download(page, 'table_ 編集済.html');
   assert.deepEqual(saved, Buffer.from(withColumn));
-  const savedPath = path.join(tmp, 'table-編集済み.html');
+  const savedPath = path.join(tmp, 'table_ 編集済.html');
   await fs.writeFile(savedPath, saved);
   const standalone = await page.context().newPage();
   try {
@@ -1575,7 +1575,7 @@ test('37 一般要素の枠線・下辺のみ・対象外ソースと履歴', as
   assert.equal(await source(page), edited);
   await click(page, 'redo'); await ready(page);
   assert.equal(await source(page), removed);
-  assert.deepEqual(await download(page, 'borders-編集済み.html'), Buffer.from(removed));
+  assert.deepEqual(await download(page, 'borders_ 編集済.html'), Buffer.from(removed));
 
   await pick(page, '#title', '見出し');
   if (!(await field(page, 'borderAll').isVisible())) await field(page, 'borderLayout').locator('summary').click();
@@ -1629,7 +1629,7 @@ test('39 セル罫線・隣接セル維持・履歴と保存', async (page) => {
   await history(page,1,0);
   await click(page,'undo');await ready(page);assert.equal(await source(page),raw);
   await click(page,'redo');await ready(page);assert.equal(await source(page),expected);
-  assert.deepEqual(await download(page,'cell-border-編集済み.html'),Buffer.from(expected));
+  assert.deepEqual(await download(page,'cell-border_ 編集済.html'),Buffer.from(expected));
 });
 
 test('40 表全体・外枠と内側の境界・一括Undo', async (page) => {
@@ -1672,7 +1672,7 @@ test('41 区切り線の追加・削除・元ソース保持', async (page) => {
   assert.equal(await source(page),first);await history(page,3,0);
   await click(page,'undo');await ready(page);assert.equal(await source(page),second);
   await click(page,'redo');await ready(page);assert.equal(await source(page),first);
-  assert.deepEqual(await download(page,'line-編集済み.html'),Buffer.from(first));
+  assert.deepEqual(await download(page,'line_ 編集済.html'),Buffer.from(first));
 });
 
 test('42 罫線・区切り線の拒否と正本保護', async (page) => {
@@ -1697,7 +1697,7 @@ test('43 改行で囲まれた区切り線の削除・曖昧な挿入の拒否',
   await status(page, 'status', /区切り線を反映しました/);
   const expected = raw.replace(divider, '');
   assert.equal(await source(page), expected);
-  assert.deepEqual(await download(page, 'spaced-divider-編集済み.html'), Buffer.from(expected));
+  assert.deepEqual(await download(page, 'spaced-divider_ 編集済.html'), Buffer.from(expected));
   await history(page, 1, 0);
   await click(page, 'undo');
   await ready(page);
@@ -1858,7 +1858,7 @@ test('46 装飾前後の文章を独立編集・装飾と保存バイトの保�
   await history(page,3,0);
   await click(page,'undo');await ready(page);assert.equal(await source(page),second);
   await click(page,'redo');await ready(page);assert.equal(await source(page),third);
-  assert.deepEqual(await download(page,'mixed-編集済み.html'),Buffer.from(third));
+  assert.deepEqual(await download(page,'mixed_ 編集済.html'),Buffer.from(third));
   assert.doesNotMatch(await source(page),/data-hpe-|hpe-mark|HPE_FRAGMENT_/);
 });
 
@@ -2024,7 +2024,7 @@ test('51 改行文字参照を含む文章の選択・元ソース移動・保�
   await manualText(page, '  A\nB < 修正  ');
   const expected = raw.replace(previous, '  A\nB &lt; 修正  ');
   assert.equal(await source(page), expected);
-  assert.deepEqual(await download(page, 'mixed-cr-編集済み.html'), Buffer.from(expected));
+  assert.deepEqual(await download(page, 'mixed-cr_ 編集済.html'), Buffer.from(expected));
 
   await pickFragment(page, '#mixed', 2, ' \n後ろ');
   await field(page, 'value').fill('前と別の修正');
@@ -2136,8 +2136,8 @@ test('52 キー操作・保存の抑止・入力欄の標準動作・反映ボ�
   await field(page, 'diff').focus();
   const event = page.waitForEvent('download');
   await page.keyboard.press('Control+s');
-  assert.equal((await event).suggestedFilename(), 'pasted-編集済み.html');
-  await status(page, 'status', /「pasted-編集済み\.html」として保存を開始しました/);
+  assert.equal((await event).suggestedFilename(), 'pasted_ 編集済.html');
+  await status(page, 'status', /「pasted_ 編集済\.html」として保存を開始しました/);
   // Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z outside text fields move through the history.
   await field(page, 'diff').focus();
   await page.keyboard.press('Control+z');
@@ -2403,9 +2403,9 @@ test('57 段落全体の選択・文字と枠線・保存バイト・履歴', as
   await history(page, 0, 1);
   await click(page, 'redo'); await ready(page);
   assert.equal(await source(page), expected);
-  const saved = await download(page, 'paragraph-編集済み.html');
+  const saved = await download(page, 'paragraph_ 編集済.html');
   assert.deepEqual(saved, Buffer.from(expected));
-  await Promise.all([answer(page, true, /原本との差分や未反映の入力/), loadPayload(page, 'paragraph-編集済み.html', saved)]);
+  await Promise.all([answer(page, true, /原本との差分や未反映の入力/), loadPayload(page, 'paragraph_ 編集済.html', saved)]);
   await field(page, 'zoomLevel').selectOption('1');
   await pick(page, '#lead strong', '待ち時間を半減');
   await status(page, 'selKindText', /強調（strong）/);
@@ -2465,7 +2465,7 @@ test('58 段落と部分文章の連続編集・既存styleの表記・子要素
     return [c.fontWeight, c.fontStyle, c.textDecorationLine, c.lineHeight, c.backgroundColor, c.opacity, c.borderRadius];
   }), ['700', 'italic', 'underline', '48px', 'rgb(255, 238, 221)', '0.8', '6px']);
   await history(page, 7, 0);
-  assert.deepEqual(await download(page, 'pasted-編集済み.html'), Buffer.from(expected));
+  assert.deepEqual(await download(page, 'pasted_ 編集済.html'), Buffer.from(expected));
 });
 
 test('59 段落の厳密照合・拒否後の原本と履歴・直接クリックと資料JS', async (page) => {
@@ -2574,7 +2574,7 @@ test('60 段落の前後に区切り線・挿入バイト・曖昧な位置と�
   await pick(page, '#item em', '強調');
   await chooseBlock(page, '箇条書き', 'li');
   assert.equal(await field(page, 'linePanel').isVisible(), false);
-  assert.deepEqual(await download(page, 'block-line-編集済み.html'), Buffer.from(after));
+  assert.deepEqual(await download(page, 'block-line_ 編集済.html'), Buffer.from(after));
   await history(page, 2, 0);
 });
 
@@ -2625,7 +2625,7 @@ test('61 F1対象タグ・対象外の既存操作・開始タグの拒否', asy
   await field(page, 'fontSize').fill('31'); await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
   const expected = raw.replace('<strong>重要なお知らせ', '<strong style="font-size: 31px;">重要なお知らせ');
-  assert.deepEqual(await download(page, 'pasted-編集済み.html'), Buffer.from(expected));
+  assert.deepEqual(await download(page, 'pasted_ 編集済.html'), Buffer.from(expected));
   await history(page, 1, 0);
 });
 
@@ -2648,7 +2648,7 @@ test('62 表の寸法入力・ソース保全・履歴・保存', async (page) =
   await status(page, 'status', /表のサイズを反映しました/);
   assert.equal(await source(page), expected);
   await history(page, 1, 0);
-  assert.deepEqual(await download(page, 'table-size-編集済み.html'), Buffer.from(expected));
+  assert.deepEqual(await download(page, 'table-size_ 編集済.html'), Buffer.from(expected));
   await click(page, 'undo'); await history(page, 0, 1); assert.equal(await source(page), raw);
   await ready(page);
   await click(page, 'redo'); await history(page, 1, 0); assert.equal(await source(page), expected);
@@ -3049,10 +3049,10 @@ test('72 保存・Undo/Redoとの競合、BOM/CRLF・他のバイト・別名保
   await ready(page);
   assert.equal(await source(page), expected);
   await history(page, 1, 0);
-  const bytes = await download(page, 'table-drag-編集済み.html');
+  const bytes = await download(page, 'table-drag_ 編集済.html');
   assert.deepEqual(bytes, Buffer.from(expected));
   page.once('dialog', dialog => dialog.accept());
-  await loadPayload(page, 'table-drag-編集済み.html', bytes);
+  await loadPayload(page, 'table-drag_ 編集済.html', bytes);
   assert.equal(await source(page), expected);
   await selectResizeTable(page);
   await status(page, 'tableSizeCurrent', /CSS計算値：212 × 104 px/);
@@ -3326,7 +3326,7 @@ test('79 B-1 表・セルの札と表の点線・倍率・保存に混入しな�
   await pick(page, '#title', '業務改善報告');
   await until(async () => { const m = await marks(); assert.equal(m.label, null); assert.equal(m.ctx, null); });
   // Saved bytes are the source: nothing of the marks leaks in.
-  const saved = await download(page, 'pasted-編集済み.html');
+  const saved = await download(page, 'pasted_ 編集済.html');
   assert.equal(saved.toString('utf8'), raw);
   assert.doesNotMatch(saved.toString('utf8'), /hpe-|表のセル/);
 });
@@ -3502,9 +3502,9 @@ test('82 CSS埋め込み画像・フォント・文書内参照と保存原本',
   await field(page, 'value').fill('編集後');
   await click(page, 'apply');
   await until(async () => assert.equal(await doc.locator('#heading').innerText(), '編集後'));
-  const saved = await download(page, 'self-contained-編集済み.html');
+  const saved = await download(page, 'self-contained_ 編集済.html');
   assert.deepEqual(saved, Buffer.from(raw.replace('編集前', '編集後')));
-  const output = path.join(tmp, 'self-contained-編集済み.html');
+  const output = path.join(tmp, 'self-contained_ 編集済.html');
   await fs.writeFile(output, saved);
   const directlyOpened = await page.context().newPage();
   try {
@@ -3618,14 +3618,14 @@ test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と
   await click(page,'redo');
   await ready(page);
   await history(page,1,0);
-  assert.deepEqual(await download(page,'boundary-編集済み.html'),Buffer.from(exact.replace('編集前','済')));
+  assert.deepEqual(await download(page,'boundary_ 編集済.html'),Buffer.from(exact.replace('編集前','済')));
   await preview(page).locator('#cell').click();
   await status(page,'tablePosition', /1行目・1列目/);
   await field(page,'tableValue').fill('表');
   await click(page,'tableApply');
   await tableApplied(page);
   await history(page,2,0);
-  assert.deepEqual(await download(page,'boundary-編集済み.html'),Buffer.from(exact.replace('編集前','済').replace('id="cell"></td>','id="cell">表</td>')));
+  assert.deepEqual(await download(page,'boundary_ 編集済.html'),Buffer.from(exact.replace('編集前','済').replace('id="cell"></td>','id="cell">表</td>')));
   const editedHeap = await heap();
   const historySize = await page.evaluate(() => editHistory.state().bytes);
   assert.ok(historySize > 0 && historySize < 4096);
@@ -3657,7 +3657,7 @@ test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と
   await click(page,'codeApply');
   await status(page,'codeStatus', /コードを反映しました/);
   await history(page,1,0);
-  assert.deepEqual(await download(page,'pasted-編集済み.html'),Buffer.from(boundaryEdit));
+  assert.deepEqual(await download(page,'pasted_ 編集済.html'),Buffer.from(boundaryEdit));
   console.log('  20MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
 });
 
@@ -3684,7 +3684,7 @@ test('85 タグ省略HTMLの入力経路・非HTML拒否', async (page) => {
   for (const [i,raw] of variants.entries()) {
     await loadPayload(page,'optional-'+i+'.html',raw);
     assert.equal(await source(page),raw);
-    assert.deepEqual(await download(page,'optional-'+i+'-編集済み.html'),Buffer.from(raw));
+    assert.deepEqual(await download(page,'optional-'+i+'_ 編集済.html'),Buffer.from(raw));
   }
   await paste(page,'\x60\x60\x60html\n'+optionalFixture+'\n\x60\x60\x60');
   assert.equal(await source(page),optionalFixture);
@@ -3727,7 +3727,7 @@ test('85 タグ省略HTMLの入力経路・非HTML拒否', async (page) => {
 test('86 省略HTMLの編集・保存バイト・履歴', async (page) => {
   const raw = '\uFEFF'+optionalFixture.replace(/\n/g,'\r\n');
   await loadPayload(page,'optional-edit.html',raw);
-  assert.deepEqual(await download(page,'optional-edit-編集済み.html'),Buffer.from(raw));
+  assert.deepEqual(await download(page,'optional-edit_ 編集済.html'),Buffer.from(raw));
   await pick(page,'#heading','同じ文章');
   await manualMode(page);
   await manualText(page,'更新した文章');
@@ -3771,7 +3771,7 @@ test('86 省略HTMLの編集・保存バイト・履歴', async (page) => {
   await click(page,'diff');
   assert.match(await field(page,'diffAfter').innerText(),/更新した文章/);
   await click(page,'diffClose');
-  const saved=await download(page,'optional-edit-編集済み.html');
+  const saved=await download(page,'optional-edit_ 編集済.html');
   assert.deepEqual(saved,Buffer.from(afterImage));
   assert.doesNotMatch(afterImage,/<(?:!doctype|html|head|body|tbody)(?:\s|>)/i);
   await Promise.all([answer(page,true,/破棄/),loadPayload(page,'optional-saved.html',saved)]);
@@ -3796,7 +3796,7 @@ test('87 文書モード・注意表示・別名保存後の直接表示', async
     assert.equal(await (await frame(page)).evaluate(()=>document.compatMode),'CSS1Compat');
     assert.equal(/互換モード|旧式のDOCTYPE/.test(await field(page,'notice').textContent()),warning);
     const width=await preview(page).locator('#probe').evaluate(el=>el.getBoundingClientRect().width);
-    const saved=await download(page,'mode-'+i+'-編集済み.html');
+    const saved=await download(page,'mode-'+i+'_ 編集済.html');
     assert.deepEqual(saved,Buffer.from(raw));
     const target=path.join(tmp,'mode-'+i+'.html');
     await fs.writeFile(target,saved);
@@ -3973,7 +3973,7 @@ test('90 JS実行時の原本照合・後続ページ編集と保存',async page
   assert.equal(await source(page),expected);
   await history(page,1,0);
   await interaction(page,'operate');
-  assert.deepEqual(await download(page,'preview-interaction-demo-編集済み.html'),Buffer.from(expected));
+  assert.deepEqual(await download(page,'preview-interaction-demo_ 編集済.html'),Buffer.from(expected));
   assert.equal(await source(page),expected);await history(page,1,0);
   await interaction(page,'edit');
   assert.equal(await field(page,'value').isDisabled(),true);
@@ -4060,7 +4060,7 @@ test('92 静的ページ認識・前次移動・CSSOMと非対応資料',async p
   assert.equal(await field(page,'pageNext').isDisabled(),true);
   await click(page,'pagePrev');await staticPage(page,2,3);
   assert.equal(await source(page),raw);await history(page,0,0);
-  assert.deepEqual(await download(page,'pasted-編集済み.html'),Buffer.from(raw));
+  assert.deepEqual(await download(page,'pasted_ 編集済.html'),Buffer.from(raw));
   // A source-defined initial active page is respected; no class is rewritten.
   const active=raw.replace('<section class="slide"><p id="p2">','<section class="slide on"><p id="p2">');
   await paste(page,active);await staticPage(page,2,3);
@@ -4126,7 +4126,7 @@ test('93 後続静的ページの文章・画像・箱・表・区切り線・�
   await click(page,'redo');await staticPage(page,2,3);assert.equal(await source(page),final);
   await click(page,'pageNext');await staticPage(page,3,3);
   await click(page,'pagePrev');await staticPage(page,2,3);await history(page,6,0);
-  assert.deepEqual(await download(page,'pasted-編集済み.html'),Buffer.from(final));
+  assert.deepEqual(await download(page,'pasted_ 編集済.html'),Buffer.from(final));
   assert.doesNotMatch(final,/data-hpe-/);
 });
 
@@ -4228,7 +4228,7 @@ test('95 資料右下のページ送りと倍率操作の非重複',async page=>
   assert.equal(await reachable(page,'panelTab'),true);
   await click(page,'panelTab');await separated();
   assert.equal(await source(page),raw);await history(page,0,0);
-  assert.deepEqual(await download(page,'zoom-overlap-demo-編集済み.html'),Buffer.from(raw));
+  assert.deepEqual(await download(page,'zoom-overlap-demo_ 編集済.html'),Buffer.from(raw));
 });
 
 async function chooseInsertedImage(page, buffer, name = 'new.png') {
@@ -4280,9 +4280,9 @@ test('96 後続ページの段落直後への画像挿入・自動選択・履�
     await staticPage(page, 2, 3);
     assert.equal(await source(page), expected);
   }
-  const saved = await download(page, 'insert-image-編集済み.html');
+  const saved = await download(page, 'insert-image_ 編集済.html');
   assert.deepEqual(saved, Buffer.from(resized));
-  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'insert-image-編集済み.html', saved)]);
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'insert-image_ 編集済.html', saved)]);
   await staticPage(page, 1, 3);
   await click(page, 'pageNext');
   await staticPage(page, 2, 3);
@@ -4409,9 +4409,9 @@ test('98 画像の角から縦横比を保って拡大・縮小し、履歴と�
     assert.equal(await source(page), expected);
     assert.deepEqual(await size(), dimensions);
   }
-  const saved = await download(page, 'resize-image-編集済み.html');
+  const saved = await download(page, 'resize-image_ 編集済.html');
   assert.deepEqual(saved, Buffer.from(second));
-  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'resize-image-編集済み.html', saved)]);
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'resize-image_ 編集済.html', saved)]);
   assert.deepEqual(await size(), [140, 70]);
 });
 
@@ -4553,7 +4553,7 @@ test('101 重複する通常文章・部分文章の一括照合と正本保持'
   await history(page,2,0);
   await click(page,'undo');await ready(page);assert.equal(await source(page),first);
   await click(page,'redo');await ready(page);assert.equal(await source(page),expected);
-  assert.deepEqual(await download(page,'repeated-編集済み.html'),Buffer.from(expected));
+  assert.deepEqual(await download(page,'repeated_ 編集済.html'),Buffer.from(expected));
   // Refuse an unprovable raw span instead of changing the document.
   assert.equal(await page.evaluate(()=>{
     const s='<!doctype html><p>終了タグなし',i=all(parse(s)).findIndex(el=>el.localName==='p');
@@ -4817,7 +4817,7 @@ test('105 挿入ガイド・段落の追加・上部からの画像挿入・履�
   await click(page, 'undo'); await staticPage(page, 2, 3); assert.equal(await source(page), raw);
   await click(page, 'redo'); await staticPage(page, 2, 3); assert.equal(await source(page), inserted);
   await click(page, 'redo'); await staticPage(page, 2, 3); assert.equal(await source(page), withImage);
-  assert.deepEqual(await download(page, 'insert-tools-編集済み.html'), Buffer.from(withImage));
+  assert.deepEqual(await download(page, 'insert-tools_ 編集済.html'), Buffer.from(withImage));
 });
 
 test('106 余白に収まらない段落の追加を取り消す', async page => {
@@ -5018,7 +5018,7 @@ test('109 後続スライドで画像を範囲指定・倍率・縦横比・履�
   assert.deepEqual(await layout(), baseline);
   assert.equal(await field(page, 'zoomLevel').inputValue(), '0.5');
   await history(page, 1, 0);
-  const saved = await download(page, 'placement-deck-編集済み.html');
+  const saved = await download(page, 'placement-deck_ 編集済.html');
   assert.equal(saved.toString(), await source(page));
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'placement-reopened.html', saved)]);
   await staticPage(page, 1, 3);
@@ -5245,7 +5245,7 @@ clipboardTest('116 未選択で画像を貼り付けて範囲指定・Esc・別�
   await click(page, 'redo');
   await staticPage(page, 2, 3);
   assert.equal(await source(page), edited);
-  const saved = await download(page, 'clipboard-placement-編集済み.html');
+  const saved = await download(page, 'clipboard-placement_ 編集済.html');
   assert.equal(saved.toString(), edited);
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'clipboard-reopened.html', saved)]);
   await staticPage(page, 1, 3);
@@ -5285,7 +5285,7 @@ clipboardTest('117 段落の直後に画像を貼り付け、自動選択した�
   await ready(page);
   assert.equal(await image.getAttribute('src'), replacement);
   await history(page, 2, 0);
-  const saved = await download(page, 'pasted-編集済み.html');
+  const saved = await download(page, 'pasted_ 編集済.html');
   assert.equal(saved.toString(), await source(page));
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'clipboard-replaced.html', saved)]);
   assert.equal(await image.getAttribute('src'), replacement);
@@ -5356,7 +5356,7 @@ clipboardTest('120 画像貼り付け中の保存を待たせ、反映・取消�
   await field(page, 'imageInsertFile').dispatchEvent('cancel');
   assert.equal(await field(page, 'save').isEnabled(), true);
   await choosePlacementImage(page, 40, 20);
-  assert.equal((await download(page, 'clipboard-save-編集済み.html')).toString(), raw);
+  assert.equal((await download(page, 'clipboard-save_ 編集済.html')).toString(), raw);
   assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
   await delayClipboardImageRead(page);
   await page.evaluate(() => {
@@ -5395,7 +5395,7 @@ clipboardTest('120 画像貼り付け中の保存を待たせ、反映・取消�
     const edited = await source(page);
     if (error) assert.equal(edited, before);
     else assert.notEqual(edited, before);
-    const saved = await download(page, 'clipboard-save-編集済み.html');
+    const saved = await download(page, 'clipboard-save_ 編集済.html');
     assert.equal(saved.toString(), edited);
   }
   await history(page, 2, 0);
@@ -5590,7 +5590,7 @@ test('124 文章の直接編集・確定・取消・保存・履歴', async page
   await click(page, 'redo');
   await staticPage(page, 2, 3);
   assert.equal(await source(page), edited);
-  const saved = await download(page, 'direct-text-編集済み.html');
+  const saved = await download(page, 'direct-text_ 編集済.html');
   assert.equal(saved.toString(), edited);
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'direct-reopened.html', saved)]);
   await staticPage(page, 1, 3);
@@ -6000,7 +6000,7 @@ test('133 遅れて届いた応答と重複応答は直接編集や履歴に影�
   assert.equal(await preview(page).locator('#first').textContent(), '文章Aの元の内容');
   assert.equal(await preview(page).locator('#second').textContent(), '変更後の文章B');
   await history(page, 1, 0);
-  assert.equal((await download(page, 'pasted-編集済み.html')).toString(), expected);
+  assert.equal((await download(page, 'pasted_ 編集済.html')).toString(), expected);
 
   // The preview is still in the same session. Only the request sequence distinguishes these replies.
   await holdReply('#first', '改めて編集した文章A', 3);
@@ -6186,7 +6186,7 @@ test('135 自由配置スペースの逆方向ドラッグ・倍率・リサイ�
   assert.equal(await source(page), raw);
   await click(page, 'undo');
   await history(page, 3, 1);
-  const saved = await download(page, 'space-deck-編集済み.html');
+  const saved = await download(page, 'space-deck_ 編集済.html');
   assert.equal(saved.toString(), resized);
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'space-reopened.html', saved)]);
   await staticPage(page, 1, 3);
@@ -6418,7 +6418,7 @@ test('142 段落の余白を維持して削除し、保存したスペースを�
   await click(page, 'redo');
   await history(page, 1, 0);
   assert.equal(await source(page), deleted);
-  const saved = await download(page, 'flow-delete-編集済み.html');
+  const saved = await download(page, 'flow-delete_ 編集済.html');
   assert.equal(saved.toString(), deleted);
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'flow-reopened.html', saved)]);
   await field(page, 'zoomLevel').selectOption('0.75');
@@ -6888,7 +6888,7 @@ test('155 文字範囲の4種類の書式・履歴・保存と再読込',async p
   await click(page,'redo');
   await history(page,5,0);
   assert.notEqual(await source(page),undoState);
-  const saved=await download(page,'pasted-編集済み.html');
+  const saved=await download(page,'pasted_ 編集済.html');
   assert.equal(saved.toString('utf8'),await source(page));
   page.once('dialog',dialog=>dialog.accept());
   await loadPayload(page,'format-saved.html',saved);
@@ -7098,7 +7098,7 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
   assert.equal(await renderSource(page),srcdoc);
   assert.equal(await source(page),edited);
   await history(page,1,0);
-  assert.deepEqual(await download(page,'pasted-編集済み.html'),Buffer.from(edited));
+  assert.deepEqual(await download(page,'pasted_ 編集済.html'),Buffer.from(edited));
 
   // When the fullscreen viewport hides the next page, leaving it must still
   // restore the current page and allow navigation at the editor's viewport.
@@ -7275,7 +7275,7 @@ test('159 箇条書きの部分装飾・入れ子・マーカーの保護',async
     assert.equal(await source(page),edited);
     assert.equal(await preview(page).locator(selector+' span').count(),0);
   }
-  const saved=await download(page,'pasted-編集済み.html');
+  const saved=await download(page,'pasted_ 編集済.html');
   assert.equal(saved.toString('utf8'),edited);
   page.once('dialog',dialog=>dialog.accept());
   await loadPayload(page,'list-format-saved.html',saved);
@@ -7485,7 +7485,7 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   await click(page, 'undo');
   await history(page, 3, 1);
 
-  const saved = await download(page, 'flow-space-edit-編集済み.html');
+  const saved = await download(page, 'flow-space-edit_ 編集済.html');
   assert.equal(saved.toString(), beforeDelete);
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'flow-space-reopened.html', saved)]);
   await scrollTo(770);
@@ -7574,7 +7574,7 @@ test('163 選択文字のフォント・サイズ・背景色をまとめて反�
   }),['line-through','23.5px','rgb(17, 34, 51)','rgb(238, 255, 204)']);
   const edited=await source(page);
   assert.doesNotMatch(edited,/data-hpe-|hpe-format-range|@font-face/);
-  const saved=await download(page,'pasted-編集済み.html');
+  const saved=await download(page,'pasted_ 編集済.html');
   assert.equal(saved.toString('utf8'),edited);
   await Promise.all([answer(page,true,/破棄/),loadPayload(page,'range-font-saved.html',saved)]);
   await history(page,0,0);
@@ -7793,7 +7793,7 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
   await status(page,'styleStatus',/デザインを反映しました/);
   assert.equal(await box.evaluate(el=>getComputedStyle(el).fontSize),'18px');
   await history(page,4,0);
-  const saved=await download(page,'text-placement-編集済み.html');
+  const saved=await download(page,'text-placement_ 編集済.html');
   assert.equal(saved.toString('utf8'),await source(page));
   assert.doesNotMatch(saved.toString('utf8'),/data-hpe-|hpe-text-move/);
   await Promise.all([answer(page,true,/破棄/),loadPayload(page,'text-reopened.html',saved)]);
@@ -8011,7 +8011,7 @@ test('171 静的ページの削除・初期表示・履歴と1枚の再読み込
   await fullscreenState(page,false);
   await deletedSlideShown(page,1,['first']);
   const expected=raw.replace(middle,'').replace(last,'');
-  const bytes=await download(page,'slide-delete-編集済み.html');
+  const bytes=await download(page,'slide-delete_ 編集済.html');
   assert.deepEqual(bytes,Buffer.from(expected));
   await history(page,2,0);
   await click(page,'undo');await deletedSlideShown(page,2,['first','last']);
@@ -8026,7 +8026,7 @@ test('171 静的ページの削除・初期表示・履歴と1枚の再読み込
   await confirmSlideDeletion(page,1,2);
   await deletedSlideShown(page,1,['last']);
   const moved=deletionDeck([first,last]).replace(first,'').replace('id="last" CLASS=slide','id="last" CLASS="slide on"');
-  const exported=await download(page,'slide-initial-delete-編集済み.html');
+  const exported=await download(page,'slide-initial-delete_ 編集済.html');
   assert.deepEqual(exported,Buffer.from(moved));
   const pathForBrowser=path.join(tmp,'slide-direct.html');
   await fs.writeFile(pathForBrowser,exported);
@@ -8043,7 +8043,7 @@ test('171 静的ページの削除・初期表示・履歴と1枚の再読み込
   await deletedSlideShown(page,2,['first','last']);
   const defaulted=noOn.replace(middle,'').replace('id="first" CLASS=slide','id="first" CLASS="slide on"');
   assert.equal(await source(page),defaulted);
-  await fs.writeFile(pathForBrowser,await download(page,'slide-no-initial-編集済み.html'));
+  await fs.writeFile(pathForBrowser,await download(page,'slide-no-initial_ 編集済.html'));
   const firstDirect=await page.context().newPage();
   try{
     await firstDirect.goto(pathToFileURL(pathForBrowser).href);
@@ -8074,7 +8074,7 @@ test('172 ページ削除で残る参照とCSSへの影響を防ぐ',async page=
     await staticPage(page,2,3);
     assert.equal(await source(page),raw);
     await history(page,0,0);
-    if(i===2)assert.deepEqual(await download(page,'slide-reject-2-編集済み.html'),Buffer.from(raw));
+    if(i===2)assert.deepEqual(await download(page,'slide-reject-2_ 編集済.html'),Buffer.from(raw));
   }
   const radio='<input type="radio" name="g">', checkedRadio='<input type="radio" name="g" checked>';
   const outline='<style>input:indeterminate{outline:4px solid red}</style>';
@@ -8107,7 +8107,7 @@ test('172 ページ削除で残る参照とCSSへの影響を防ぐ',async page=
     assert.equal(await renderSource(page),rendered);
     assert.equal(await source(page),raw);
     await history(page,0,0);
-    if(raw===radioDeck)assert.deepEqual(await download(page,'slide-radio-outline-編集済み.html'),Buffer.from(raw));
+    if(raw===radioDeck)assert.deepEqual(await download(page,'slide-radio-outline_ 編集済.html'),Buffer.from(raw));
   }
 
   const unsupported=deletionDeck([first,last]).replace('.slide{display:none','.slide{display:block');
@@ -8175,8 +8175,8 @@ test('173 ページ削除のキャンセル・未反映・照合失敗とタイ�
 test('174 ページ寸法と既存の余白を保った編集・保存', async page => {
   for (const {tag, pageClass, extra, name, output} of [
     {tag:'section',pageClass:'slide on',
-     extra:'<section class="slide"><p>次のページ</p></section>',name:'資料.第1版.HTML',output:'資料.第1版-編集済み.html'},
-    {tag:'div',pageClass:'page',extra:'',name:'資料.HTM',output:'資料-編集済み.html'},
+     extra:'<section class="slide"><p>次のページ</p></section>',name:'資料.第1版.HTML',output:'資料.第1版_ 編集済.html'},
+    {tag:'div',pageClass:'page',extra:'',name:'資料.HTM',output:'資料_ 編集済.html'},
   ]) {
     const pageStyle='width:600px;height:300px;margin:16px 20px;padding:24px 28px';
     const boxStyle='width:200px;height:80px;margin:6px;padding:8px';

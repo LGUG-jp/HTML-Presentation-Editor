@@ -6336,7 +6336,7 @@ function saveDocument(){
  endImagePlacement();
  if(draftDirty()){$('status').textContent='未反映の入力があります。変更を反映してから保存してください。';return}
  const url=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'})),a=document.createElement('a');
- a.href=url;a.download=name.replace(/\.html?$/i,'')+'-編集済み.html';a.click();
+ a.href=url;a.download=name.replace(/\.html?$/i,'')+'_ 編集済.html';a.click();
  setTimeout(()=>URL.revokeObjectURL(url),1500);
  $('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';
 }
