@@ -90,6 +90,9 @@ body[data-panel-closed] #inspector{display:none}
 #slideRail{grid-area:slides;min-height:0;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line-strong)}
 .slideHead{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:6px 12px;border-bottom:1px solid var(--line);gap:8px}
 .slideHead h2,.inspHead h2{font-size:15px;margin:0}
+#slideActions{border-top:1px solid var(--line);padding:8px 10px;margin-top:auto}
+#pageDelete{width:100%}
+#pageDeleteHint{margin:6px 0 0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 #slideList{list-style:none;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:6px 0;scroll-padding:6px}
 .slideJump{display:grid;grid-template-columns:3ch minmax(0,1fr);gap:8px;width:100%;height:auto;white-space:normal;text-align:left;align-items:start;padding:7px 10px;border:0;border-radius:0;background:transparent;font-variant-numeric:tabular-nums}
 .slideJump:focus-visible{outline-offset:-2px}
@@ -562,6 +565,7 @@ SOFTWARE.
  <nav id="slideRail" aria-labelledby="slidesHeading" hidden>
   <div class="slideHead"><h2 id="slidesHeading">スライド</h2><button id="slidesClose" type="button" class="icon" title="スライド一覧を閉じる" aria-label="スライド一覧を閉じる" aria-controls="slideRail"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button></div>
   <ol id="slideList"></ol>
+  <div id="slideActions"><button id="pageDelete" class="danger" type="button" aria-haspopup="dialog" aria-describedby="pageDeleteHint" disabled>ページを削除</button><p id="pageDeleteHint" hidden></p></div>
  </nav>
  <div id="previewColumn">
   <div class="banner" role="note"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg><p id="notice"></p></div>
@@ -759,6 +763,7 @@ SOFTWARE.
 <dialog id="pasteDialog" aria-labelledby="pasteTitle"><h2 id="pasteTitle"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>HTMLを貼り付け</h2><p class="dlgNote">HTML文書全体、またはMarkdownの html コードブロック</p><textarea id="pasteSource" aria-label="貼り付けるHTMLソース" spellcheck="false" autocapitalize="off" placeholder="&lt;!DOCTYPE html&gt;"></textarea><p id="pasteError" role="alert"></p><div id="pasteActions"><button id="pasteCancel">キャンセル</button><button id="pasteLoad" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>読み込む</button></div></dialog>
 <dialog id="paragraphDialog" aria-labelledby="paragraphTitle"><h2 id="paragraphTitle">段落を追加</h2><label id="paragraphPrompt" for="paragraphValue" class="dlgNote">選択した段落の直後に入れる文章</label><textarea id="paragraphValue" required></textarea><p id="paragraphError" class="msg" role="alert" hidden></p><div class="dlgActions"><button id="paragraphImage" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を挿入</button><button id="paragraphCancel" type="button">キャンセル</button><button id="paragraphAdd" type="button" class="primary">追加</button></div></dialog>
 <dialog id="directTextDialog" aria-labelledby="directTextTitle"><h2 id="directTextTitle">文章の直接編集</h2><p id="directTextHint" class="dlgNote">確定するまで資料は変わりません。</p><textarea id="directTextValue" aria-label="編集する文章" aria-describedby="directTextHint" spellcheck="false"></textarea><p id="directTextError" role="alert" hidden></p><div class="dlgActions"><button id="directTextCancel" type="button">キャンセル</button><button id="directTextApply" type="button" class="primary">確定</button></div></dialog>
+<dialog id="pageDeleteDialog" aria-labelledby="pageDeleteTitle" aria-describedby="pageDeletePrompt"><h2 id="pageDeleteTitle">ページを削除</h2><p id="pageDeletePrompt" class="dlgNote"></p><div class="dlgActions"><button id="pageDeleteCancel" type="button" autofocus>キャンセル</button><button id="pageDeleteConfirm" type="button" class="danger">削除する</button></div></dialog>
 <dialog id="diffDialog" aria-labelledby="diffTitle"><h2 id="diffTitle"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg>原本との差分</h2><p id="diffSummary"></p><p class="dlgNote">最初から最後の変更までの範囲を表示（途中の未変更部分を含む）</p><h3 class="before">変更前</h3><pre id="diffBefore"></pre><h3 class="after">変更後</h3><pre id="diffAfter"></pre><div class="dlgActions"><button id="diffClose">閉じる</button></div></dialog>
 <pre id="source" hidden aria-hidden="true"></pre>
 <script>
@@ -808,7 +813,7 @@ let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted
  let directEdit=null,rangeFormat=null,restoreFormatRange=null,rangeColorComposing=false;
  // Interaction state is preview-only; independent of page visibility and source.
  let interactionMode='edit',interactionRevision=0,modeRequest=null;
- let pagePlan=null,pageState=null,pageWanted=null,pageRequest=null,pageRevision=0;
+ let pagePlan=null,pageState=null,pageWanted=null,pageRequest=null,pageRevision=0,pageDeleteFocus=null;
  let referencePreview=false;
  const editingBlocked=()=>referencePreview||pageRequest!==null||trusted&&(interactionMode!=='edit'||modeRequest!==null);
 // Editing history and source difference: independent of UI / preview.
@@ -817,9 +822,9 @@ function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
  const cost=v=>2*(v.removed.length+v.inserted.length)+64+(v.tablePath?.length||0)*8+(v.removedElement?(v.removedElement.parentPath.length+1)*8:0);
  // Detach short slices from the large source string (preserve even lone UTF-16 surrogates).
  const copy=s=>JSON.parse(JSON.stringify(s));
- function delta(before,after,tablePath,pageReset,removedElement){
+ function delta(before,after,tablePath,pageReset,removedElement,deletedPage){
   const d=diffRange(before,after);
-  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset,removedElement};
+  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset,removedElement,deletedPage};
  }
  function trim(){while(past.length+future.length>maxEntries||bytes>maxBytes&&past.length+future.length>1){const list=past.length?past:future;if(!list.length)break;bytes-=cost(list.shift())}}
  function pop(list){const v=list.pop();bytes-=cost(v);return v}
@@ -835,16 +840,16 @@ function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
   if(!from.length)return null;
   const v=from.at(-1),next=apply(current,v,undo);
   from.pop();to.push(v); // The same delta moves; its retained byte cost is unchanged.
-  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;transition.removedElement=v.removedElement;}
+  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;transition.removedElement=v.removedElement;transition.deletedPage=v.deletedPage;}
   return next;
  }
  return {
   clear(){past.length=future.length=0;bytes=0;lastGroup=null},
-  commit(before,after,group=null,tablePath=null,pageReset=false,removedElement=null){
+  commit(before,after,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null){
    if(before===after)return false;
    const merged=group!==null&&lastGroup===group&&past.length?past.at(-1):null;
    const initial=merged?apply(before,merged,true):before;
-   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset,removedElement);
+   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset,removedElement,deletedPage);
    for(const entry of future)bytes-=cost(entry);future.length=0;
    if(merged)pop(past);
    if(v)push(past,v);
@@ -866,7 +871,7 @@ function diffRange(before,after){
  return {start,endA,endB}
 }
 const editHistory=makeHistory();
-function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset,removedElement);source=next;return true}
+function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset,removedElement,deletedPage);source=next;return true}
 // UI drafts are separate from the committed source. Textarea normalizes CRLF/CR to LF.
 const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let textTimer=null,codeTimer=null,textComposing=false,codeComposing=false,tableComposing=false,textGroup=null,codeGroup=null,groupCounter=0,lastTextInput=0,lastCodeInput=0,codeBase=null;
@@ -939,7 +944,19 @@ function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!
    $('pagePrev').disabled=pageLocked||pageState?.index===0;$('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
    syncSlideList(pageLocked);
    $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshInsertionControls();refreshSpaceControls();refreshDeleteControls();syncChrome();}
-function moveHistory(direction){if(editingBlocked()||pending||!discardDraftOK(true))return;const transition={};let next;try{next=editHistory[direction](source,transition)}catch(err){$('status').textContent=err.message;return}if(next===null)return;const position=remapDeletionScroll(tableScrollPosition(previewScroll,transition.tablePath),transition.removedElement,direction==='undo');source=next;if(transition.pageReset)pageState=null;render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',false,position)}
+function moveHistory(direction){
+ if(editingBlocked()||pending||!discardDraftOK(true))return;
+ const transition={};
+ let next;
+ try{next=editHistory[direction](source,transition)}
+ catch(err){$('status').textContent=err.message;return}
+ if(next===null)return;
+ const position=remapDeletionScroll(tableScrollPosition(previewScroll,transition.tablePath),transition.removedElement,direction==='undo');
+ source=next;
+ if(transition.pageReset||transition.deletedPage)pageState=null;
+ render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',
+  false,position,transition.deletedPage?.[direction]);
+}
 function showDiff(){if(pending)return;endImagePlacement();const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
  for(const [id,v,end] of [['diffBefore',original,d.endA],['diffAfter',source,d.endB]]){
@@ -2485,6 +2502,7 @@ function patchDesign(s,index,oldText,pairs){
   const blocked=objectDeleteBlocked(),label=objectDeleteLabel();
   $('textDelete').hidden=label!=='文章';
   $('textDelete').disabled=$('imageDelete').disabled=blocked;
+  syncPageDeleteButton();
  }
  function deletionLocation(el,object=false){
   const parent=el?.parentElement,path=parent&&el.ownerDocument.body.contains(parent)?tableElementPath(parent):null;
@@ -3045,7 +3063,7 @@ function validScrollSnapshot(v){
   if(e.key==='ArrowRight')return 'next';
   return null;
  }
- function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage,referenceShortcut,referencePreview,makeRangeStyleRules,rangeFontStacks){
+ function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage,referenceShortcut,referencePreview,makeRangeStyleRules,rangeFontStacks,findStaticPageRule){
    let mode='edit',revision=0;
   const send=(kind,extra={})=>parent.postMessage({key,kind,...extra,revision},'*');
   if(!trustedPreview)window.addEventListener('paste',e=>{
@@ -3087,30 +3105,6 @@ function validScrollSnapshot(v){
      pages.some((p,i)=>i!==shown[0]&&(p.classList.contains('on')||getComputedStyle(p).display!=='none')))return null;
     return shown[0];
    }
-   function findPageRule(){
-    let base=null,active=null,invalid=false;
-    // Only a top-level .slide display:none rule and a single .slide.on
-    // visible-display rule are supported. Other active-dependent selectors
-    // or competing display declarations are intentionally not generalized.
-    function visit(rules,top){
-     for(const rule of rules){
-      // Pure print rules cannot affect the editor's screen preview.
-      if(rule instanceof CSSMediaRule&&rule.conditionText.trim()==='print')continue;
-      if(rule instanceof CSSStyleRule){
-       const sel=rule.selectorText,display=rule.style.getPropertyValue('display');
-       if(top&&sel==='.slide'&&display==='none'){if(base)invalid=true;else base=rule}
-       else if(top&&sel==='.slide.on'&&['block','flex','grid'].includes(display)){if(active)invalid=true;else active=rule}
-       // Class attribute selectors can observe the unchanged source class, even
-       // without a literal ".on". Reject them conservatively, including
-       // escaped selectors (rather than attempting to decode arbitrary CSS).
-       else if(/\.on\b/i.test(sel)||/\.slide\b/.test(sel)&&display||/\[\s*(?:(?:\*|[-\w]+)?\|\s*)?class(?=\s|[~|^$*=\]])/i.test(sel)||sel.includes('\\'))invalid=true;
-       if(rule.cssRules?.length)visit(rule.cssRules,false);
-      }else if(rule.cssRules)visit(rule.cssRules,false);
-     }
-    }
-    try{for(const sheet of document.styleSheets){if(!sheet.disabled&&sheet.media?.mediaText!=='print')visit(sheet.cssRules,!sheet.media?.mediaText||sheet.media.mediaText==='all')}}catch{return null}
-    return !invalid&&base&&active?active:null;
-   }
    function uniquelyVisiblePage(pages,index){
     return !!pages&&pageVisible(pages[index])&&pages.every((page,i)=>i===index||getComputedStyle(page).display==='none');
    }
@@ -3129,7 +3123,7 @@ function validScrollSnapshot(v){
    function initPages(){
     pageRefs=pageElements();
     if(!pageRefs||trustedPreview)return null;
-    activeRule=findPageRule();if(!activeRule)return null;
+    activeRule=findStaticPageRule(document);if(!activeRule)return null;
     activeSelector=activeRule.selectorText;
     const initial=pageConfig.wanted??pageConfig.initial;
     if(displayPage(initial))return activeIndex;
@@ -4941,6 +4935,13 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       if(trustedPreview&&typeof d.seq==='string')send('page-read',{seq:d.seq,index:readVisiblePage()});
       return;
      }
+     if(d.kind==='check-page-delete'&&typeof d.seq==='string'){
+      const pages=pageElements();
+      const ok=!trustedPreview&&!referencePreview&&!placement&&!resizeDrag&&d.revision===revision&&
+       d.index===activeIndex&&uniquelyVisiblePage(pages,activeIndex);
+      send('page-delete-checked',{seq:d.seq,markup:ok?tableMarkup('body'):null});
+      return;
+     }
      if(d.kind==='show-page'){
       if(d.restore)requestAnimationFrame(()=>showPreviewPage(d));
       else showPreviewPage(d);
@@ -5059,26 +5060,57 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    send('patched',{seq:d.seq,node:isFragment?d.node:null,before,after:document.getAnimations().map(a=>a.currentTime)});
   });
 }
- // Static identity is independent of editable element indexes. GUI edits never
- // reorder page roots; code edits and their history transitions reset it.
- function staticPagePlan(doc,attribute){
+ function findStaticPageRule(doc){
+  const {CSSMediaRule,CSSStyleRule}=doc.defaultView;
+  let base=null,active=null,invalid=false;
+  // Only a top-level .slide display:none rule and a single .slide.on
+  // visible-display rule are supported. Other active-dependent selectors
+  // or competing display declarations are intentionally not generalized.
+  function visit(rules,top){
+   for(const rule of rules){
+    // Pure print rules cannot affect the editor's screen preview.
+    if(rule instanceof CSSMediaRule&&rule.conditionText.trim()==='print')continue;
+    if(rule instanceof CSSStyleRule){
+     const sel=rule.selectorText,display=rule.style.getPropertyValue('display');
+     if(top&&sel==='.slide'&&display==='none'){if(base)invalid=true;else base=rule}
+     else if(top&&sel==='.slide.on'&&['block','flex','grid'].includes(display)){if(active)invalid=true;else active=rule}
+     // Class attribute selectors can observe the unchanged source class, even
+     // without a literal ".on". Reject them conservatively, including
+     // escaped selectors (rather than attempting to decode arbitrary CSS).
+     else if(/\.on\b/i.test(sel)||/\.slide\b/.test(sel)&&display||/\[\s*(?:(?:\*|[-\w]+)?\|\s*)?class(?=\s|[~|^$*=\]])/i.test(sel)||sel.includes('\\'))invalid=true;
+     if(rule.cssRules?.length)visit(rule.cssRules,false);
+    }else if(rule.cssRules)visit(rule.cssRules,false);
+   }
+  }
+  try{for(const sheet of doc.styleSheets){if(!sheet.disabled&&sheet.media?.mediaText!=='print')visit(sheet.cssRules,!sheet.media?.mediaText||sheet.media.mediaText==='all')}}catch{return null}
+  return !invalid&&base&&active?active:null;
+ }
+ // Static identity is independent of editable element indexes. Object edits preserve page roots.
+ // Page deletion explicitly records the new and restored page positions.
+ function staticSlideRoots(doc){
   const pages=Array.from(doc.querySelectorAll('.slide'));
-  if(pages.length<2||pages.length>200||pages.some(el=>el.localName!=='section'||el.parentElement!==pages[0].parentElement||el.hasAttribute('hidden')||el.style.display))return null;
+  if(!pages.length||pages.length>200||pages.some(el=>el.namespaceURI!=='http://www.w3.org/1999/xhtml'||el.localName!=='section'||
+    el.parentElement!==pages[0].parentElement||el.hasAttribute('hidden')||el.style.display))return null;
   const parent=pages[0].parentElement;
-  if(!parent||!doc.body.contains(parent)||parent.closest('.slide'))return null;
+  const active=pages.filter(page=>page.classList.contains('on'));
+  const ids=pages.filter(page=>page.id).map(page=>page.id);
+  if(!parent||!doc.body.contains(parent)||parent.closest('.slide')||active.length>1||
+    pages.length===1&&!active.length||new Set(ids).size!==ids.length)return null;
+  return {pages,initial:active.length?pages.indexOf(active[0]):0};
+ }
+ function staticPagePlan(doc,attribute){
+  const roots=staticSlideRoots(doc);
+  if(!roots)return null;
+  const {pages,initial}=roots,parent=pages[0].parentElement;
   const path=[];for(let el=parent;el!==doc.body;el=el.parentElement){
    if(!el?.parentElement||path.length>=64)return null;
    path.unshift([el.localName,el.id,Array.prototype.indexOf.call(el.parentElement.children,el)]);
   }
-  const ids=pages.filter(p=>p.id).map(p=>p.id);
-  if(new Set(ids).size!==ids.length)return null;
-  const active=pages.map((p,i)=>p.classList.contains('on')?i:-1).filter(i=>i>=0);
-  if(active.length>1)return null;
   const marker=attribute+'-page';
   if(doc.querySelector('['+marker+']'))return null;
   const signature=JSON.stringify([path,pages.map(p=>[p.id,Array.from(p.classList).filter(c=>c!=='on').sort()])]);
   pages.forEach((p,i)=>p.setAttribute(marker,String(i)));
-  return {signature,count:pages.length,initial:active[0]??0};
+  return {signature,count:pages.length,initial};
  }
  function sanitizePreview(doc,allowScripts){
   // The thumbnail and the main preview use the same offline resource policy.
@@ -5137,7 +5169,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   sanitizePreview(doc,trusted);
   return {doc,elements,candidates,notice,pages};
  }
- function startPreview(s,msg,position,tableIndex=null){
+ function startPreview(s,msg,position,tableIndex=null,pageIndex=null){
   restoreFormatRange=null;
   if(referencePreview)referenceZoom=1;
   if(referencePreview||frame.hasAttribute('data-insert-fit')){delete frame.dataset.insertFit;layoutZoom()}
@@ -5149,7 +5181,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   const nextAttribute='data-hpe-'+nextSession;
   const {doc,elements,candidates,notice,pages}=previewModel(s,nextAttribute);
    const previousPage=pageState;pagePlan=pages;
-   pageWanted=!trusted&&pages&&previousPage?.signature===pages.signature?previousPage.index:null;
+   pageWanted=!trusted&&pages?(pageIndex??(previousPage?.signature===pages.signature?previousPage.index:null)):null;
    if(pageWanted===null)pageState=null;
   position=validScrollSnapshot(position)&&(!previousPage||pageWanted!==null)?position:null;
    const tableMarkup=tableIndex===null?null:tableIndex==='body'?doc.body.outerHTML:elements[tableIndex].outerHTML;
@@ -5161,7 +5193,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+
    JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+','+
    JSON.stringify(trusted)+','+JSON.stringify(pages?{count:pages.count,initial:pages.initial,wanted:pageWanted}:null)+','+
-   clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+','+makeRangeStyleRules.toString()+','+JSON.stringify(rangeFontStacks)+');';
+   clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+','+makeRangeStyleRules.toString()+','+JSON.stringify(rangeFontStacks)+','+findStaticPageRule.toString()+');';
   doc.head.prepend(script);doc.head.prepend(meta);
   // A character reference can leave a CR in the parsed DOM. Keep it escaped
   // so reparsing srcdoc preserves the node and attribute values used at verification.
@@ -5170,7 +5202,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
  }
 function clearSelection(msg){clearRangeFormat();cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;setMoveStatus();renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
 function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending||!!pageRequest;refreshEditState();}
-function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
+function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDeleteFocus=null;emptyNote='';cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position,null,pageIndex);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
  function acceptSelection(d,committedChange=false){
   if(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision))return;
    if(typeof d.id!=='string'||!/^\d{1,7}$/.test(d.id)||
@@ -5337,6 +5369,10 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
  window.addEventListener('message',e=>{
   const d=e.data;
   if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
+  if(d.kind==='page-delete-checked'){
+   if(pending?.kind==='page-delete'&&d.seq===pending.seq&&d.revision===pending.revision)pending.checked(d.markup);
+   return;
+  }
   if(d.kind==='reference-size'){applyReferenceFit(d);return}
   if(d.kind==='reference-shortcut'){
    if(referencePreview&&(d.action==='close'||d.revision===(trusted?interactionRevision:pageRevision)))handleReferenceShortcut(d.action);
@@ -5375,6 +5411,10 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    if(referencePreview)fitReferencePage();
    else restoreReferencePage();
    refreshEditState();
+   if(pageDeleteFocus===session){
+    pageDeleteFocus=null;
+    if(!slideRail.hidden)slideButtons[pageState?.index]?.focus();
+   }
    if(restoreFormatRange?.session===session){
     const {id,node,from,to,value}=restoreFormatRange;
     frame.contentWindow.postMessage({key:session,kind:'range-restore',id,node,from,to,value,revision:pageRevision},'*');
@@ -5779,6 +5819,327 @@ function setInteractionMode(mode){
  }
  $('pagePrev').onclick=()=>showPage(pageState?.index-1);$('pageNext').onclick=()=>showPage(pageState?.index+1);
 
+ const pageDeleteDialog=$('pageDeleteDialog');
+ let pageDeleteTarget=null;
+ const slideHeading=slide=>(slide?.querySelector('h1,h2,h3,h4,h5,h6')?.textContent??'').trim().replace(/\s+/g,' ').slice(0,80);
+ const pageDeleteTimeout='ページ削除の検証が時間内に完了しませんでした。';
+ const pageDeleteDraft='未反映の入力を反映するか取り消してからページを削除してください。';
+ function pageDeleteProblem(ownRequest=null){
+  if(trusted||referencePreview||openingFullscreen||!pageState)return '対応する静的スライドを通常編集で開いてください。';
+  if(pageState.count<2)return '最後の1ページは削除できません。';
+  if(textComposing||codeComposing||tableComposing||rangeColorComposing||directEdit||draftDirty())
+   return pageDeleteDraft;
+  if(!ready||rendered!==source||pending&&pending!==ownRequest||pageRequest||modeRequest||resizeLoading||
+    resizePermit?.operation!=null||imagePlacement||imageReadInProgress()||document.hidden||document.querySelector('dialog[open]'))
+   return 'ほかの操作が完了してからページを削除してください。';
+  return '';
+ }
+ function syncPageDeleteButton(){
+  const button=$('pageDelete'),problem=pageDeleteProblem();
+  button.disabled=!!problem;
+  button.title=problem||'現在表示しているページを削除';
+  const hint=$('pageDeleteHint');
+  hint.hidden=problem!==pageDeleteDraft;
+  hint.textContent=hint.hidden?'':pageDeleteDraft;
+ }
+ function pageDeleteMatches(target){
+  return target.before===source&&target.session===session&&target.revision===pageRevision&&target.epoch===loadEpoch&&
+   target.signature===pageState?.signature&&target.count===pageState.count&&target.index===pageState.index;
+ }
+ function slideSourceRange(s,doc,slide,elements){
+  const start=locateStartTag(s,doc,elements.indexOf(slide),slide);
+  const tag=/<(\/?)([a-z][a-z0-9:_-]*)(?=[\t\n\f\r />])(?:[^"'<>]|"[^"]*"|'[^']*')*>/iy;
+  const opaque=new Set(['script','style','textarea','title','xmp','noembed','noframes','iframe']);
+  const ambiguous=()=>Error('削除するページの終了タグを安全に特定できません。');
+  let end=start.end,depth=1;
+  while(depth){
+   const at=s.indexOf('<',end);
+   if(at<0)throw ambiguous();
+   end=at+1;
+   if(s.startsWith('<!--',at)){
+    const close=s.indexOf('-->',at+4);
+    if(close<0||s.indexOf('--',at+4)!==close)throw ambiguous();
+    end=close+3;continue;
+   }
+   if(s.startsWith('<!',at)||s.startsWith('<?',at))throw ambiguous();
+   tag.lastIndex=at;
+   const match=tag.exec(s);
+   if(!match)continue;
+   end=tag.lastIndex;
+   const name=match[2].toLowerCase();
+   if(name==='section'){
+    if(match[1]&&!/^<\/section[\t\n\f\r ]*>$/i.test(match[0]))throw ambiguous();
+    depth+=match[1]?-1:1;
+   }else if(!match[1]&&opaque.has(name)){
+    const close=new RegExp('</'+name+'[\\t\\n\\f\\r ]*>','ig');
+    close.lastIndex=end;
+    if(!close.exec(s))throw ambiguous();
+    end=close.lastIndex;
+   }
+  }
+  // The closing boundary must immediately follow the same parsed section.
+  const marker='hpe-slide-end-'+crypto.getRandomValues(new Uint32Array(4)).join('-');
+  if(s.includes(marker))throw ambiguous();
+  const trial=parse(s.slice(0,end)+'<!--'+marker+'-->'+s.slice(end));
+  const after=all(trial)[elements.indexOf(slide)]?.nextSibling;
+  if(after?.nodeType!==8||after.data!==marker)throw ambiguous();
+  after.remove();trial.normalize();
+  if(!doc.isEqualNode(trial))throw ambiguous();
+  return {start:start.start,end};
+ }
+ const slideDataScript=/^(?:application\/(?:json|[a-z0-9.+-]+\+json)|text\/plain)$/i;
+ const slideIdRefs=new Set(('aria-activedescendant aria-controls aria-describedby aria-details aria-errormessage aria-flowto '+
+  'aria-labelledby aria-owns commandfor contextmenu for form headers interestfor itemref list popovertarget anchor').split(' '));
+ function checkSlideDeletionForms(doc,slide){
+  const removed=new Set(),retained=new Set();
+  for(const control of doc.querySelectorAll('button,fieldset,input,output,select,textarea')){
+   // A form groups its controls even through form="id". Unowned radios still
+   // share selection state with radios of the same non-empty name in this document.
+   const group=control.form||(control.localName==='input'&&control.type==='radio'?control.name:'');
+   if(!group)continue;
+   const inside=slide.contains(control);
+   if((inside?retained:removed).has(group))
+    throw Error('削除するページと残る領域が同じフォームまたはラジオボタンのグループに属するため、削除を中止しました。');
+   (inside?removed:retained).add(group);
+  }
+ }
+ function checkSlideDeletionSource(doc,slide,elements){
+  if(documentModeNotice(doc))throw Error('保存後とプレビューの文書モードが異なるため、表示を確認できません。');
+  if(elements.some(el=>el.localName==='script'&&(el.hasAttribute('src')||!slideDataScript.test(el.getAttribute('type')?.trim()??''))||
+    Array.from(el.attributes).some(a=>/^on/i.test(a.name)||/^javascript:/i.test(a.value.replace(/[\t\n\r]/g,'').trimStart()))))
+   throw Error('資料のJavaScriptやイベント属性があるため、保存後の動作を確認できません。');
+  if(slide.querySelector('style'))throw Error('ページ内にCSSがあり、残るページへの影響を確認できません。');
+  if(doc.querySelector('svg animate,svg animateMotion,svg animateTransform,svg set,svg discard,frameset,[autofocus],[dir="auto" i]'))
+   throw Error('資料の動的な表示・フォーカス・文字方向の変化を確認できません。');
+
+  const removedNames=new Set();
+  for(const el of [slide,...slide.querySelectorAll('[id],a[name],map[name]')]){
+   if(el.id)removedNames.add(el.id);
+   if(el.matches('a[name],map[name]'))removedNames.add(el.getAttribute('name'));
+  }
+  function referencesRemovedId(a){
+   const name=a.localName.toLowerCase(),value=a.value.trim();
+   if(directReferenceAttrs.has(name)||name==='usemap'){
+    if(!value.startsWith('#'))return false;
+    const id=value.slice(1);
+    try{
+     const decoded=decodeURIComponent(id);
+     if(decoded.includes(':~:'))throw Error();
+     return removedNames.has(id)||removedNames.has(decoded);
+    }
+    catch{throw Error('資料内のフラグメント参照を確認できません。')}
+   }
+   return slideIdRefs.has(name)&&value.split(/[\t\n\f\r ]+/).some(id=>removedNames.has(id));
+  }
+  if(elements.some(el=>!slide.contains(el)&&Array.from(el.attributes).some(referencesRemovedId)))
+   throw Error('残るページまたは共通領域から削除するページへのID参照があります。');
+  checkSlideDeletionForms(doc,slide);
+  // parse() checks CSS and SVG url(#...) references again on the candidate.
+ }
+ function buildPageDeletion(target){
+  const doc=parse(target.before),roots=staticSlideRoots(doc);
+  if(roots?.pages.length!==target.count)throw Error('元のHTMLで対象ページを確認できません。');
+  const {pages}=roots,slide=pages[target.index],elements=all(doc);
+  checkSlideDeletionSource(doc,slide,elements);
+  const range=slideSourceRange(target.before,doc,slide,elements);
+  const remaining=pages.filter(page=>page!==slide);
+  const index=Math.min(target.index,remaining.length-1);
+  const active=remaining.find(page=>page.classList.contains('on'));
+  const initial=active??(slide.classList.contains('on')?remaining[index]:remaining[0]);
+  const edits=[{...range,value:''}];
+  if(!active){
+   const span=locateStartTag(target.before,doc,elements.indexOf(initial),initial);
+   const tag=readStartTag(target.before,span.start+initial.localName.length+1,initial);
+   const value=initial.getAttribute('class')+' on';
+   const [edit]=attributeEdits(target.before,tag,[['class',value,' on']]);
+   edits.push({start:edit.from,end:edit.to,value:edit.replacement});
+   initial.setAttribute('class',value);
+  }
+  slide.remove();doc.normalize();
+  const next=applySourceRanges(target.before,edits),after=parse(next);
+  const afterRoots=staticSlideRoots(after),initialIndex=remaining.indexOf(initial);
+  if(afterRoots?.pages.length!==remaining.length||afterRoots.initial!==initialIndex||!doc.isEqualNode(after))
+   throw Error('削除するページ以外のHTML構造が変わるため、削除を中止しました。');
+  checkHtmlSize(next,editSizeError);
+  return {next,index,initialIndex};
+ }
+ function checkSlideDeletionCss(doc){
+  const types=doc.defaultView;
+  const dependentSelector=/[+~](?!=)|\|\||:(?:has|empty|nth-[\w-]+|(?:first|last|only)-(?:child|of-type)|target(?:-within)?)\b/i;
+  const formStateSelector=/:(?:(?:user-)?(?:in)?valid|default|indeterminate)\b/i;
+  const dependentStyle=/\bcounter-(?:reset|increment|set)\b|\b(?:counters?|sibling-(?:count|index)|anchor(?:-size)?)\s*\(|\b(?:anchor-name|position-anchor|timeline-scope)\s*:/i;
+  const unquoted=value=>value.replace(/"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'/g,'');
+  function ambiguous(){
+   throw Error('ページの順序や兄弟要素に依存するCSSのため、残るページや共通領域の表示を確認できません。');
+  }
+  function checkDeclaration(style){
+   const code=unquoted(style.cssText);
+   if(code.includes('\\')||dependentStyle.test(code))ambiguous();
+  }
+  function visit(rules){
+   for(const rule of rules){
+    if(rule instanceof types.CSSStyleRule){
+     const selector=unquoted(rule.selectorText);
+     if(selector.includes('\\')||dependentSelector.test(selector))ambiguous();
+     if(formStateSelector.test(selector))
+      throw Error('フォームなどの状態に依存するCSSのため、残るページや共通領域の表示を確認できません。');
+     checkDeclaration(rule.style);
+     if(rule.cssRules?.length)visit(rule.cssRules);
+    }else if(rule instanceof types.CSSMediaRule||rule instanceof types.CSSSupportsRule||
+     (types.CSSLayerBlockRule&&rule instanceof types.CSSLayerBlockRule)||
+     (types.CSSContainerRule&&rule instanceof types.CSSContainerRule)||rule instanceof types.CSSKeyframesRule){
+     visit(rule.cssRules);
+    }else if(rule instanceof types.CSSKeyframeRule)checkDeclaration(rule.style);
+    else if(!(rule instanceof types.CSSFontFaceRule)&&!(types.CSSLayerStatementRule&&rule instanceof types.CSSLayerStatementRule)&&
+      !(rule instanceof types.CSSNamespaceRule))ambiguous();
+   }
+  }
+  for(const sheet of doc.styleSheets)visit(sheet.cssRules);
+  for(const el of doc.querySelectorAll('[style]'))if(el.style)checkDeclaration(el.style);
+ }
+ function waitForPageDeletion(signal,subscribe){
+  return new Promise((resolve,reject)=>{
+   signal.throwIfAborted();
+   const abort=()=>reject(signal.reason);
+   signal.addEventListener('abort',abort,{once:true});
+   subscribe(value=>{signal.removeEventListener('abort',abort);resolve(value)});
+  });
+ }
+ async function checkSlideDeletionLayout(doc,target,change,viewport,previewOnly,signal,deadline){
+  const meta=doc.createElement('meta');
+  meta.httpEquiv='Content-Security-Policy';
+  meta.content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'";
+  doc.head.prepend(meta);
+  const probe=document.createElement('iframe');
+  probe.setAttribute('sandbox','allow-same-origin');
+  probe.setAttribute('aria-hidden','true');
+  probe.tabIndex=-1;probe.inert=true;
+  probe.style.cssText='position:fixed; left:-100000px; top:0; border:0; pointer-events:none; width:'+viewport[0]+'px; height:'+viewport[1]+'px';
+  try{
+   await waitForPageDeletion(signal,done=>{
+    probe.onload=done;
+    probe.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
+    document.body.append(probe);
+   });
+   const loaded=probe.contentDocument,view=probe.contentWindow;
+   const fail=()=>Error('残るページや共通領域の表示・寸法を確認できないため、削除を中止しました。');
+   if(!loaded||!doc.documentElement.isEqualNode(loaded.documentElement))throw fail();
+   await waitForPageDeletion(signal,done=>loaded.fonts.ready.then(done));
+   const roots=staticSlideRoots(loaded),rule=findStaticPageRule(loaded);
+   if(roots?.pages.length!==target.count||!rule)throw fail();
+   checkSlideDeletionCss(loaded);
+   const {pages}=roots,removed=pages[target.index],parent=removed.parentNode,after=removed.nextSibling;
+   const remaining=pages.filter(page=>page!==removed),classes=pages.map(page=>page.getAttribute('class'));
+   const common=all(loaded).filter(el=>!el.closest('.slide'));
+   const initial=remaining[change.initialIndex],initialClass=initial.getAttribute('class');
+   const display=el=>view.getComputedStyle(el).display;
+   function measure(page,nodes){
+    if(performance.now()>deadline)throw Error(pageDeleteTimeout);
+    if(pages.some(other=>other!==page&&other.isConnected&&display(other)!=='none')||
+      loaded.getAnimations().some(animation=>animation.pending||animation.playState==='running'))throw fail();
+    for(let el=page;el;el=el.parentElement){
+     const css=view.getComputedStyle(el);
+     if(css.display==='none'||['hidden','collapse'].includes(css.visibility)||css.contentVisibility==='hidden')throw fail();
+    }
+    const size=page.getBoundingClientRect();
+    if(!size.width||!size.height)throw fail();
+    const bounds=nodes.map(el=>{
+     const {x,y,width,height}=el.getBoundingClientRect(),css=view.getComputedStyle(el);
+     return [x,y,width,height,css.display,css.visibility,css.opacity,el.scrollWidth,el.scrollHeight];
+    });
+    return JSON.stringify(bounds);
+   }
+   // Hold the visible page fixed while comparing the remaining layout, in
+   // both saved class-based mode and the editor's CSSOM page-switching mode.
+   for(const page of remaining){
+    if(previewOnly)rule.selectorText='.slide['+attr+'-page="'+page.getAttribute(attr+'-page')+'"]';
+    else{
+     for(const other of pages)other.classList.toggle('on',other===page);
+    }
+    const nodes=[...common,page,...page.querySelectorAll('*')];
+    const before=measure(page,nodes);
+    removed.remove();
+    if(previewOnly)initial.classList.add('on');
+    if(measure(page,nodes)!==before)throw fail();
+    if(previewOnly)initial.setAttribute('class',initialClass);
+    parent.insertBefore(removed,after);
+   }
+   if(!previewOnly){
+    // Check the candidate's real initial classes with its usual CSS rules.
+    pages.forEach((page,i)=>page.setAttribute('class',classes[i]));
+    removed.remove();
+    initial.classList.add('on');
+    measure(initial,[]);
+   }
+  }finally{probe.remove()}
+ }
+ $('pageDelete').onclick=()=>{
+  const problem=pageDeleteProblem();
+  if(problem){$('status').textContent=problem;return}
+  try{
+   const {signature,count,index}=pageState;
+   const slide=staticSlideRoots(parse(source))?.pages[index];
+   if(!slide)throw Error('元のHTMLで対象ページを確認できません。');
+   pageDeleteTarget={signature,count,index,before:source,session,revision:pageRevision,epoch:loadEpoch};
+   const heading=slideHeading(slide);
+   $('pageDeletePrompt').textContent=(index+1)+' / '+count+'ページ'+(heading?'「'+heading+'」':'')+'を削除しますか？';
+   pageDeleteDialog.showModal();
+  }catch(err){$('status').textContent=err.message}
+ };
+ $('pageDeleteCancel').onclick=()=>pageDeleteDialog.close();
+ pageDeleteDialog.addEventListener('close',()=>{
+  if(pageDeleteDialog.open)return;
+  pageDeleteTarget=null;
+  syncPageDeleteButton();
+ });
+ $('pageDeleteConfirm').onclick=async()=>{
+  const target=pageDeleteTarget;
+  if(!target||!pageDeleteDialog.open)return;
+  pageDeleteTarget=null;
+  pageDeleteDialog.close();
+  const problem=pageDeleteProblem();
+  if(problem||!pageDeleteMatches(target)){
+   $('status').textContent=problem||'表示中のページが変わったため、削除を中止しました。';return;
+  }
+  const controller=new AbortController(),signal=controller.signal;
+  const timeout=5000,deadline=performance.now()+timeout;
+  const request={...target,kind:'page-delete',seq:crypto.getRandomValues(new Uint32Array(4)).join('-'),
+   timer:setTimeout(()=>controller.abort(Error(pageDeleteTimeout)),timeout)};
+  pending=request;
+  frame.inert=true;
+  $('status').textContent='ページの削除を確認中…';
+  refreshEditState();
+  try{
+   const change=buildPageDeletion(target);
+   const model=previewModel(target.before,attr);
+   if(model.pages?.signature!==target.signature)throw Error('元のHTMLと表示中のページが一致しません。');
+   const viewport=[frame.clientWidth,frame.clientHeight];
+   const markup=await waitForPageDeletion(signal,done=>{
+    request.checked=done;
+    frame.contentWindow.postMessage({key:target.session,kind:'check-page-delete',seq:request.seq,index:target.index,revision:target.revision},'*');
+   });
+   if(markup!==model.doc.body.outerHTML)throw Error('元のHTMLと表示中のページが一致しません。');
+   await checkSlideDeletionLayout(parse(target.before),target,change,viewport,false,signal,deadline);
+   await checkSlideDeletionLayout(model.doc,target,change,viewport,true,signal,deadline);
+   signal.throwIfAborted();
+   if(performance.now()>deadline)throw Error(pageDeleteTimeout);
+   if(pending!==request||pageDeleteProblem(request)||!pageDeleteMatches(target)||
+      frame.clientWidth!==viewport[0]||frame.clientHeight!==viewport[1])
+    throw Error('検証中に編集状態または表示範囲が変わったため、削除を中止しました。');
+   clearTimeout(request.timer);pending=null;
+   commitChange(change.next,null,null,false,null,{undo:target.index,redo:change.index});
+   pageState=null;
+   render((target.index+1)+'ページ目を削除しました。',false,null,change.index);
+   pageDeleteFocus=session;
+  }catch(err){
+   if(pending===request){
+    pending=null;frame.inert=false;
+    $('status').textContent=err.message;
+    refreshEditState();syncResize();
+   }
+  }finally{clearTimeout(request.timer)}
+ };
+
  const slideRail=$('slideRail'),slideList=$('slideList'),slidesToggle=$('slidesToggle');
  let slidesExpanded=!matchMedia('(max-width:600px)').matches,slideButtons=[],slideSignature=null,activeSlide=-1;
  let thumbSource=null,thumbModel=null,thumbTimer=null;
@@ -5802,7 +6163,7 @@ function setInteractionMode(mode){
   slideRail.parentElement.toggleAttribute('data-slides-open',open);
   slidesToggle.setAttribute('aria-expanded',String(open));
   slidesToggle.disabled=!available||!!pending||!!pageRequest;
-  slidesToggle.title=available?'スライド一覧を開く・閉じる':'対応する複数ページの資料を開くと使えます';
+  slidesToggle.title=available?'スライド一覧を開く・閉じる':'対応する静的スライドを開くと使えます';
   $('slidesClose').disabled=!!pending||!!pageRequest;
   const signature=available?pageState.signature:null;
   if(signature!==slideSignature){
@@ -5882,7 +6243,7 @@ function setInteractionMode(mode){
   // For large documents retain the bounded, per-slide representation.
   const compact=doc.documentElement.outerHTML.length>2*MIB;
   const slideContents=slides.map((slide,index)=>{
-   const title=(slide.querySelector('h1,h2,h3,h4,h5,h6')?.textContent??'').trim().replace(/\s+/g,' ').slice(0,80);
+   const title=slideHeading(slide);
    const button=slideButtons[index];
    button.setAttribute('aria-label','スライド '+(index+1)+(title?' '+title:''));
    button.querySelector('.slideThumbLabel').textContent=title;
