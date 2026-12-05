@@ -549,7 +549,7 @@ SOFTWARE.
   <button id="imagePlacementPick" type="button" title="スライド上でドラッグした範囲に画像を挿入" aria-label="画像を範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg><span class="toolbarLabel">画像を範囲指定</span></button>
   <button id="spacePlacementPick" type="button" title="スライド上でドラッグして透明なスペースを配置" aria-label="スペースを範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">スペース</span></button>
   <button id="spaceFlowPick" type="button" title="選択した段落の直後に空白を追加（ドラッグで寸法指定）" aria-label="段落の後に空白" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space-flow"/></svg><span class="toolbarLabel">段落の後に空白</span></button>
-  <button id="spaceSelectNext" type="button" title="現在のスライドのスペースを順番に選択（重複していても選択可能）" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">次のスペース</span></button>
+  <button id="spaceSelectNext" type="button" title="プレビューに見えているスペースを順番に選択（重複していても選択可能）" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">次のスペース</span></button>
   <input id="imagePlacementFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
  </div>
  <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
@@ -3102,21 +3102,26 @@ function validScrollSnapshot(v){
   label.textContent=name;label.style.cssText='display:block;white-space:nowrap;font:600 11.5px/18px system-ui,"Segoe UI","Yu Gothic UI",sans-serif;padding:0 7px;border-radius:4px;'+(cell?'background:#fff;color:#164c9e;border:1.5px solid #1d5fc4':'background:#1d5fc4;color:#fff;border:1.5px solid #1d5fc4');
   host.style.display='block';const s=1/selZoom,h=host.offsetHeight*s;host.style.transform='scale('+s+')';host.style.left=(r.left-2)+'px';host.style.top=Math.max(0,r.top-4-h)+'px'}
  let spaceOverlay=null,spaceMarksEnabled=false;const spaceMarks=new Map(),spaceIds=candidates.filter(([,kind])=>kind==='space').map(([id])=>id);
+ function visibleSpaceRect(el,canvases){
+  if(!el||!pageVisible(el.parentElement))return null;
+  const root=placementRootOf(el.parentElement);
+  if(!canvases.has(root))canvases.set(root,placementCanvas(root));
+  const canvas=canvases.get(root);
+  if(!canvas)return null;
+  const r=el.getBoundingClientRect(),epsilon=1/32;
+  const viewport=document.documentElement;
+  if(r.width<=0||r.height<=0||r.right<=0||r.bottom<=0||r.left>=viewport.clientWidth||r.top>=viewport.clientHeight||
+   r.left<canvas.left-epsilon||r.top<canvas.top-epsilon||r.right>canvas.right+epsilon||r.bottom>canvas.bottom+epsilon)return null;
+  return r;
+ }
  function placeSpaceMarks(){
   if(trustedPreview||!spaceIds.length)return;
   const enabled=spaceMarksEnabled&&mode==='edit'&&!placement,visible=new Set();
   if(enabled){
    const canvases=new Map();
    for(const id of spaceIds){
-    const el=originals.get(id);
-    if(!el||!pageVisible(el.parentElement))continue;
-    const root=placementRootOf(el.parentElement);
-    if(!canvases.has(root))canvases.set(root,placementCanvas(root));
-    const canvas=canvases.get(root);
-    if(!canvas)continue;
-    const r=el.getBoundingClientRect();
-    if(r.width<=0||r.height<=0||r.right<=0||r.bottom<=0||r.left>=innerWidth||r.top>=innerHeight||
-     r.left<canvas.left-1/32||r.top<canvas.top-1/32||r.right>canvas.right+1/32||r.bottom>canvas.bottom+1/32)continue;
+    const r=visibleSpaceRect(originals.get(id),canvases);
+    if(!r)continue;
     visible.add(id);
     let mark=spaceMarks.get(id);
     if(!mark){
@@ -4579,18 +4584,10 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     }
     if(d.kind==='space-select-next'){
      if(trustedPreview||placement||resizeDrag||d.revision!==revision)return;
-     const visibleCanvases=new Map();
-     for(const root of placementRoots()){
-      const canvas=placementCanvas(root);
-      if(placementBounds(canvas))visibleCanvases.set(root,canvas);
-     }
+     const canvases=new Map();
      const items=spaceIds.filter(id=>{
       const el=originals.get(id);
-      if(!el||!pageVisible(el.parentElement)||unique(id)!==el)return false;
-      const canvas=visibleCanvases.get(placementRootOf(el.parentElement));
-      if(!canvas)return false;
-      const r=el.getBoundingClientRect(),epsilon=1/32;
-      return r.width>0&&r.height>0&&r.left>=canvas.left-epsilon&&r.top>=canvas.top-epsilon&&r.right<=canvas.right+epsilon&&r.bottom<=canvas.bottom+epsilon;
+      return visibleSpaceRect(el,canvases)&&unique(id)===el;
      });
      if(!items.length){send('space-selection-empty');return}
      reportSelection(originals.get(items[(items.indexOf(d.id)+1)%items.length]));
@@ -4967,7 +4964,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    }
    if(['selected','unselected','parent-unavailable'].includes(d.kind)&&(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision)))return;
   if(ready&&!pending){
-   if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='現在のスライドに選択可能なスペースがありません。';return}
+   if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='プレビューの表示範囲内に選択できるスペースがありません。';return}
    if(d.kind==='selected'){restoreFormatRange=null;cancelResize();acceptSelection(d);syncResize();return}
    if(d.kind==='parent-unavailable'&&selected?.id===d.from){$('status').textContent='表示要素が変化したため、親を選択できません。';return}
    if(d.kind==='unselected'){

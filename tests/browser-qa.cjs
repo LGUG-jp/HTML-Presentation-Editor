@@ -5198,7 +5198,8 @@ clipboardTest('116 未選択で画像を貼り付けて範囲指定・Esc・別�
   const raw = staticDeck('<p>既存の段落</p>', css);
   await loadPayload(page, 'clipboard-placement.html', raw);
   await staticPage(page, 1, 3);
-  await click(page, 'pageNext');
+  // Set up the page by keyboard so clipboard QA does not depend on pointer routing after load.
+  await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
   const slide = preview(page).locator('.slide').nth(1);
   await copyImageToClipboard(page, 40, 20);
@@ -5242,7 +5243,7 @@ clipboardTest('116 未選択で画像を貼り付けて範囲指定・Esc・別�
   assert.equal(saved.toString(), edited);
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'clipboard-reopened.html', saved)]);
   await staticPage(page, 1, 3);
-  await click(page, 'pageNext');
+  await field(page, 'pageNext').press('Enter');
   await staticPage(page, 2, 3);
   assert.deepEqual(await dimensions(), placed);
 });
@@ -7299,8 +7300,22 @@ clipboardTest('160 複数のフロー型ページで画像とスペースを範�
 
   await choosePlacementImage(page, 40, 20);
   // Scroll while placement is armed. Both pages are visible at the start of the drag.
-  await (await frame(page)).evaluate(() => window.scrollTo(0, 600));
-  await until(async () => assert.equal(await (await frame(page)).evaluate(() => window.scrollY), 600));
+  const doc = await frame(page);
+  const scrollTo = async y => {
+    await doc.evaluate(y => window.scrollTo(0, y), y);
+    await until(async () => assert.equal(await doc.evaluate(() => window.scrollY), y));
+  };
+  await scrollTo(600);
+  for (const changeLayout of [() => scrollTo(560), () => page.setViewportSize({ width: 1440, height: 1120 })]) {
+    await dragPlacement(page, second, 1, [120, 100], [320, 240]);
+    await changeLayout();
+    await status(page, 'status', /スライド内で画像を置く範囲/);
+    await p.locator('hpe-image-placement').waitFor({ state: 'hidden' });
+    await page.mouse.up();
+    assert.equal(await source(page), raw);
+    await history(page, 0, 0);
+    await scrollTo(600);
+  }
   await dragPlacement(page, second, 1, [120, 100], [320, 240]);
   await page.mouse.up();
   await insertedImage(page);
@@ -7384,9 +7399,103 @@ test('161 重なった非対応ページの背後への誤配置を防止する'
   await status(page,'status',/範囲指定を取り消しました/);
 });
 
+test('162 複数のフロー型ページで表示中のスペースを選び直して編集できる', async page => {
+  const raw = html('<style>body{margin:0}.page{box-sizing:border-box;width:640px;height:800px;margin:16px auto;padding:20px}' +
+    '#second{height:1050px}p{height:30px;margin:0}</style><section class="page" id="first"><p>1ページ目</p></section>' +
+    '<section class="page" id="second"><p id="anchor">2ページ目</p><p id="following">後続の段落</p></section>');
+  await loadPayload(page, 'flow-space-edit.html', raw);
+  const p = preview(page), first = p.locator('#first'), second = p.locator('#second');
+  const space = '[data-hpe-space="1"]';
+  const firstSpace = first.locator(space), secondSpace = second.locator(space);
+  const scrollTo = async y => {
+    const doc = await frame(page);
+    await doc.evaluate(y => window.scrollTo(0, y), y);
+    await until(async () => assert.equal(await doc.evaluate(() => window.scrollY), y));
+  };
+  const dimensions = () => p.locator('.page').evaluateAll(pages =>
+    pages.map(el => [el.offsetWidth, el.offsetHeight]));
+  const pageMarkup = id => page.evaluate(id => new DOMParser()
+    .parseFromString(document.getElementById('source').textContent, 'text/html').getElementById(id).outerHTML, id);
+  const followingGeometry = () => deletionGeometry(page, ['#following']);
+  const originalDimensions = await dimensions();
+
+  await scrollTo(600);
+  await chooseSpace(page);
+  await dragPlacement(page, first, 1, [120, 660], [220, 720]);
+  await page.mouse.up();
+  await selectedSpace(page, 1);
+  await history(page, 1, 0);
+  await pick(page, '#anchor', '2ページ目');
+  await chooseSpace(page, true);
+  await dragPlacement(page, second, 1, [120, 300], [240, 370]);
+  await page.mouse.up();
+  await selectedSpace(page, 2);
+  await history(page, 2, 0);
+
+  // Keep the bottom of the first page visible, with its space above the viewport.
+  await scrollTo(750);
+  await pick(page, '#anchor', '2ページ目');
+  assert.ok(await firstSpace.evaluate(el => el.getBoundingClientRect().bottom <= 0 &&
+    el.parentElement.getBoundingClientRect().bottom > 0));
+  const marks = p.locator('hpe-space-marks span');
+  await until(async () => assert.equal(await marks.count(), 1));
+  await click(page, 'spaceSelectNext');
+  await status(page, 'spaceCurrent', /120 × 70 px/);
+
+  await scrollTo(600);
+  await until(async () => assert.equal(await marks.count(), 2));
+  await click(page, 'spaceSelectNext');
+  await status(page, 'spaceCurrent', /100 × 60 px/);
+  const secondBefore = await pageMarkup('second'), followingBefore = await followingGeometry();
+  const point = await beginResize(page, 'se', 1, 'hpe-space-resize');
+  await page.mouse.move(point.x + 20, point.y + 10, { steps: 4 });
+  await p.locator('hpe-space-resize [data-ghost]').waitFor({ state: 'visible' });
+  await until(async () => assert.ok(await page.evaluate(() => resizePermit?.operation != null)));
+  await page.mouse.up();
+  await history(page, 3, 0);
+  assert.deepEqual((await spaceRect(firstSpace)).slice(2), [120, 70]);
+  assert.equal(await pageMarkup('second'), secondBefore);
+  assert.deepEqual(await followingGeometry(), followingBefore);
+  assert.deepEqual(await dimensions(), originalDimensions);
+
+  const firstBefore = await pageMarkup('first'), beforeDelete = await source(page);
+  await scrollTo(770);
+  await click(page, 'spaceSelectNext');
+  await until(async () => assert.equal(await page.evaluate(() => selected?.space?.mode), 'flow'));
+  await click(page, 'spaceDelete');
+  await history(page, 4, 0);
+  assert.equal(await pageMarkup('first'), firstBefore);
+  assert.equal(await secondSpace.count(), 0);
+  assert.deepEqual(await dimensions(), originalDimensions);
+  const afterDelete = await source(page);
+  await click(page, 'undo');
+  await history(page, 3, 1);
+  assert.equal(await source(page), beforeDelete);
+  assert.equal(await secondSpace.count(), 1);
+  await click(page, 'redo');
+  await history(page, 4, 0);
+  assert.equal(await source(page), afterDelete);
+  assert.equal(await secondSpace.count(), 0);
+  await click(page, 'undo');
+  await history(page, 3, 1);
+
+  const saved = await download(page, 'flow-space-edit-edited.html');
+  assert.equal(saved.toString(), beforeDelete);
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'flow-space-reopened.html', saved)]);
+  await scrollTo(770);
+  await click(page, 'spaceSelectNext');
+  await status(page, 'spaceCurrent', /120 × 70 px/);
+  await field(page, 'spaceHeight').fill('80');
+  await click(page, 'spaceApply');
+  await history(page, 1, 0);
+  assert.deepEqual((await spaceRect(secondSpace)).slice(2), [120, 80]);
+  assert.deepEqual((await spaceRect(firstSpace)).slice(2), [120, 70]);
+  assert.deepEqual(await dimensions(), originalDimensions);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
