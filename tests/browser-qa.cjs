@@ -7290,9 +7290,61 @@ test('159 箇条書きの部分装飾・入れ子・マーカーの保護',async
   await history(page,1,0);
 });
 
+clipboardTest('160 複数のフロー型ページで画像とスペースを範囲指定できる', async page => {
+  const raw = html('<style>body{margin:0}.page{box-sizing:border-box;width:640px;height:800px;margin:16px auto;padding:20px}' +
+    'p{height:30px;margin:0}</style><section class="page" id="first"><p>1ページ目</p></section>' +
+    '<section class="page" id="second"><p id="anchor">2ページ目</p><p>後続の段落</p></section>');
+  await loadPayload(page, 'flow-placement.html', raw);
+  const p = preview(page), first = p.locator('#first'), second = p.locator('#second');
+
+  await choosePlacementImage(page, 40, 20);
+  // Scroll while placement is armed. Both pages are visible at the start of the drag.
+  await (await frame(page)).evaluate(() => window.scrollTo(0, 600));
+  await until(async () => assert.equal(await (await frame(page)).evaluate(() => window.scrollY), 600));
+  await dragPlacement(page, second, 1, [120, 100], [320, 240]);
+  await page.mouse.up();
+  await insertedImage(page);
+  await history(page, 1, 0);
+  assert.equal(await second.locator(':scope > img').count(), 1);
+  assert.equal(await first.locator('img').count(), 0);
+  assert.equal(await (await frame(page)).evaluate(() => window.scrollY), 600);
+
+  // The first page has less visible area, but the pointer starts inside it.
+  await chooseSpace(page);
+  await dragPlacement(page, first, 1, [120, 660], [220, 720]);
+  await page.mouse.up();
+  await selectedSpace(page, 1);
+  await history(page, 2, 0);
+  const space = '[data-hpe-space="1"]';
+  assert.deepEqual((await spaceRect(first.locator(':scope > ' + space))).slice(2), [100, 60]);
+
+  await pick(page, '#anchor', '2ページ目');
+  await chooseSpace(page, true);
+  await first.click({ position: { x: 60, y: 660 } });
+  await status(page, 'status', /選択した段落があるページ内で範囲を指定/);
+  await history(page, 2, 0);
+  await dragPlacement(page, second, 1, [120, 300], [220, 360]);
+  await page.mouse.up();
+  await selectedSpace(page, 2);
+  await history(page, 3, 0);
+  assert.deepEqual((await spaceRect(second.locator('#anchor + ' + space))).slice(2), [100, 60]);
+
+  await copyImageToClipboard(page, 40, 20);
+  await p.locator('html').click({ position: { x: 5, y: 140 } });
+  await status(page, 'selKindText', /未選択/);
+  await page.keyboard.press('Control+v');
+  await status(page, 'status', /範囲をスライド上でドラッグ/);
+  await dragPlacement(page, first, 1, [120, 660], [220, 720]);
+  await page.mouse.up();
+  await insertedImage(page);
+  await history(page, 4, 0);
+  assert.equal(await first.locator(':scope > img').count(), 1);
+  assert.equal(await second.locator(':scope > img').count(), 1);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

@@ -2725,14 +2725,15 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   refreshDeleteControls();refreshSpaceControls();
   request.permit=crypto.getRandomValues(new Uint32Array(4)).join('-');
   $('status').textContent=request.prompt??placementPrompt;
-  frame.contentWindow.postMessage({key:session,kind:'placement-config',permit:request.permit,zoom},'*');
+  frame.contentWindow.postMessage({key:session,kind:'placement-config',permit:request.permit,zoom,
+   paragraphTarget:request.space==='flow'?request.target.id:null},'*');
  }
  function beginImagePlacement(space=null){
   clearImageInsert();
   autoFit=null;
   imagePlacement={before:source,target:selected,session,loadEpoch,revision:pageRevision,space,
     prompt:space==='flow'?'段落の直後に追加する空白の幅・高さをスライド上でドラッグしてください。Escで取消。':space?'スペースの範囲をスライド上でドラッグしてください。Escで取消。':placementPrompt,
-    retry:space?'スライド内でスペースの範囲を指定してください。Escで取消。':placementRetry};
+    retry:space==='flow'?'選択した段落があるページ内で範囲を指定してください。Escで取消。':space?'スライド内でスペースの範囲を指定してください。Escで取消。':placementRetry};
   syncImagePlacementButton();
   refreshSpaceControls();refreshDeleteControls();
   syncHighlight();
@@ -2756,7 +2757,10 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   if(d.result==='start'){request.dragging=true;return}
   if(d.result==='retry'){request.dragging=false;$('status').textContent=request.retry??placementRetry;return}
   if(d.result==='cancel'||d.result==='layout'){
-   endImagePlacement(d.result==='cancel'?(request.space?'スペース':'画像')+'の範囲指定を取り消しました。':(request.space?'スペース':'画像')+'を配置できるスライドの表示範囲を確認できません。');
+   const label=request.space?'スペース':'画像';
+   const page=request.space==='flow'?'選択した段落があるページ':'配置先のページ';
+   endImagePlacement(d.result==='cancel'?label+'の範囲指定を取り消しました。':
+    label+'を配置できるスライドの表示範囲を確認できません。'+page+'をプレビューに表示してから、もう一度お試しください。');
    return;
   }
   if(d.result!=='place'||!Array.isArray(d.path)||d.path.length>64||!d.path.every(n=>Number.isSafeInteger(n)&&n>=0)||
@@ -3102,10 +3106,14 @@ function validScrollSnapshot(v){
   if(trustedPreview||!spaceIds.length)return;
   const enabled=spaceMarksEnabled&&mode==='edit'&&!placement,visible=new Set();
   if(enabled){
-   const root=placementRoot(),canvas=root&&placementCanvas(root);
-   if(canvas)for(const id of spaceIds){
+   const canvases=new Map();
+   for(const id of spaceIds){
     const el=originals.get(id);
-    if(!el||!root.contains(el)||!pageVisible(el.parentElement))continue;
+    if(!el||!pageVisible(el.parentElement))continue;
+    const root=placementRootOf(el.parentElement);
+    if(!canvases.has(root))canvases.set(root,placementCanvas(root));
+    const canvas=canvases.get(root);
+    if(!canvas)continue;
     const r=el.getBoundingClientRect();
     if(r.width<=0||r.height<=0||r.right<=0||r.bottom<=0||r.left>=innerWidth||r.top>=innerHeight||
      r.left<canvas.left-1/32||r.top<canvas.top-1/32||r.right>canvas.right+1/32||r.bottom>canvas.bottom+1/32)continue;
@@ -3161,12 +3169,20 @@ let insertionTarget=null,lastGuide='';
  let markQueued=false;function placeMarks(){if(markQueued)return;markQueued=true;requestAnimationFrame(()=>{markQueued=false;placeResize();place('ctx');place('hover');place('sel');placeLabel();placeInsertionGuide();placeSpaceMarks();if(targets.sel||targets.hover)placeMarks()})}
  // The iframe receives pointer coordinates in the same CSS pixels as the slide.
  let placement=null,placementClick=null;
- function placementRoot(){
-  if(activeIndex!==null)return pageRefs?.[activeIndex];
+ function placementRoots(){
+  if(activeIndex!==null)return [pageRefs[activeIndex]];
   const roots=Array.from(document.body.querySelectorAll('.slide,.page'));
-  if(!roots.length)return document.body;
-  const visible=roots.filter(pageVisible);
-  return visible.length===1?visible[0]:null;
+  return roots.length?roots:[document.body];
+ }
+ function placementRootOf(element){
+  if(!element||!document.body.contains(element))return null;
+  if(activeIndex!==null){
+   const root=pageRefs[activeIndex];
+   return root.contains(element)?root:null;
+  }
+  const root=element.closest('.slide,.page');
+  if(root&&root!==document.body&&document.body.contains(root))return root;
+  return document.body.querySelector('.slide,.page')?null:document.body;
  }
  function placementCanvas(root){
   if(!pageVisible(root))return null;
@@ -3215,8 +3231,8 @@ let insertionTarget=null,lastGuide='';
  function configurePlacement(d){
   stopPlacement();
   if(trustedPreview||typeof d.permit!=='string'||!Number.isFinite(d.zoom)||d.zoom<.25||d.zoom>2)return;
-  const root=placementRoot(),path=root===document.body?[]:pathOf(root);
-  if(!path||!placementCanvas(root)){send('placement-result',{permit:d.permit,result:'layout'});return}
+  const roots=d.paragraphTarget===null?placementRoots():[placementRootOf(originals.get(d.paragraphTarget)?.closest('p'))];
+  if(!roots.some(root=>placementCanvas(root))){send('placement-result',{permit:d.permit,result:'layout'});return}
   const ghost=document.createElement('hpe-image-placement');
   ghost.setAttribute('aria-hidden','true');
   ghost.style.cssText='all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;'+
@@ -3225,15 +3241,15 @@ let insertionTarget=null,lastGuide='';
   sheet.replaceSync(':root, :root * { cursor: crosshair !important; touch-action: none !important; }');
   document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];
   document.documentElement.append(ghost);
-  placement={root,path,permit:d.permit,zoom:d.zoom,ghost,sheet,drag:null};
+  placement={roots,permit:d.permit,zoom:d.zoom,ghost,sheet,drag:null};
   targets.hover=null;
   placeMarks();
  }
- function placementBounds(){
-  const box=placementCanvas(placement.root);
+ function placementBounds(box){
   if(!box)return null;
-  return {...box,left:Math.max(0,box.left),top:Math.max(0,box.top),
-   right:Math.min(document.documentElement.clientWidth,box.right),bottom:Math.min(document.documentElement.clientHeight,box.bottom)};
+  const left=Math.max(0,box.left),top=Math.max(0,box.top);
+  const right=Math.min(document.documentElement.clientWidth,box.right),bottom=Math.min(document.documentElement.clientHeight,box.bottom);
+  return right>left&&bottom>top?{...box,left,top,right,bottom}:null;
  }
  function placementRectangle(e){
   const {bounds:b,x,y}=placement.drag;
@@ -3246,10 +3262,18 @@ let insertionTarget=null,lastGuide='';
   placementClick=null;
   if(!placement)return;
   e.preventDefault();
-  const bounds=placementBounds(),x=e.clientX,y=e.clientY;
-  if(!bounds){reportPlacement('layout');return}
-  if(x<bounds.left||x>=bounds.right||y<bounds.top||y>=bounds.bottom){reportPlacement('retry');return}
-  placement.drag={bounds,x,y,pointer:e.pointerId};
+  const x=e.clientX,y=e.clientY;
+  // Resolve the page from the current viewport when the drag begins, then keep it fixed.
+  let start=null;
+  for(const root of placement.roots){
+   const bounds=placementBounds(placementCanvas(root));
+   if(!bounds||x<bounds.left||x>=bounds.right||y<bounds.top||y>=bounds.bottom)continue;
+   const path=root===document.body?[]:pathOf(root);
+   if(start||!path){reportPlacement('retry');return}
+   start={root,path,bounds,x,y,pointer:e.pointerId};
+  }
+  if(!start){reportPlacement('retry');return}
+  placement.drag=start;
   try{document.documentElement.setPointerCapture(e.pointerId)}catch{reportPlacement('retry');return}
   send('placement-result',{permit:placement.permit,result:'start'});
  },true);
@@ -3261,12 +3285,12 @@ let insertionTarget=null,lastGuide='';
  },true);
  window.addEventListener('pointerup',e=>{
   if(!e.isTrusted||placement?.drag?.pointer!==e.pointerId)return;
-  const {bounds}=placement.drag,current=placementBounds();
+  const {bounds,root,path}=placement.drag,current=placementBounds(placementCanvas(root));
   placementClick=e.pointerId;
   if(!current||Object.keys(bounds).some(key=>bounds[key]!==current[key])){reportPlacement('retry');return}
   const [x,y,width,height]=placementRectangle(e);
   if(Math.min(width,height)*placement.zoom<4){reportPlacement('retry');return}
-  reportPlacement('place',{path:placement.path,addPosition:bounds.addPosition,box:[x-bounds.x,y-bounds.y,width,height]});
+  reportPlacement('place',{path,addPosition:bounds.addPosition,box:[x-bounds.x,y-bounds.y,width,height]});
  },true);
  for(const type of ['pointercancel','lostpointercapture'])window.addEventListener(type,e=>{
   if(e.isTrusted&&placement?.drag?.pointer===e.pointerId)reportPlacement('retry');
@@ -3361,7 +3385,7 @@ let insertionTarget=null,lastGuide='';
   if(space){
    if(flow&&!['e','s','se'].includes(axis))return null;
    const x=axis.includes('w')?r.left:axis.includes('e')?r.right:r.left+r.width/2,y=axis.includes('n')?r.top:axis.includes('s')?r.bottom:r.top+r.height/2;
-   const root=placementRoot(),canvas=root&&placementCanvas(root);
+   const canvas=placementCanvas(placementRootOf(element.parentElement));
    return canvas&&x>=canvas.left&&x<=canvas.right&&y>=canvas.top&&y<=canvas.bottom&&x>0&&y>0&&x<w&&y<h?{x,y}:null;
   }
   const right=axis!=='height',bottom=axis!=='width';
@@ -3890,7 +3914,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     const root=parent.closest('['+pageAttribute+']')??parent.closest('.slide,.page')??document.body;
     const needsParagraph=!space||!space.delete&&!resizing;
     if(!pageVisible(root)||needsParagraph&&paragraph?.localName!=='p')return {error:'layout'};
-    if(space&&(parent!==root||root!==placementRoot()||!['block','flow-root'].includes(getComputedStyle(parent).display)||
+    if(space&&(parent!==root||root!==placementRootOf(parent)||!['block','flow-root'].includes(getComputedStyle(parent).display)||
      getComputedStyle(parent).columnCount!=='auto'||!verifiedSpaceBox(element,space)||
      needsParagraph&&(!['static','relative'].includes(getComputedStyle(paragraph).position)||getComputedStyle(paragraph).cssFloat!=='none')))return {error:'layout'};
     const epsilon=1/32;
@@ -4104,7 +4128,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    }
    function imagePlacementError(image,spec,space=null){
     const root=image.parentElement;
-    if(root!==placementRoot())return space?'placement-root':'placement';
+    if(root!==placementRootOf(root))return space?'placement-root':'placement';
     finishImageSizeTransitions(image);
     const canvas=placementCanvas(root),rect=image.getBoundingClientRect(),css=getComputedStyle(image),epsilon=1/32;
     const near=(a,b)=>Math.abs(a-b)<=epsilon;
@@ -4172,7 +4196,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     }
    }
    function deletionTargetLayout(element){
-    const css=getComputedStyle(element),parent=element.parentElement,root=placementRoot();
+    const css=getComputedStyle(element),parent=element.parentElement,root=placementRootOf(element);
     const rect=element.getBoundingClientRect();
     if(!root||element===root||!root.contains(element)||!pageVisible(element)||element.getClientRects().length!==1||
      css.writingMode!=='horizontal-tb'||css.cssFloat!=='none'||css.display==='list-item'||
@@ -4552,13 +4576,19 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     }
     if(d.kind==='space-select-next'){
      if(trustedPreview||placement||resizeDrag||d.revision!==revision)return;
-     const root=placementRoot(),canvas=root&&placementCanvas(root);
-     const items=canvas?spaceIds.filter(id=>{
+     const visibleCanvases=new Map();
+     for(const root of placementRoots()){
+      const canvas=placementCanvas(root);
+      if(placementBounds(canvas))visibleCanvases.set(root,canvas);
+     }
+     const items=spaceIds.filter(id=>{
       const el=originals.get(id);
-      if(!el||!root.contains(el)||!pageVisible(el.parentElement)||unique(id)!==el)return false;
+      if(!el||!pageVisible(el.parentElement)||unique(id)!==el)return false;
+      const canvas=visibleCanvases.get(placementRootOf(el.parentElement));
+      if(!canvas)return false;
       const r=el.getBoundingClientRect(),epsilon=1/32;
       return r.width>0&&r.height>0&&r.left>=canvas.left-epsilon&&r.top>=canvas.top-epsilon&&r.right<=canvas.right+epsilon&&r.bottom<=canvas.bottom+epsilon;
-     }):[];
+     });
      if(!items.length){send('space-selection-empty');return}
      reportSelection(originals.get(items[(items.indexOf(d.id)+1)%items.length]));
      return;
