@@ -196,7 +196,8 @@ const design = {
   fontStyle: 'italic', underline: 'underline', textAlign: 'center', lineHeight: '1.5',
   opacity: '80', borderRadius: '6',
 };
-const selectFields = new Set(['fontWeight', 'fontStyle', 'underline', 'textAlign']);
+const formatFields = new Set(['fontWeight', 'fontStyle', 'underline', 'textAlign']);
+const formatChoice = (page, id, value) => field(page, id + 'Seg').locator('button[data-value="' + value + '"]');
 const moreFields = new Set(['fontStyle', 'underline', 'lineHeight', 'bgColor', 'opacity', 'borderRadius']);
 // 0.1 final UI: less frequent design items, table borders and cell numbers are folded.
 async function openDetails(page, id) {
@@ -213,7 +214,7 @@ async function manualMode(page) {
 async function fillDesign(page, values) {
   if (Object.keys(values).some((id) => moreFields.has(id))) await openStyleMore(page);
   for (const [id, value] of Object.entries(values)) {
-    if (selectFields.has(id)) await field(page, id).selectOption(value);
+    if (formatFields.has(id)) await formatChoice(page, id, value).click();
     else if (id === 'opacity') await field(page, 'opacitySlider').fill(value);
     else await field(page, id).fill(value);
   }
@@ -948,7 +949,6 @@ test('23 選択した要素の現在値表示と現在値からの増減', async
   await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 22'));
   assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #336699');
   assert.equal(await field(page, 'lineHeight').getAttribute('placeholder'), '現在 1.5');
-  assert.equal(await field(page, 'fontWeight').locator('option').first().innerText(), '変更しない');
   assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：太字');
   assert.equal(await field(page, 'textAlignNow').innerText(), '現在：中央');
   // Current values are hints only: nothing is written and the draft stays clean.
@@ -2331,9 +2331,9 @@ test('56 入力エラーの欄表示・その他の折りたたみ・表全体�
   await paste(page, raw);
   await pick(page, '#title', '業務改善報告');
   // R1: frequent items are shown, the rest is folded.
-  for (const id of ['fontSize', 'fontColor', 'fontWeight', 'textAlign']) assert.equal(await field(page, id).isVisible(), true, id);
+  for (const id of ['fontSize', 'fontColor', 'fontWeightSeg', 'textAlignSeg']) assert.equal(await field(page, id).isVisible(), true, id);
   assert.equal(await field(page, 'styleMore').getAttribute('open'), null);
-  for (const id of ['fontStyle', 'underline', 'lineHeight', 'bgColor', 'opacitySlider', 'borderRadius']) assert.equal(await field(page, id).isVisible(), false, id);
+  for (const id of ['fontStyleSeg', 'underlineSeg', 'lineHeight', 'bgColor', 'opacitySlider', 'borderRadius']) assert.equal(await field(page, id).isVisible(), false, id);
   await openStyleMore(page);
   await field(page, 'lineHeight').fill('1.6');
   await field(page, 'opacitySlider').fill('90');
@@ -2413,7 +2413,7 @@ test('57 段落全体の選択・文字と枠線・保存バイト・履歴', as
   assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 20');
   assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #334155');
   assert.equal(await field(page, 'styleMore').getAttribute('open'), null);
-  assert.equal(await field(page, 'fontWeight').isVisible(), true);
+  assert.equal(await field(page, 'fontWeightSeg').isVisible(), true);
   await click(page, 'showElementCode');
   const revealedTag = () => field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
   assert.equal(await revealedTag(), tag.replace(/\r\n/g, '\n'));
@@ -3318,35 +3318,119 @@ test('77 その他メニュー・キーボード・原本に戻す', async (page
   assert.equal(await field(page, 'moreMenu').isVisible(), false);
 });
 
-test('78 分割ボタンと選択肢の同期・現在値・無効状態', async (page) => {
-  // Nothing selected: the design fieldset is disabled, so are its segmented buttons.
-  assert.equal(await page.locator('#fontWeightSeg button').first().isDisabled(), true);
-  const raw = uiDeck;
+test('78 書式ボタンの現在値・未反映・取消・履歴', async (page) => {
+  const choice = (id, value) => formatChoice(page, id, value);
+  const state = (id, value) => choice(id, value).getAttribute('data-state');
+  const weight = page.getByRole('group', { name: '太字', exact: true });
+  assert.equal(await choice('fontWeight', 'bold').isDisabled(), true);
+  const raw = html('<style>#title{font-weight:700;text-align:center;font-style:italic;text-decoration:underline line-through}</style>' +
+    '<h1 id="title">書式の確認</h1><p id="rtl" dir="rtl">右から左へ</p>' +
+    '<p id="unknown" style="text-align:-webkit-center">揃えの選択肢にない段落</p>'+
+    '<p id="medium" style="font-weight:500">中間の太さ</p>'+
+    '<p id="black" style="font-weight:900">非常に太い文字</p>'+
+    '<p id="oblique" style="font-style:oblique">斜めの文字</p>');
   await paste(page, raw);
-  await pick(page, '#title', '業務改善報告');
-  const seg = (id, value) => page.locator('#' + id + 'Seg button[data-value="' + value + '"]');
-  await until(async () => assert.equal(await seg('fontWeight', 'bold').getAttribute('class'), 'cur'));
-  assert.equal(await seg('fontWeight', '').getAttribute('aria-pressed'), 'true');
-  await seg('fontWeight', 'normal').click();
-  assert.equal(await field(page, 'fontWeight').inputValue(), 'normal');
-  assert.equal(await seg('fontWeight', 'normal').getAttribute('aria-pressed'), 'true');
-  assert.equal(await page.locator('.badge[data-for=design]').isVisible(), true);
+  await pick(page, '#title', '書式の確認');
+  await openStyleMore(page);
+  for (const [id, value, count] of [
+    ['fontWeight', 'bold', 2], ['textAlign', 'center', 4], ['fontStyle', 'italic', 2], ['underline', 'underline', 2],
+  ]) {
+    assert.equal(await field(page, id + 'Seg').getByRole('button').count(), count);
+    assert.equal(await field(page, id).isHidden(), true);
+    assert.equal(await state(id, value), 'current');
+    assert.equal(await choice(id, value).getAttribute('aria-pressed'), 'true');
+  }
+  assert.equal(await field(page, 'styleApply').isDisabled(), true);
+  assert.equal(await weight.getAttribute('aria-describedby'), 'fontWeightNow');
+  const background = button => button.evaluate(el => getComputedStyle(el).backgroundColor);
+  assert.equal(await background(choice('fontWeight', 'bold')), 'rgb(255, 255, 255)');
+  const unusedBackground = await background(choice('fontWeight', 'normal'));
+  assert.notEqual(unusedBackground, 'rgb(255, 255, 255)');
+  await choice('fontWeight', 'normal').press('Space');
+  assert.equal(await state('fontWeight', 'bold'), 'current');
+  assert.equal(await state('fontWeight', 'normal'), 'pending');
+  assert.equal(await choice('fontWeight', 'normal').getAttribute('aria-pressed'), 'true');
+  assert.notEqual(await background(choice('fontWeight', 'normal')), unusedBackground);
+  assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：太字 / 未反映：標準');
+  await choice('textAlign', 'right').click();
+  await choice('fontStyle', 'normal').click();
+  await choice('underline', 'none').click();
+  await choice('fontWeight', 'bold').click();
+  assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：太字');
+  assert.equal(await state('fontWeight', 'normal'), '');
+  assert.equal(await state('textAlign', 'right'), 'pending');
+  assert.equal(await state('fontStyle', 'normal'), 'pending');
+  assert.equal(await state('underline', 'none'), 'pending');
+  assert.equal(await source(page), raw);
+  assert.equal(await field(page, 'undo').isDisabled(), true);
   await click(page, 'styleClear');
-  assert.equal(await field(page, 'fontWeight').inputValue(), '');
-  assert.equal(await seg('fontWeight', '').getAttribute('aria-pressed'), 'true');
-  // The native select still works and the buttons follow it.
-  await page.selectOption('#textAlign', 'right');
-  assert.equal(await seg('textAlign', 'right').getAttribute('aria-pressed'), 'true');
-  await seg('textAlign', 'center').click();
-  assert.equal(await field(page, 'textAlign').inputValue(), 'center');
-  assert.equal(await seg('textAlign', 'center').getAttribute('aria-label'), '中央');
+  assert.equal(await field(page, 'styleApply').isDisabled(), true);
+  assert.equal(await field(page, 'styleClear').isDisabled(), true);
+  assert.equal(await state('fontStyle', 'italic'), 'current');
+  assert.equal(await state('underline', 'underline'), 'current');
+  await choice('textAlign', 'right').press('Enter');
+  await choice('textAlign', 'center').click();
+  assert.equal(await field(page, 'styleApply').isDisabled(), true);
+  await choice('textAlign', 'right').click();
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
-  assert.match(await source(page), /id="title" style="text-align: center;?"/);
-  // The select is kept out of the tab order; the buttons are reachable.
-  assert.equal(await field(page, 'textAlign').getAttribute('tabindex'), '-1');
-  await seg('textAlign', 'left').focus();
-  assert.equal(await page.evaluate(() => document.activeElement.closest('#textAlignSeg') !== null), true);
+  const edited = raw.replace('id="title"', 'id="title" style="text-align: right;"');
+  assert.equal(await source(page), edited);
+  assert.equal(await field(page, 'textAlignNow').innerText(), '現在：右');
+  assert.equal(await state('textAlign', 'right'), 'current');
+  assert.equal(await background(choice('textAlign', 'right')), 'rgb(255, 255, 255)');
+  await history(page, 1, 0);
+
+  await pick(page, '#rtl', '右から左へ');
+  assert.equal(await state('textAlign', 'right'), 'current');
+  assert.equal(await state('fontWeight', 'normal'), 'current');
+  await pick(page, '#unknown', '揃えの選択肢にない段落');
+  assert.equal(await field(page, 'textAlignNow').innerText(), '現在値不明');
+  assert.equal(await field(page, 'textAlignSeg').getByRole('button', { pressed: true }).count(), 0);
+  await choice('textAlign', 'center').click();
+  assert.equal(await field(page, 'textAlignNow').innerText(), '現在値不明 / 未反映：中央');
+  await Promise.all([answer(page, false, /反映していない入力/), preview(page).locator('#title').click()]);
+  assert.equal(await field(page, 'textAlignNow').innerText(), '現在値不明 / 未反映：中央');
+  await Promise.all([answer(page, true, /反映していない入力/), preview(page).locator('#title').click()]);
+  await until(async () => assert.equal(await field(page, 'textAlignNow').innerText(), '現在：右'));
+  assert.equal(await field(page, 'styleApply').isDisabled(), true);
+
+  await click(page, 'undo');
+  await ready(page);
+  await history(page, 0, 1);
+  assert.equal(await source(page), raw);
+  await pick(page, '#title', '書式の確認');
+  assert.equal(await state('textAlign', 'center'), 'current');
+  await click(page, 'redo');
+  await ready(page);
+  await history(page, 1, 0);
+  await pick(page, '#title', '書式の確認');
+  assert.equal(await state('textAlign', 'right'), 'current');
+  assert.deepEqual(await download(page, 'pasted_編集済.html'), Buffer.from(edited));
+
+  // A nearby CSS value is not the exact current choice: explicit normalization
+  // must still be possible without selecting the opposite value first.
+  for (const [selector, label, id, value, property, before, after] of [
+    ['#medium', '中間の太さ', 'fontWeight', 'normal', 'fontWeight', '500', '400'],
+    ['#black', '非常に太い文字', 'fontWeight', 'bold', 'fontWeight', '900', '700'],
+    ['#oblique', '斜めの文字', 'fontStyle', 'italic', 'fontStyle', 'oblique', 'italic'],
+  ]) {
+    await pick(page, selector, label);
+    if (id === 'fontStyle') await openStyleMore(page);
+    const actual = () => preview(page).locator(selector).evaluate((el, prop) => getComputedStyle(el)[prop], property);
+    assert.equal(await actual(), before);
+    assert.equal(await field(page, id+'Now').innerText(), '現在値不明');
+    assert.equal(await field(page, id+'Seg').getByRole('button', {pressed:true}).count(), 0);
+    const beforeSource = await source(page);
+    await choice(id, value).click();
+    assert.equal(await state(id, value), 'pending');
+    assert.equal(await source(page), beforeSource);
+    await click(page, 'styleApply');
+    await status(page, 'styleStatus', /デザインを反映しました/);
+    assert.equal(await actual(), after);
+    assert.equal(await state(id, value), 'current');
+    assert.equal(await field(page, 'styleApply').isDisabled(), true);
+  }
 });
 
 test('79 B-1 表・セルの札と表の点線・倍率・保存に混入しない', async (page) => {
@@ -8350,7 +8434,7 @@ test('176 不透明度のパーセント表示・スライダー・未反映と�
 
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

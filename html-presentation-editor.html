@@ -291,17 +291,15 @@ body[data-text-dirty] #value,body[data-table-input-dirty] #tableValue{border-col
 .step:disabled{background:transparent}
 .ctl input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .ctl input::-webkit-inner-spin-button,.ctl input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-/* Segmented choices mirror the native <select>, which stays in the DOM as the value holder */
+/* Segmented choices show the applied style and the draft independently. */
 .segChoice{display:flex;gap:2px;padding:2px;border-radius:7px;background:var(--sunk);border:1px solid var(--line)}
-.segChoice button{flex:1 1 auto;min-width:0;height:24px;padding:0 4px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--text-2);font-size:12px;position:relative}
-.segChoice button:hover:not(:disabled){background:rgb(255 255 255 / .75);border-color:transparent}
-.segChoice button[aria-pressed=true]{background:var(--surface);border-color:var(--line-strong);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0 / .08)}
-.segChoice button[aria-pressed=true]:not([data-value=""]){background:var(--pending-weak);border-color:var(--pending-fill);color:#4a2a00}
-.segChoice button.cur::after{content:"";position:absolute;bottom:1px;left:50%;width:14px;height:2px;margin-left:-7px;border-radius:2px;background:var(--muted)}
+.segChoice button{flex:1 1 auto;min-width:0;height:24px;padding:0 4px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--text-2);font-size:12px}
+.segChoice button:not(:disabled):hover{border-color:var(--line-hover)}
+.segChoice button[data-state=current]{background:var(--surface);border-color:var(--line-strong);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0 / .08)}
+.segChoice button[data-state=pending]{background:var(--pending-weak);border-color:var(--pending-fill);color:#4a2a00;font-weight:600}
 .segChoice button .ic{width:15px;height:15px}
 .segChoice:has(button:disabled){opacity:.6}
 .fld.wide{grid-column:1/-1}
-.fld>select.segSource{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0}
 /* ===== Status bar ===== */
 footer{display:flex;align-items:center;gap:12px;min-height:30px;padding:4px 12px;background:var(--surface);border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 #status{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
@@ -369,7 +367,7 @@ details[open]>summary.sub .chev{transform:rotate(180deg)}
 body[data-text-dirty] .card[data-card=text] .actions,body[data-design-dirty] #stylePanel .actions,body[data-image-dirty] #imagePanel .actions,body[data-table-input-dirty] #tableInput .actions,body[data-table-border-dirty] #tableBorderPanel .actions,body[data-table-size-dirty] #tableSizePanel .actions{position:sticky;bottom:-12px;z-index:3;margin-inline:-12px;padding:8px 12px 12px;background:var(--pending-weak);border-top:1px solid var(--pending-line);box-shadow:0 -8px 12px -8px #1f2a3730}
 body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel .actLabel,body[data-table-input-dirty] #tableInput .actLabel,body[data-table-border-dirty] #tableBorderPanel .actLabel,body[data-table-size-dirty] #tableSizePanel .actLabel{visibility:visible}
 .actions .row:first-child{margin-top:0}
-.lab .now{margin-left:auto;padding-left:4px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lab .now{margin-left:auto;padding-left:4px;font-size:11px;color:var(--muted);text-align:right;overflow-wrap:anywhere}
 .lineRow{flex-wrap:wrap;margin-top:0}
 .lineRow .cardHead{margin:0}
 .row .danger.push{margin-left:auto}
@@ -675,7 +673,7 @@ SOFTWARE.
    </fieldset>
    <p id="tableStatus" class="msg" role="status" aria-live="polite"></p>
   </section>
-  <details id="stylePanel" class="card" open><summary class="cardHead" title="空欄・「変更しない」は現在の指定を維持します"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg><span id="stylePanelLabel">文字・デザイン</span><span class="badge" data-for="design">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
+  <details id="stylePanel" class="card" open><summary class="cardHead" title="変更した項目だけ反映します"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg><span id="stylePanelLabel">文字・デザイン</span><span class="badge" data-for="design">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
    <p id="blockHint" class="msg" hidden>装飾部分に個別の書式がある場合、その部分は変わりません。</p>
    <fieldset id="styleFields" disabled>
     <div id="rangeFormat" class="row" role="group" aria-label="選択文字の書式" hidden>
@@ -690,14 +688,14 @@ SOFTWARE.
      <label id="fontSizeField" class="fld" title="文字サイズ（1〜300px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fsize"/></svg>サイズ</span><span class="ctl"><input id="fontSize" type="number" min="1" max="300" step="0.5" placeholder="変更なし" aria-label="文字サイズ（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="fontSize" data-dir="-1" aria-label="文字サイズを下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="fontSize" data-dir="1" aria-label="文字サイズを上げる" title="現在の値から上げる">＋</button></span></label>
      <div id="fontColorField" class="fld" title="文字色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fcolor"/></svg>文字色</span><span class="ctl"><span class="swatch unset" data-for="fontColor"><input id="fontColorPick" type="color" aria-label="文字色を選ぶ" tabindex="-1"></span><input id="fontColor" placeholder="変更なし" maxlength="7" aria-label="文字色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
      <div class="fld wide" data-range-field title="文字の背景色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-bg"/></svg>文字の背景色</span><span class="ctl"><span class="swatch unset" data-for="rangeBgColor"><input id="rangeBgColorPick" type="color" aria-label="文字の背景色を選ぶ"></span><input id="rangeBgColor" placeholder="変更なし" maxlength="7" aria-label="文字の背景色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
-     <div class="fld wide" title="太字" role="group" aria-labelledby="fontWeightLab"><span class="lab" id="fontWeightLab"><span class="glyph" aria-hidden="true" style="font-weight:800">B</span>太字</span><select id="fontWeight"><option value="">変更しない</option><option value="bold">太字</option><option value="normal">標準</option></select></div>
-     <div class="fld wide" title="文字揃え" role="group" aria-labelledby="textAlignLab"><span class="lab" id="textAlignLab"><svg class="ic" aria-hidden="true"><use href="#i-align"/></svg>揃え</span><select id="textAlign"><option value="">変更しない</option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></div>
+     <div class="fld wide" role="group" aria-labelledby="fontWeightLab" aria-describedby="fontWeightNow"><span class="lab"><span class="glyph" aria-hidden="true" style="font-weight:800">B</span><span id="fontWeightLab">太字</span></span><select id="fontWeight" hidden><option value=""></option><option value="bold">太字</option><option value="normal">標準</option></select></div>
+     <div class="fld wide" role="group" aria-labelledby="textAlignLab" aria-describedby="textAlignNow"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-align"/></svg><span id="textAlignLab">揃え</span></span><select id="textAlign" hidden><option value=""></option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></div>
     </div>
     </div>
     <details id="styleMore"><summary class="sub">その他<span id="styleMoreCount" class="moreCount"></span><span class="moreHint">斜体・下線・行間・背景色など</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
     <div class="styleGrid" id="textMore">
-     <div class="fld wide" title="斜体" role="group" aria-labelledby="fontStyleLab"><span class="lab" id="fontStyleLab"><span class="glyph" aria-hidden="true" style="font-style:italic;font-family:Georgia,serif">I</span>斜体</span><select id="fontStyle"><option value="">変更しない</option><option value="italic">斜体</option><option value="normal">標準</option></select></div>
-     <div class="fld wide" title="下線" role="group" aria-labelledby="underlineLab"><span class="lab" id="underlineLab"><span class="glyph" aria-hidden="true" style="text-decoration:underline">U</span>下線</span><select id="underline"><option value="">変更しない</option><option value="underline">あり</option><option value="none">なし</option></select></div>
+     <div class="fld wide" role="group" aria-labelledby="fontStyleLab" aria-describedby="fontStyleNow"><span class="lab"><span class="glyph" aria-hidden="true" style="font-style:italic;font-family:Georgia,serif">I</span><span id="fontStyleLab">斜体</span></span><select id="fontStyle" hidden><option value=""></option><option value="italic">斜体</option><option value="normal">標準</option></select></div>
+     <div class="fld wide" role="group" aria-labelledby="underlineLab" aria-describedby="underlineNow"><span class="lab"><span class="glyph" aria-hidden="true" style="text-decoration:underline">U</span><span id="underlineLab">下線</span></span><select id="underline" hidden><option value=""></option><option value="underline">あり</option><option value="none">なし</option></select></div>
      <label class="fld" title="行間（文字サイズの倍率 0.5〜5）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-lh"/></svg>行間</span><span class="ctl"><input id="lineHeight" type="number" min="0.5" max="5" step="0.1" placeholder="変更なし" aria-label="行間（倍率）"><span class="unit" aria-hidden="true">倍</span><button type="button" class="step" data-step-for="lineHeight" data-dir="-1" aria-label="行間を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="lineHeight" data-dir="1" aria-label="行間を上げる" title="現在の値から上げる">＋</button></span></label>
     </div>
     <h3 class="grpTitle" id="appearanceTitle">見た目</h3>
@@ -773,7 +771,7 @@ SOFTWARE.
    <ol><li>［開く］からHTMLファイルを選ぶか、［貼り付け］からHTMLソースを読み込みます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>右の編集パネルで内容を変更します。文章はリアルタイム更新を利用でき、それ以外の入力は必要に応じて［反映］を押します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>文字の大きさ・色・揃えなどを変更できます。段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>段落を選んで［段落を追加］を押すと、その直後に文章を追加できます。［テキストを範囲指定］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>段落を選んで［段落を追加］を押すと、その直後に文章を追加できます。［テキストを範囲指定］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
    <ul><li>段落を選んで［画像を挿入］を押すと、その直後に画像を挿入できます。［画像を範囲指定］では画像ファイルを選び、ページ上で枠をドラッグします。PNG・JPEG・WebPに対応します。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
@@ -3237,7 +3235,10 @@ function validScrollSnapshot(v){
  // Read-only report of the rendered style of the selected element and of the document width. Display only in the editor.
   function currentStyle(el){
    const c=getComputedStyle(el);
-   const values={fontSize:c.fontSize,color:c.color,backgroundColor:c.backgroundColor,fontWeight:c.fontWeight,fontStyle:c.fontStyle,textDecorationLine:c.textDecorationLine,textAlign:c.textAlign,lineHeight:c.lineHeight,opacity:c.opacity,borderRadius:c.borderRadius};
+   let textAlign=c.textAlign;
+   if(textAlign==='start')textAlign=c.direction==='rtl'?'right':'left';
+   if(textAlign==='end')textAlign=c.direction==='rtl'?'left':'right';
+   const values={fontSize:c.fontSize,color:c.color,backgroundColor:c.backgroundColor,fontWeight:c.fontWeight,fontStyle:c.fontStyle,textDecorationLine:c.textDecorationLine,textAlign,lineHeight:c.lineHeight,opacity:c.opacity,borderRadius:c.borderRadius};
    for(const side of ['top','right','bottom','left'])for(const part of ['width','style','color']){const p='border-'+side+'-'+part;values[p]=c.getPropertyValue(p)}
    if(kinds.get(el.getAttribute(attribute))==='box'){
     for(const property of layoutProperties)values[property]=c.getPropertyValue(property);
@@ -5251,6 +5252,8 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
   if(codeDirty()){$('status').textContent='コードを反映またはクリアしてから選択してください。';return}
   if(selected?.id===d.id&&selected.kind===d.selection&&selected.node===(d.node??null)&&selected.old===d.value){
    clearRangeFormat();updateSelectionStyle(d.current);
+   const current=currentValues();
+   for(const id of segFields)if($(id).value===current?.[id])$(id).value='';
    if(selected.tag==='table'){selected.size=validTableDimensions(d.size)?d.size:null;refreshTableSize()}
    refreshEditState();return true;
   }
@@ -6638,7 +6641,6 @@ function syncLayout(){const b=document.body.dataset,open=!('panelClosed' in b);
  if(textDirty()||designDirty()||imageDirty()||tableDirty()||tableSizeDirty())b.anyDirty='';else delete b.anyDirty;
  $('panelToggle').setAttribute('aria-pressed',String(open));$('panelToggle').setAttribute('aria-expanded',String(open));
  $('codeToggle').setAttribute('aria-pressed',String($('codePanel').open));$('codeToggle').setAttribute('aria-expanded',String($('codePanel').open));
- syncSegs();
 }
 function setPanel(open,focus){if(open)delete document.body.dataset.panelClosed;else document.body.dataset.panelClosed='';syncLayout();if(focus)$(focus).focus()}
 $('panelToggle').onclick=()=>setPanel('panelClosed' in document.body.dataset);
@@ -6755,9 +6757,15 @@ function currentValues(){
  if(!selStyle||selStyle.session!==session||!selected||selStyle.id!==selected.id)return null;const c=selStyle.style,o={},fs=parseFloat(c.fontSize);
  if(Number.isFinite(fs))o.fontSize=trimNum(fs);
  const fc=cssHex(c.color);if(fc)o.fontColor=fc;const bg=cssHex(c.backgroundColor);if(bg)o.bgColor=bg;
- const w=parseInt(c.fontWeight,10);if(Number.isFinite(w))o.fontWeight=w>=600?'bold':'normal';
- o.fontStyle=/italic|oblique/.test(c.fontStyle)?'italic':'normal';o.underline=/underline/.test(c.textDecorationLine)?'underline':'none';
- o.textAlign={start:'left',left:'left',center:'center',right:'right',end:'right',justify:'justify'}[c.textAlign]||'';
+ // Only an exact choice is cancellable. Medium/semibold/black and oblique
+ // must remain selectable as explicit normal/bold/italic changes.
+ if(c.fontWeight==='400'||c.fontWeight==='normal')o.fontWeight='normal';
+ else if(c.fontWeight==='700'||c.fontWeight==='bold')o.fontWeight='bold';
+ if(c.fontStyle==='normal'||c.fontStyle==='italic')o.fontStyle=c.fontStyle;
+ const lines=c.textDecorationLine.split(' ');
+ if(lines.includes('underline'))o.underline='underline';
+ else if(lines.every(line=>['none','line-through','overline','blink','spelling-error','grammar-error'].includes(line)))o.underline='none';
+ if(['left','center','right','justify'].includes(c.textAlign))o.textAlign=c.textAlign;
  if(c.lineHeight==='normal')o.lineHeight='標準';else{const lh=parseFloat(c.lineHeight);if(Number.isFinite(lh)&&fs>0)o.lineHeight=trimNum(lh/fs)}
  const op=parseFloat(c.opacity);if(Number.isFinite(op)&&op>=0&&op<=1)o.opacity=String(op);
  if(/^[\d.]+px$/.test(c.borderRadius))o.borderRadius=trimNum(parseFloat(c.borderRadius));else if(c.borderRadius)o.borderRadius='複合';
@@ -6769,23 +6777,49 @@ function currentValues(){
    }
   }
   return o}
- const optionLabels={fontWeight:{bold:'太字',normal:'標準'},fontStyle:{italic:'斜体',normal:'標準'},underline:{underline:'あり',none:'なし'},textAlign:{left:'左',center:'中央',right:'右',justify:'両端'}};
- // The current value is shown beside the label so the first option can stay short ("変更しない").
- for(const id of Object.keys(optionLabels)){const now=document.createElement('span');now.className='now';now.id=id+'Now';$(id).closest('.fld').querySelector('.lab').append(now)}
-// Segmented choices for short option lists. The native <select> stays as the value holder: applying, clearing and
-// the tests read it. A button only sets the select's value and fires the same input/change events as a user choice.
+// The hidden select stores only the draft. An empty value leaves the original CSS untouched.
+const segFields=['fontWeight','textAlign','fontStyle','underline'];
 const segIcons={textAlign:{left:'al-l',center:'al-c',right:'al-r',justify:'al-j'}};
-for(const id of Object.keys(optionLabels)){const sel=$(id),group=document.createElement('div');group.className='segChoice';group.id=id+'Seg';
- sel.classList.add('segSource');sel.tabIndex=-1;sel.setAttribute('aria-hidden','true');
- for(const o of sel.options){const b=document.createElement('button'),icon=segIcons[id]?.[o.value];b.type='button';b.dataset.value=o.value;
-  const word=o.value===''?'変更しない':o.textContent;b.title=word;
-  if(icon){b.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-'+icon+'"/></svg>';b.setAttribute('aria-label',word)}else b.textContent=word;
-  b.onclick=()=>{if(sel.disabled)return;sel.value=o.value;sel.dispatchEvent(new Event('input',{bubbles:true}));sel.dispatchEvent(new Event('change',{bubbles:true}))};
-  group.append(b)}
- sel.after(group)}
-function syncSegs(){const now=currentValues();for(const id of Object.keys(optionLabels)){const v=$(id).value,cur=now?.[id];
- for(const b of $(id+'Seg').children){const on=b.dataset.value===v,isCur=!!cur&&b.dataset.value===cur;b.setAttribute('aria-pressed',String(on));b.classList.toggle('cur',isCur);
-  b.title=(b.dataset.value===''?'変更しない':optionLabels[id][b.dataset.value])+(isCur?'（現在）':'')}}}
+for(const id of segFields){
+ const sel=$(id),group=document.createElement('div'),status=document.createElement('span');
+ group.className='segChoice';group.id=id+'Seg';
+ status.className='now';status.id=id+'Now';status.setAttribute('aria-live','polite');
+ $(id+'Lab').parentElement.append(status);
+ for(const option of sel.options){
+  if(!option.value)continue;
+  const button=document.createElement('button'),icon=segIcons[id]?.[option.value];
+  button.type='button';button.dataset.value=option.value;
+  if(icon){
+   button.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-'+icon+'"/></svg>';
+   button.setAttribute('aria-label',option.textContent);
+  }else button.textContent=option.textContent;
+  button.onclick=()=>{
+   const draft=option.value===currentValues()?.[id]?'':option.value;
+   if(sel.value===draft)return;
+   sel.value=draft;
+   sel.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  group.append(button);
+ }
+ sel.after(group);
+}
+function syncSegs(now){
+ for(const id of segFields){
+  const current=now?.[id],draft=$(id).value,status=$(id+'Now');
+  let currentText='現在値不明',draftText='';
+  for(const button of $(id+'Seg').children){
+   const value=button.dataset.value,label=button.getAttribute('aria-label')||button.textContent;
+   const isCurrent=value===current,isPending=value===draft;
+   button.dataset.state=isCurrent?'current':isPending?'pending':'';
+   button.setAttribute('aria-pressed',String(value===(draft||current)));
+   button.title=label+(isCurrent?'（現在）':isPending?'（未反映）':'');
+   if(isCurrent)currentText='現在：'+label;
+   if(isPending)draftText=' / 未反映：'+label;
+  }
+  const description=currentText+draftText;
+  if(status.textContent!==description)status.textContent=description;
+ }
+}
 // The slider displays integer percentages; the hidden field stores only a CSS draft.
 function opacityPercent(now){
  const raw=now?.opacity,n=Number(raw);
@@ -6809,9 +6843,8 @@ $('opacitySlider').addEventListener('input',()=>{
  $('opacity').value=next===current?'':String(next/100);
  $('opacity').dispatchEvent(new Event('input',{bubbles:true}));
 });
-function syncCurrent(){const now=currentValues();syncOpacity(now);
- for(const id of ['fontSize','lineHeight','borderRadius','fontColor','bgColor','rangeBgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}
- for(const id of Object.keys(optionLabels)){const v=now?.[id];$(id).options[0].textContent='変更しない';$(id+'Now').textContent=v&&optionLabels[id][v]?'現在：'+optionLabels[id][v]:''}}
+function syncCurrent(){const now=currentValues();syncOpacity(now);syncSegs(now);
+ for(const id of ['fontSize','lineHeight','borderRadius','fontColor','bgColor','rangeBgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}}
 // Step from the field value, or from the current rendered value when the field is empty. Writes only on an explicit click.
  const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],borderRadius:[2,0,500]};
  for(const [id,,,min,max] of boxLayoutSpec)stepSpec[id]=[10,min,max];
