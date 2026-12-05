@@ -6248,10 +6248,25 @@ test('135 旧自由配置スペースの互換性・倍率・リサイズ・削�
   await loadPayload(page, 'space-deck.html', loaded);
   assert.equal(await field(page, 'spacePlacementPick').count(), 0);
   assert.equal(await field(page, 'spaceFlowPick').count(), 1);
+  await staticPage(page, 1, 3);
+  await field(page, 'pageNext').press('Enter');
+  await staticPage(page, 2, 3);
   const rejection = await page.evaluate(() => {
-    // The second slide is body > main > section:nth-child(2).
-    const placement = {path:[0,1],box:[40,200,120,60],addPosition:false};
     const before = source, requestBefore = imagePlacement;
+    // Placement paths are child-element indexes in the sanitized preview,
+    // including non-slide siblings such as a style element in the body.
+    const model = previewModel(before,attr);
+    const root = model.doc.querySelector('#anchor')?.closest('section.slide');
+    if (!root || root !== model.doc.querySelectorAll('#deck > section.slide')[1])
+      throw Error('Expected the second slide in the preview model');
+    const path = [];
+    for (let el=root; el!==model.doc.body; el=el.parentElement) {
+      if (!el.parentElement) throw Error('Placement root must be inside body');
+      path.unshift(Array.from(el.parentElement.children).indexOf(el));
+    }
+    if (path.reduce((el,i)=>el?.children[i],model.doc.body)!==root)
+      throw Error('Placement path does not resolve to the expected slide');
+    const placement = {path,box:[40,200,120,60],addPosition:false};
     // Positive control: the same placement is valid for a supported kind.
     const textPatch = patchAbsolutePlacement(before,'text',placement,'配置の対照確認');
     const errorOf = fn => {
@@ -6259,13 +6274,13 @@ test('135 旧自由配置スペースの互換性・倍率・リサイズ・削�
     };
     const begin = errorOf(() => beginPlacement('space','absolute'));
     const patch = errorOf(() => patchAbsolutePlacement(before,'space',placement));
-    return {begin,patch,positive:textPatch.insertion.kind==='text'&&textPatch.next!==before,
+    const result = new DOMParser().parseFromString(textPatch.next,'text/html');
+    const inserted = result.querySelectorAll('#deck > section.slide')[1]?.lastElementChild;
+    return {begin,patch,positive:textPatch.insertion.kind==='text'&&textPatch.next!==before&&
+      inserted?.localName==='p'&&inserted.textContent==='配置の対照確認',
       unchanged:source===before&&imagePlacement===requestBefore};
   });
   assert.deepEqual(rejection,{begin:'対応していない配置方法です。',patch:'対応していない配置方法です。',positive:true,unchanged:true});
-  await staticPage(page, 1, 3);
-  await field(page, 'pageNext').press('Enter');
-  await staticPage(page, 2, 3);
   const p = preview(page), slide = p.locator('.slide').nth(1), spacer = slide.locator('[data-hpe-space="1"]');
   const layout = () => slide.evaluate(el => [el, ...el.querySelectorAll('p')].map(n => {
     const r = n.getBoundingClientRect();
@@ -6304,6 +6319,7 @@ test('135 旧自由配置スペースの互換性・倍率・リサイズ・削�
   await page.mouse.up();
   await until(async () => assert.match(await field(page,'editState').innerText(),/元に戻す 1件 \/ やり直す 0件/,
     'Space resize: '+await field(page,'status').innerText()+' / '+await field(page,'spaceStatus').textContent()));
+  await selectedSpace(page, 1);
   const second = await spaceRect(spacer);
   const draggedSpec = await exactSelection();
   assert.equal(draggedSpec.mode,'absolute');
