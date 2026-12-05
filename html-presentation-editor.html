@@ -129,7 +129,7 @@ body[data-trusted] #stage{box-shadow:inset 0 0 0 3px var(--run-line)}
  #stageWrap:fullscreen #referenceCaption{display:block;color:var(--text-2)}
  #stageWrap:fullscreen #fullscreenExit{display:inline-flex}
  body:not([data-trusted]) #referenceJs{display:none}
- #referenceNotice:not(:empty){color:var(--pending);margin-left:8px}
+ :is(#referenceNotice,#referenceFitNotice):not(:empty){color:var(--pending);margin-left:8px}
  #preview[inert]{pointer-events:none}
  .runBand #runMode{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .runBand .interactionChoice{display:flex;flex:none;gap:2px;white-space:nowrap}
@@ -567,7 +567,7 @@ SOFTWARE.
   <div class="runBand"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span id="runMode" role="status">JS実行中・編集中</span><div class="interactionChoice" role="group" aria-label="JS実行中の操作"><button id="interactionEdit" type="button" aria-pressed="true" title="文章を選択して編集">編集</button><button id="interactionOperate" type="button" aria-pressed="false" title="資料のページ送りやボタンを操作">資料操作</button></div></div>
   <div id="stage" tabindex="-1"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe><div id="insertMarker" hidden><button id="insertHere" class="primary" type="button" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>ここに挿入</button></div></div>
   <div class="previewActions">
-   <p id="referenceCaption">参考表示<span id="referenceJs">・資料のJS実行中</span><span id="referenceNotice" role="status"></span></p>
+   <p id="referenceCaption">参考表示<span id="referenceJs">・資料のJS実行中</span><span id="referenceNotice" role="status"></span><span id="referenceFitNotice" role="status"></span></p>
    <div class="pageChoice" role="group" aria-label="静的ページの移動" hidden><button id="pagePrev" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>前へ</button><span id="pageNumber" role="status">—</span><button id="pageNext" type="button" disabled>次へ<svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
    <button id="fullscreenExit" type="button" title="編集に戻る（Esc）"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>編集に戻る</button>
   </div>
@@ -2942,13 +2942,16 @@ function validScrollSnapshot(v){
     try{for(const sheet of document.styleSheets){if(!sheet.disabled&&sheet.media?.mediaText!=='print')visit(sheet.cssRules,!sheet.media?.mediaText||sheet.media.mediaText==='all')}}catch{return null}
     return !invalid&&base&&active?active:null;
    }
+   function uniquelyVisiblePage(pages,index){
+    return !!pages&&pageVisible(pages[index])&&pages.every((page,i)=>i===index||getComputedStyle(page).display==='none');
+   }
    function displayPage(index){
     const pages=pageElements();
     if(!activeRule||!pages||!Number.isInteger(index)||index<0||index>=pages.length)return false;
     const previous=activeRule.selectorText;
     try{
      activeRule.selectorText='.slide['+pageAttribute+'="'+index+'"]';
-     if(!pageVisible(pages[index])||pages.some((p,i)=>i!==index&&getComputedStyle(p).display!=='none'))throw Error('ambiguous page visibility');
+     if(!uniquelyVisiblePage(pages,index))throw Error('ambiguous page visibility');
      activeIndex=index;return true;
     }catch{
      activeRule.selectorText=previous;return false;
@@ -4454,6 +4457,22 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    }
    return actual===requested;
  }
+  function showPreviewPage(d){
+   if(trustedPreview||typeof d.seq!=='string'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
+   const previous=activeIndex;
+   revision=d.revision;
+   const ok=d.restore?[...new Set([d.index,d.fallback,pageConfig?.initial])].some(displayPage):displayPage(d.index);
+   if(d.restore&&!ok&&activeRule){activeRule.selectorText=activeSelector;activeRule=null;activeIndex=null}
+   if(!d.restore||activeIndex!==previous){
+    clearPickedFormat();lastDirectClick=directDoubleClick=null;targets.hover=targets.sel=targets.ctx=null;stopPlacement();finishResize();placeMarks();
+    if(ok){
+     interacted=true;
+     for(const el of scrolled.keys())if(el.isConnected)el.scrollTo({left:0,top:0,behavior:'instant'});
+     scrolled.clear();window.scrollTo({left:0,top:0,behavior:'instant'});snapshot();metrics();
+    }
+   }
+   send('page-shown',{seq:d.seq,ok,index:activeIndex});
+  }
   window.addEventListener('message',e=>{
    const d=e.data;
    if(e.source!==parent||!d||d.key!==key)return;
@@ -4469,7 +4488,11 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      placeMarks();return;
     }
     if(d.kind==='reference-size'){
-     if(referencePreview&&!trustedPreview)send('reference-size',{request:d.request,size:referenceSlideSize()});
+     if(referencePreview&&!trustedPreview)requestAnimationFrame(()=>{
+      if(!referencePreview||d.revision!==revision)return;
+      if(d.verify)send('reference-size',{request:d.request,verify:true,visible:uniquelyVisiblePage(pageElements(),activeIndex)});
+      else send('reference-size',{request:d.request,size:referenceSlideSize()});
+     });
      return;
     }
     if(d.kind==='read-page'){
@@ -4477,11 +4500,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       return;
      }
      if(d.kind==='show-page'){
-      if(trustedPreview||typeof d.seq!=='string'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
-      clearPickedFormat();revision=d.revision;lastDirectClick=directDoubleClick=null;targets.hover=targets.sel=targets.ctx=null;stopPlacement();finishResize();placeMarks();
-      const ok=displayPage(d.index);
-      if(ok){interacted=true;for(const el of scrolled.keys())if(el.isConnected)el.scrollTo({left:0,top:0,behavior:'instant'});scrolled.clear();window.scrollTo({left:0,top:0,behavior:'instant'});snapshot();metrics()}
-      send('page-shown',{seq:d.seq,ok,index:activeIndex});return;
+      if(d.restore)requestAnimationFrame(()=>showPreviewPage(d));
+      else showPreviewPage(d);
+      return;
      }
      if(d.kind==='interaction-mode'){
      if(!trustedPreview||!['edit','operate'].includes(d.mode)||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
@@ -4870,6 +4891,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    ready=true;$('status').textContent=readyMessage;
    syncReferenceMode();
    if(referencePreview)fitReferencePage();
+   else restoreReferencePage();
    refreshEditState();
    if(restoreFormatRange?.session===session){
     const {id,node,from,to,value}=restoreFormatRange;
@@ -5207,19 +5229,34 @@ function setInteractionMode(mode){
     const index=Number.isInteger(d.index)&&d.index>=0&&d.index<pagePlan?.count?d.index:null;
     stopDocumentJS(index,index===null?'資料のJSを停止しました。現在ページを確認できないため初期表示に戻しました。':'');return;
    }
-   if(req.kind!=='show'||trusted||d.kind!=='page-shown'||d.revision!==req.revision)return;
+   if(trusted||d.kind!=='page-shown'||d.revision!==req.revision)return;
+   if(req.kind==='reference-return'){
+    clearTimeout(req.timer);pageRequest=null;frame.inert=false;highlighted='';
+    if(d.ok===true&&Number.isInteger(d.index)&&d.index>=0&&d.index<pageState.count){
+     if(d.index!==pageState.index){
+      pageState.index=d.index;
+      clearSelection('全画面で表示したページは編集画面で表示できないため、'+(d.index+1)+'ページ目に戻りました。');
+     }
+    }else{
+     pageState=null;
+     clearSelection('編集画面で表示できるページを確認できませんでした。');
+    }
+    refresh();return;
+   }
+   if(req.kind!=='show')return;
    const shown=d.ok===true&&d.index===req.index;
    // The iframe already restored its previous page on a verified rejection.
    // Keep it loaded in fullscreen, where responsive CSS can change visibility.
-   const stayed=referencePreview&&d.ok===false&&d.index===pageState.index;
+   const stayed=(referencePreview||referenceEntryPage!==null)&&d.ok===false&&d.index===pageState.index;
    if(!shown&&!stayed){restorePageAfterFailure('ページを表示できないため、変更前のページを再表示しました。');return}
    clearTimeout(req.timer);pageRequest=null;frame.inert=false;highlighted='';
    if(stayed){
     const message='この表示サイズではページを切り替えられませんでした。';
-    $('referenceNotice').textContent=$('status').textContent=message;refresh();return;
+    $('referenceNotice').textContent=$('status').textContent=message;restoreReferencePage();refresh();return;
    }
    pageState.index=d.index;
    if(referencePreview)fitReferencePage();
+   else restoreReferencePage();
    $('status').textContent='ページを切り替えました。編集する要素をクリックしてください。';refresh();
  }
  function restorePageAfterFailure(message){
@@ -5788,6 +5825,9 @@ for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=
 const stage=$('stage'),zoomLevels=Array.from($('zoomLevel').options,o=>Number(o.value));let zoom=1;
 const fullscreenArea=$('stageWrap');
 let openingFullscreen=false,referenceZoom=1,referenceFitRequest=0;
+let referenceEntryPage=null,referenceFitLimited=false;
+const MAX_REFERENCE_FRAME_SIDE=8192;
+const MAX_REFERENCE_FRAME_AREA=32*1024*1024;
 function referenceEntryProblem(){
  if(!ready||pending||pageRequest||modeRequest||resizeLoading||imageReadInProgress())return '処理が完了してから全画面プレビューを開いてください。';
  if(directEdit||document.querySelector('dialog[open]')||textComposing||codeComposing||tableComposing||rangeColorComposing||draftDirty())
@@ -5820,15 +5860,43 @@ function handleReferenceShortcut(action){
 }
 function fitReferencePage(){
  referenceZoom=1;layoutZoom();
- if(ready&&!trusted)frame.contentWindow.postMessage({key:session,kind:'reference-size',request:++referenceFitRequest},'*');
+ if(ready&&!trusted)frame.contentWindow.postMessage({key:session,kind:'reference-size',request:++referenceFitRequest,revision:pageRevision},'*');
 }
 function applyReferenceFit(d){
- if(!referencePreview||trusted||pageRequest||d.revision!==pageRevision||d.request!==referenceFitRequest||!Array.isArray(d.size)||
-  d.size.length!==2||!d.size.every(n=>Number.isFinite(n)&&n>0))return;
- // Measure once at the fullscreen viewport size. Avoid repeatedly resizing
- // pages whose dimensions depend on viewport units or media queries.
- referenceZoom=Math.max(.25,Math.min(1,stage.clientWidth/d.size[0],stage.clientHeight/d.size[1]));
- layoutZoom();
+ if(!referencePreview||trusted||pageRequest||d.revision!==pageRevision||d.request!==referenceFitRequest)return;
+ const notice=$('referenceFitNotice');
+ const limitMessage='資料が大きいため、ページ全体を画面内に表示できません。';
+ if(d.verify===true){
+  notice.textContent=d.visible===false?'この表示サイズでは現在のページを表示できません。':referenceFitLimited?limitMessage:'';
+  return;
+ }
+ referenceFitLimited=false;
+ if(Array.isArray(d.size)&&d.size.length===2&&d.size.every(n=>Number.isFinite(n)&&n>0)){
+  const w=stage.clientWidth,h=stage.clientHeight;
+  if(!w||!h)return;
+  // Bound the unscaled iframe, including rounding room for its CSS dimensions.
+  const minScale=Math.min(1,Math.max(Math.max(w,h)/(MAX_REFERENCE_FRAME_SIDE-1),Math.sqrt((w+1)*(h+1)/MAX_REFERENCE_FRAME_AREA)));
+  const fit=Math.min(1,w/d.size[0],h/d.size[1]);
+  referenceFitLimited=fit<minScale;
+  referenceZoom=Math.max(fit,minScale);
+  layoutZoom();
+ }
+ if(pageState)frame.contentWindow.postMessage({key:session,kind:'reference-size',request:d.request,revision:pageRevision,verify:true},'*');
+ else notice.textContent=referenceFitLimited?limitMessage:'';
+}
+function restoreReferencePage(){
+ if(referencePreview||pageRequest||!ready||referenceEntryPage===null)return;
+ const fallback=referenceEntryPage;
+ referenceEntryPage=null;
+ if(trusted||!pageState)return;
+ const seq=crypto.getRandomValues(new Uint32Array(4)).join('-'),revision=++pageRevision;
+ pageRequest={kind:'reference-return',seq,revision,timer:setTimeout(()=>{
+  if(pageRequest?.seq!==seq)return;
+  pageState.index=fallback;
+  render('編集画面での表示を確認できなかったため、全画面を開く前のページを再表示します。');
+ },2500)};
+ frame.inert=true;
+ frame.contentWindow.postMessage({key:session,kind:'show-page',seq,revision,index:pageState.index,fallback,restore:true},'*');
 }
 $('fullscreenOpen').onclick=openFullscreenPreview;
 $('fullscreenExit').onclick=closeFullscreenPreview;
@@ -5840,6 +5908,8 @@ document.addEventListener('fullscreenchange',()=>{
   const problem=referenceEntryProblem();
   if(problem){$('status').textContent=problem;closeFullscreenPreview();return}
   $('referenceNotice').textContent='';
+  $('referenceFitNotice').textContent='';
+  referenceEntryPage=trusted?null:pageState?.index??null;
   clearRangeFormat();autoFit=null;
  }
  highlighted='';
@@ -5847,6 +5917,7 @@ document.addEventListener('fullscreenchange',()=>{
  if(active)fitReferencePage();
  else{
   docMetrics=null;layoutZoom();
+  restoreReferencePage();
  }
  refreshEditState();
  $(active?'fullscreenExit':'fullscreenOpen').focus({preventScroll:true});

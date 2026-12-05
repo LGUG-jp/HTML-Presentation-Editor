@@ -7030,6 +7030,23 @@ async function fullscreenState(page, active) {
   ]),active?['stageWrap','fullscreenExit']:[null,'fullscreenOpen']));
 }
 
+async function assertSlideFitsFullscreen(page){
+  const slide=preview(page).locator('section.slide:visible');
+  await until(async()=>{
+    // Map the local bounds through the CSS scale, including in a separate renderer.
+    const rect=await slide.evaluate(el=>el.getBoundingClientRect().toJSON());
+    const [view,start,end]=await Promise.all([
+      field(page,'stage').boundingBox(),
+      previewClientPoint(page,{x:rect.left,y:rect.top}),
+      previewClientPoint(page,{x:rect.right,y:rect.bottom})
+    ]);
+    const detail=JSON.stringify({view,start,end,rect});
+    assert.ok(Math.abs((end.x-start.x)/(end.y-start.y)-16/9)<.01,detail);
+    assert.ok(start.x>=view.x-1&&start.y>=view.y-1,detail);
+    assert.ok(end.x<=view.x+view.width+1&&end.y<=view.y+view.height+1,detail);
+  });
+}
+
 test('157 全画面の静的ページ切替・等比表示・編集状態の復帰',async page=>{
   await page.setViewportSize({width:1093,height:700});
   const deck=staticDeck('<p id="p2">2枚目</p>','<style>html,body,p{margin:0}'+
@@ -7051,22 +7068,8 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
   await fullscreenState(page,true);
   await staticPage(page,2,3);
   await status(page,'referenceCaption',/参考表示/);
-  const slide=preview(page).locator('section.slide:visible');
-  await until(async()=>{
-    // A sandboxed iframe can report its bounds in a separate renderer's
-    // coordinates. Map its local rectangle through the iframe's CSS scale.
-    const rect=await slide.evaluate(el=>el.getBoundingClientRect().toJSON());
-    const [view,start,end]=await Promise.all([
-      field(page,'stage').boundingBox(),
-      previewClientPoint(page,{x:rect.left,y:rect.top}),
-      previewClientPoint(page,{x:rect.right,y:rect.bottom})
-    ]);
-    const detail=JSON.stringify({view,start,end,rect});
-    assert.ok(Math.abs((end.x-start.x)/(end.y-start.y)-16/9)<.01,detail);
-    assert.ok(start.x>=view.x-1&&start.y>=view.y-1,detail);
-    assert.ok(end.x<=view.x+view.width+1&&end.y<=view.y+view.height+1,detail);
-    assert.equal(await preview(page).locator('hpe-mark:visible').count(),0);
-  });
+  await assertSlideFitsFullscreen(page);
+  await until(async()=>assert.equal(await preview(page).locator('hpe-mark:visible').count(),0));
   await doubleClickText(page,'#p2');
   assert.equal(await field(page,'directTextDialog').isVisible(),false);
   await page.keyboard.press('ArrowRight');
@@ -7107,6 +7110,48 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
   await click(page,'pageNext');
   await staticPage(page,3,3);
   assert.equal(await source(page),responsive);
+
+  const reverse=deck.replace('</style>',
+    '@media(max-width:999px){#deck > :last-child{visibility:hidden}}'+
+    '@media(min-width:1000px){#deck > :nth-child(2){visibility:hidden}}</style>');
+  await paste(page,reverse);
+  await field(page,'zoomLevel').selectOption('1');
+  await field(page,'pageNext').press('Enter');
+  await staticPage(page,2,3);
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  await status(page,'referenceFitNotice',/現在のページを表示できません/);
+  await field(page,'pageNext').press('Enter');
+  await staticPage(page,3,3);
+  assert.equal(await preview(page).locator('#p3').isVisible(),true);
+  await click(page,'fullscreenExit');
+  await fullscreenState(page,false);
+  await staticPage(page,2,3);
+  await status(page,'status',/編集画面で表示できないため、2ページ目に戻りました/);
+  assert.equal(await preview(page).locator('#p2').isVisible(),true);
+  assert.equal(await source(page),reverse);
+  await history(page,0,0);
+
+  const wide=deck.replace('width:1600px;height:900px','width:5120px;height:2880px')
+    .replace('</style>','html,body{overflow:hidden}#deck > :nth-child(2){width:18000px;height:10125px}</style>');
+  await paste(page,wide);
+  await field(page,'zoomLevel').selectOption('0.5');
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  await assertSlideFitsFullscreen(page);
+  assert.ok(await page.evaluate(()=>referenceZoom<.25));
+  await field(page,'pageNext').press('Enter');
+  await staticPage(page,2,3);
+  await status(page,'referenceFitNotice',/ページ全体を画面内に表示できません/);
+  const dimensions=await field(page,'preview').evaluate(el=>[el.clientWidth,el.clientHeight]);
+  assert.ok(dimensions.every(n=>n<=8192));
+  assert.ok(dimensions[0]*dimensions[1]<=32*1024*1024);
+  await click(page,'fullscreenExit');
+  await fullscreenState(page,false);
+  await staticPage(page,2,3);
+  assert.equal(await field(page,'zoomLevel').inputValue(),'0.5');
+  assert.equal(await source(page),wide);
+  await history(page,0,0);
 });
 
 test('158 全画面の未反映入力保護・拒否時の復帰・スクロールとJSモード維持',async page=>{
