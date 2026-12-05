@@ -7342,9 +7342,51 @@ clipboardTest('160 複数のフロー型ページで画像とスペースを範�
   assert.equal(await second.locator(':scope > img').count(), 1);
 });
 
+test('161 重なった非対応ページの背後への誤配置を防止する',async page=>{
+  const raw=html('<style>body{margin:0}.page{box-sizing:border-box}'+
+    '#back{width:640px;height:400px;padding:20px}'+
+    '#front{position:absolute;left:120px;top:100px;width:200px;height:120px;transform:translateX(1px);background:#ddd;z-index:2}'+
+    'p{height:30px;margin:0}</style>'+
+    '<section class="page" id="back"><p id="anchor">背景ページ</p></section>'+
+    '<section class="page" id="front"><p>前面ページ</p></section>');
+  await loadPayload(page,'overlapping-placement.html',raw);
+  const p=preview(page),back=p.locator('#back'),front=p.locator('#front');
+  async function dragAcrossFront(){
+    const points=await front.evaluate(el=>{
+      const r=el.getBoundingClientRect(),a={x:r.left+20,y:r.top+45},b={x:r.left+100,y:r.top+80};
+      if(document.elementFromPoint(a.x,a.y)?.closest('.page')!==el)throw Error('Expected front page at pointer');
+      return [a,b];
+    });
+    const a=await previewClientPoint(page,points[0]),b=await previewClientPoint(page,points[1]);
+    await page.mouse.move(a.x,a.y);await page.mouse.down();
+    await page.mouse.move(b.x,b.y,{steps:4});await page.mouse.up();
+  }
+  await chooseSpace(page);
+  await dragAcrossFront();
+  await status(page,'status',/スライド内でスペースの範囲を指定/);
+  await history(page,0,0);
+  assert.equal(await source(page),raw);
+  assert.equal(await p.locator('[data-hpe-space="1"]').count(),0);
+  await dragPlacement(page,back,1,[40,260],[140,320]);
+  await page.mouse.up();
+  await selectedSpace(page,1);
+  await history(page,1,0);
+  assert.equal(await back.locator(':scope > [data-hpe-space="1"]').count(),1);
+  assert.equal(await front.locator('[data-hpe-space="1"]').count(),0);
+  const edited=await source(page);
+  await pick(page,'#anchor','背景ページ');
+  await chooseSpace(page,true);
+  await dragAcrossFront();
+  await status(page,'status',/選択した段落があるページ内で範囲を指定/);
+  await history(page,1,0);
+  assert.equal(await source(page),edited);
+  await page.keyboard.press('Escape');
+  await status(page,'status',/範囲指定を取り消しました/);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

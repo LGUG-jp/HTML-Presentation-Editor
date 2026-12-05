@@ -3272,7 +3272,10 @@ let insertionTarget=null,lastGuide='';
    if(start||!path){reportPlacement('retry');return}
    start={root,path,bounds,x,y,pointer:e.pointerId};
   }
-  if(!start){reportPlacement('retry');return}
+  // A valid rectangle can sit behind an unsupported page (e.g. a
+  // transformed page) or another overlay. Do not silently use the page
+  // behind the actual pointer target, including for paragraph spaces.
+  if(!start||placementRootOf(e.target)!==start.root){reportPlacement('retry');return}
   placement.drag=start;
   try{document.documentElement.setPointerCapture(e.pointerId)}catch{reportPlacement('retry');return}
   send('placement-result',{permit:placement.permit,result:'start'});
