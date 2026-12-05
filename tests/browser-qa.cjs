@@ -218,6 +218,62 @@ async function fillDesign(page, values) {
   }
 }
 
+
+test('175 オフラインヘルプ・未反映の文章と選択・履歴の維持', async page => {
+  const raw=html('<p id="help-target">ヘルプの確認</p>');
+  await paste(page,raw);
+  await pick(page,'#help-target','ヘルプの確認');
+  await field(page,'live').uncheck();
+  await field(page,'value').fill('未反映の文章');
+  const selected=await field(page,'selKindText').innerText();
+  const editState=await field(page,'editState').innerText();
+  const rendered=await renderSource(page);
+  await click(page,'helpOpen');
+  const dialog=page.getByRole('dialog',{name:'ヘルプ・使い方',exact:true});
+  assert.equal(await dialog.isVisible(),true);
+  assert.equal(await dialog.getByRole('heading',{name:'基本の使い方'}).count(),1);
+  assert.equal(await dialog.getByRole('heading',{name:'対応範囲と利用上の注意'}).count(),1);
+  assert.match(await dialog.innerText(),/任意の複雑なHTMLへの完全対応を保証するものではありません/);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Delete');
+  assert.equal(await source(page),raw);
+  assert.equal(await renderSource(page),rendered);
+  await page.keyboard.press('Escape');
+  await until(async()=>assert.equal(await dialog.isVisible(),false));
+  await until(async()=>assert.equal(await field(page,'helpOpen').evaluate(el=>el===document.activeElement),true));
+  assert.equal(await field(page,'value').inputValue(),'未反映の文章');
+  assert.equal(await field(page,'selKindText').innerText(),selected);
+  assert.equal(await field(page,'editState').innerText(),editState);
+  await click(page,'helpOpen');
+  await click(page,'helpClose');
+  await until(async()=>assert.equal(await dialog.isVisible(),false));
+  assert.equal(await field(page,'value').inputValue(),'未反映の文章');
+  await click(page,'apply');
+  await status(page,'status',/^反映しました。/);
+  assert.equal(await source(page),raw.replace('ヘルプの確認','未反映の文章'));
+  await history(page,1,0);
+  await pick(page,'#help-target','未反映の文章');
+  const edited=await source(page);
+  await click(page,'helpOpen');
+  let downloaded=false;
+  const onDownload=()=>{downloaded=true};
+  page.on('download',onDownload);
+  try{
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Control+s');
+    await delay(200);
+    assert.equal(downloaded,false);
+    assert.equal(await source(page),edited);
+    await history(page,1,0);
+  }finally{page.off('download',onDownload)}
+  await click(page,'helpClose');
+  await until(async()=>assert.equal(await dialog.isVisible(),false));
+  await click(page,'undo');
+  await until(async()=>assert.equal(await source(page),raw));
+  await history(page,0,1);
+});
+
 test('01 初期画面・ファイル選択・ドラッグ＆ドロップ', async (page) => {
   assert.equal(await field(page, 'preview').getAttribute('sandbox'), 'allow-scripts');
   assert.equal(await field(page, 'fileName').innerText(), 'sample.html');
@@ -8222,7 +8278,7 @@ async function main() {
   const selection = process.env.QA_CASE;
   const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174']);
   const chosen = selection === 'smoke'
-    ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
+    ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
   assert.ok(chosen.length, 'No case matches QA_CASE');
   const started = performance.now();
