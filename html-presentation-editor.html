@@ -278,6 +278,13 @@ body[data-text-dirty] #value,body[data-table-input-dirty] #tableValue{border-col
 [data-tone=warn]::before{content:"!";background:var(--pending-fill)}
 [data-tone=ok]::before{content:"✓";background:var(--ok)}
 [data-tone=""]::before{display:none!important}
+.opacityCtl{display:flex;align-items:center;gap:8px;min-width:0;padding:0 8px;min-height:var(--ctl);border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:var(--surface)}
+.opacityCtl input[type=range]{flex:1;min-width:0;width:100%;margin:0;accent-color:var(--accent);cursor:pointer}
+.opacityCtl input[type=range]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.opacityCtl input:disabled{cursor:not-allowed}
+#opacityValue{flex:none;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.opacityCtl.pending{border-color:var(--pending-fill);background:var(--pending-weak);color:#4a2a00}
+.opacityCtl.pending input{accent-color:var(--pending-fill)}
 /* Number steppers live inside the field */
 .step{flex:none;width:24px;height:100%;padding:0;border:0;border-left:1px solid var(--line);border-radius:0;background:transparent;color:var(--text-2);font-size:13px;line-height:1}
 .step:hover:not(:disabled){background:var(--surface-2);border-color:var(--line)}
@@ -696,7 +703,7 @@ SOFTWARE.
     <h3 class="grpTitle" id="appearanceTitle">見た目</h3>
     <div class="styleGrid">
      <div class="fld" title="背景色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-bg"/></svg>背景色</span><span class="ctl"><span class="swatch unset" data-for="bgColor"><input id="bgColorPick" type="color" aria-label="背景色を選ぶ" tabindex="-1"></span><input id="bgColor" placeholder="変更なし" maxlength="7" aria-label="背景色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
-     <label class="fld" title="不透明度（0＝透明〜1＝不透明）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-opacity"/></svg>不透明度</span><span class="ctl"><input id="opacity" type="number" min="0" max="1" step="0.05" placeholder="変更なし" aria-label="不透明度（0〜1）"><button type="button" class="step" data-step-for="opacity" data-dir="-1" aria-label="不透明度を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="opacity" data-dir="1" aria-label="不透明度を上げる" title="現在の値から上げる">＋</button></span></label>
+     <div class="fld wide" title="不透明度（0%＝透明〜100%＝不透明）"><label class="lab" for="opacitySlider"><svg class="ic" aria-hidden="true"><use href="#i-opacity"/></svg>不透明度</label><div class="opacityCtl" id="opacityCtl"><input id="opacitySlider" type="range" min="0" max="100" step="1" value="0" aria-label="不透明度（%）" disabled><span id="opacityValue">現在値不明</span></div><input id="opacity" type="hidden" value=""></div>
      <label class="fld" title="角丸（0〜500px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-radius"/></svg>角丸</span><span class="ctl"><input id="borderRadius" type="number" min="0" max="500" step="1" placeholder="変更なし" aria-label="角丸（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="borderRadius" data-dir="-1" aria-label="角丸を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="borderRadius" data-dir="1" aria-label="角丸を上げる" title="現在の値から上げる">＋</button></span></label>
     </div>
     </details>
@@ -6752,7 +6759,7 @@ function currentValues(){
  o.fontStyle=/italic|oblique/.test(c.fontStyle)?'italic':'normal';o.underline=/underline/.test(c.textDecorationLine)?'underline':'none';
  o.textAlign={start:'left',left:'left',center:'center',right:'right',end:'right',justify:'justify'}[c.textAlign]||'';
  if(c.lineHeight==='normal')o.lineHeight='標準';else{const lh=parseFloat(c.lineHeight);if(Number.isFinite(lh)&&fs>0)o.lineHeight=trimNum(lh/fs)}
- const op=parseFloat(c.opacity);if(Number.isFinite(op))o.opacity=trimNum(op);
+ const op=parseFloat(c.opacity);if(Number.isFinite(op)&&op>=0&&op<=1)o.opacity=String(op);
  if(/^[\d.]+px$/.test(c.borderRadius))o.borderRadius=trimNum(parseFloat(c.borderRadius));else if(c.borderRadius)o.borderRadius='複合';
   if(selected.kind==='box'){
    for(const [id,property] of boxLayoutSpec){
@@ -6779,11 +6786,34 @@ for(const id of Object.keys(optionLabels)){const sel=$(id),group=document.create
 function syncSegs(){const now=currentValues();for(const id of Object.keys(optionLabels)){const v=$(id).value,cur=now?.[id];
  for(const b of $(id+'Seg').children){const on=b.dataset.value===v,isCur=!!cur&&b.dataset.value===cur;b.setAttribute('aria-pressed',String(on));b.classList.toggle('cur',isCur);
   b.title=(b.dataset.value===''?'変更しない':optionLabels[id][b.dataset.value])+(isCur?'（現在）':'')}}}
-function syncCurrent(){const now=currentValues();
- for(const id of ['fontSize','lineHeight','opacity','borderRadius','fontColor','bgColor','rangeBgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}
+// The slider displays integer percentages; the hidden field stores only a CSS draft.
+function opacityPercent(now){
+ const raw=now?.opacity,n=Number(raw);
+ return raw!==undefined&&raw!==''&&Number.isFinite(n)&&n>=0&&n<=1?Math.round(n*100):null;
+}
+function syncOpacity(now){
+ const current=opacityPercent(now),draft=$('opacity').value,slider=$('opacitySlider'),pending=draft!=='';
+ slider.disabled=current===null;
+ const shown=pending?Math.round(Number(draft)*100):current;
+ slider.value=String(shown??0);
+ const label=shown===null?'現在値不明':shown+'%'+(pending?'（未反映）':'');
+ $('opacityValue').textContent=label;
+ slider.setAttribute('aria-valuetext',label);
+ $('opacityCtl').classList.toggle('pending',pending);
+}
+$('opacitySlider').addEventListener('input',()=>{
+ const slider=$('opacitySlider'),current=opacityPercent(currentValues());
+ if(current===null||slider.matches(':disabled'))return;
+ const next=Number(slider.value);
+ if(!Number.isInteger(next)||next<0||next>100)return;
+ $('opacity').value=next===current?'':String(next/100);
+ $('opacity').dispatchEvent(new Event('input',{bubbles:true}));
+});
+function syncCurrent(){const now=currentValues();syncOpacity(now);
+ for(const id of ['fontSize','lineHeight','borderRadius','fontColor','bgColor','rangeBgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}
  for(const id of Object.keys(optionLabels)){const v=now?.[id];$(id).options[0].textContent='変更しない';$(id+'Now').textContent=v&&optionLabels[id][v]?'現在：'+optionLabels[id][v]:''}}
 // Step from the field value, or from the current rendered value when the field is empty. Writes only on an explicit click.
- const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],opacity:[0.1,0,1],borderRadius:[2,0,500]};
+ const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],borderRadius:[2,0,500]};
  for(const [id,,,min,max] of boxLayoutSpec)stepSpec[id]=[10,min,max];
 for(const b of document.querySelectorAll('.step'))b.addEventListener('click',()=>{const id=b.dataset.stepFor,[step,min,max]=stepSpec[id],el=$(id),typed=el.value.trim()!==''?Number(el.value):NaN;const now=Number(currentValues()?.[id]);const base=Number.isFinite(typed)?typed:id==='lineHeight'&&currentValues()?.lineHeight==='標準'?1.2:now;
  if(!Number.isFinite(base)){$('styleStatus').textContent='現在の値が分からないため、数値を入力してください。';return}

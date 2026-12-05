@@ -194,7 +194,7 @@ async function download(page, name) {
 const design = {
   fontSize: '28', fontColor: '#aa2040', bgColor: '#ffeedd', fontWeight: 'bold',
   fontStyle: 'italic', underline: 'underline', textAlign: 'center', lineHeight: '1.5',
-  opacity: '0.8', borderRadius: '6',
+  opacity: '80', borderRadius: '6',
 };
 const selectFields = new Set(['fontWeight', 'fontStyle', 'underline', 'textAlign']);
 const moreFields = new Set(['fontStyle', 'underline', 'lineHeight', 'bgColor', 'opacity', 'borderRadius']);
@@ -214,6 +214,7 @@ async function fillDesign(page, values) {
   if (Object.keys(values).some((id) => moreFields.has(id))) await openStyleMore(page);
   for (const [id, value] of Object.entries(values)) {
     if (selectFields.has(id)) await field(page, id).selectOption(value);
+    else if (id === 'opacity') await field(page, 'opacitySlider').fill(value);
     else await field(page, id).fill(value);
   }
 }
@@ -511,7 +512,7 @@ test('09 デザインの入力エラー・複雑CSS拒否・優先指定の警�
   await status(page, 'styleStatus', /#RRGGBB/);
   await screenshot(page, '11-design-error');
   await click(page, 'styleClear');
-  await fillDesign(page, { opacity: '1.1' });
+  await fillDesign(page, { lineHeight: '5.1' });
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /範囲外/);
   assert.equal(await source(page), raw);
@@ -1101,7 +1102,7 @@ test('28 箱のデザインと寸法・保存バイト・表示位置と履歴',
   await page.locator('.step[data-step-for="boxWidth"][data-dir="-1"]').click();
   assert.equal(await field(page, 'boxWidth').inputValue(), '290');
   const values = {
-    bgColor: '#cceeff', opacity: '0.8', borderRadius: '8', boxWidth: '260', boxHeight: '132.3',
+    bgColor: '#cceeff', opacity: '80', borderRadius: '8', boxWidth: '260', boxHeight: '132.3',
   };
   await fillDesign(page, values);
   await click(page, 'save');
@@ -2332,10 +2333,10 @@ test('56 入力エラーの欄表示・その他の折りたたみ・表全体�
   // R1: frequent items are shown, the rest is folded.
   for (const id of ['fontSize', 'fontColor', 'fontWeight', 'textAlign']) assert.equal(await field(page, id).isVisible(), true, id);
   assert.equal(await field(page, 'styleMore').getAttribute('open'), null);
-  for (const id of ['fontStyle', 'underline', 'lineHeight', 'bgColor', 'opacity', 'borderRadius']) assert.equal(await field(page, id).isVisible(), false, id);
+  for (const id of ['fontStyle', 'underline', 'lineHeight', 'bgColor', 'opacitySlider', 'borderRadius']) assert.equal(await field(page, id).isVisible(), false, id);
   await openStyleMore(page);
   await field(page, 'lineHeight').fill('1.6');
-  await field(page, 'opacity').fill('0.9');
+  await field(page, 'opacitySlider').fill('90');
   assert.equal(await field(page, 'styleMoreCount').innerText(), '（2件入力中）');
   await field(page, 'styleMore').locator('summary').click();
   assert.notEqual(await field(page, 'styleMore').getAttribute('open'), null, 'entered values are never folded away');
@@ -2355,7 +2356,7 @@ test('56 入力エラーの欄表示・その他の折りたたみ・表全体�
   // A box shows its appearance items without the fold.
   await preview(page).locator('#box').click({ position: { x: 4, y: 4 } });
   await status(page, 'status', /ブロックを選択しました/);
-  for (const id of ['bgColor', 'opacity', 'borderRadius', 'boxWidth']) assert.equal(await field(page, id).isVisible(), true, id);
+  for (const id of ['bgColor', 'opacitySlider', 'borderRadius', 'boxWidth']) assert.equal(await field(page, id).isVisible(), true, id);
   assert.equal(await field(page, 'styleMore').locator('summary').isVisible(), false);
   // Back to a heading: the fold is closed again.
   await pick(page, '#title', '業務改善報告');
@@ -2510,7 +2511,7 @@ test('58 段落と部分文章の連続編集・既存styleの表記・子要素
   await pick(page, '#bare em', '強調');
   await chooseBlock(page);
   await fillDesign(page, { fontWeight: 'bold', fontStyle: 'italic', underline: 'underline',
-    lineHeight: '1.5', bgColor: '#ffeedd', opacity: '0.8', borderRadius: '6' });
+    lineHeight: '1.5', bgColor: '#ffeedd', opacity: '80', borderRadius: '6' });
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
   expected = expected.replace(fixtures[2][1], fixtures[2][1].replace('color: #123456;',
@@ -8274,9 +8275,82 @@ test('174 ページ寸法と既存の余白を保った編集・保存', async p
   }
 });
 
+test('176 不透明度のパーセント表示・スライダー・未反映と履歴', async page => {
+  const raw=html('<p id="target" style="opacity:.456">不透明度の確認</p><p id="other">別の文章</p>');
+  await paste(page,raw);
+  await pick(page,'#target','不透明度の確認');
+  await openStyleMore(page);
+  const slider=field(page,'opacitySlider'),draft=field(page,'opacity'),label=field(page,'opacityValue');
+  await until(async()=>assert.equal(await slider.inputValue(),'46'));
+  assert.equal(await label.innerText(),'46%');
+  assert.equal(await draft.inputValue(),'');
+  assert.equal(await field(page,'styleApply').isDisabled(),true);
+  await history(page,0,0);
+  await slider.press('Home');
+  assert.equal(await slider.inputValue(),'0');
+  assert.equal(await draft.inputValue(),'0');
+  assert.equal(await label.innerText(),'0%（未反映）');
+  await slider.press('End');
+  assert.equal(await slider.inputValue(),'100');
+  assert.equal(await draft.inputValue(),'1');
+  await slider.press('ArrowLeft');
+  assert.equal(await slider.inputValue(),'99');
+  assert.equal(await draft.inputValue(),'0.99');
+  await field(page,'fontSize').fill('24');
+  await slider.fill('46');
+  assert.equal(await draft.inputValue(),'');
+  assert.equal(await label.innerText(),'46%');
+  assert.equal(await field(page,'fontSize').inputValue(),'24');
+  assert.equal(await source(page),raw);
+  await click(page,'styleApply');
+  await status(page,'styleStatus',/デザインを反映しました/);
+  const sizeEdited=raw.replace('opacity:.456','opacity:.456; font-size: 24px;');
+  assert.equal(await source(page),sizeEdited,'表示の丸めで元のopacityを変更しない');
+  await history(page,1,0);
+  await openStyleMore(page);
+  await slider.fill('60');
+  await click(page,'styleClear');
+  await until(async()=>assert.equal(await slider.inputValue(),'46'));
+  assert.equal(await draft.inputValue(),'');
+  await history(page,1,0);
+  await openStyleMore(page);
+  await slider.fill('50');
+  assert.equal(await label.innerText(),'50%（未反映）');
+  assert.equal(await source(page),sizeEdited);
+  await click(page,'styleApply');
+  await status(page,'styleStatus',/デザインを反映しました/);
+  const edited=sizeEdited.replace('font-size: 24px;','font-size: 24px; opacity: 0.5;');
+  assert.equal(await source(page),edited);
+  assert.equal(await preview(page).locator('#target').evaluate(el=>getComputedStyle(el).opacity),'0.5');
+  await openStyleMore(page);
+  await until(async()=>assert.equal(await slider.inputValue(),'50'));
+  assert.equal(await label.innerText(),'50%');
+  assert.equal(await draft.inputValue(),'');
+  await history(page,2,0);
+  await pick(page,'#other','別の文章');
+  await openStyleMore(page);
+  await until(async()=>assert.equal(await slider.inputValue(),'100'));
+  assert.equal(await draft.inputValue(),'');
+  await click(page,'undo');
+  await ready(page);
+  await until(async()=>assert.equal(await source(page),sizeEdited));
+  await history(page,1,1);
+  await pick(page,'#target','不透明度の確認');
+  await openStyleMore(page);
+  await until(async()=>assert.equal(await slider.inputValue(),'46'));
+  await click(page,'redo');
+  await ready(page);
+  await until(async()=>assert.equal(await source(page),edited));
+  await history(page,2,0);
+  await pick(page,'#target','不透明度の確認');
+  await openStyleMore(page);
+  await until(async()=>assert.equal(await slider.inputValue(),'50'));
+  assert.deepEqual(await download(page,'pasted_編集済.html'),Buffer.from(edited));
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
