@@ -6797,9 +6797,235 @@ test('154 保存時だけ成立するCSSがある場合は削除を拒否する'
   }
 });
 
+// Find real pointer coordinates that Chrome maps to the requested caret.
+async function formatBoundary(page, selector, nodeIndex, offset) {
+  const target=preview(page).locator(selector);
+  await target.scrollIntoViewIfNeeded();
+  const local=await target.evaluate((el,{nodeIndex,offset})=>{
+    const node=el.childNodes[nodeIndex],range=document.createRange();
+    if(node?.nodeType!==3)throw Error('Expected a text node');
+    range.setStart(node,offset);range.collapse(true);
+    const rect=range.getBoundingClientRect(),y=(rect.top+rect.bottom)/2;
+    for(const dx of [0,1,-1,2,-2,3,-3]){
+      const x=rect.left+dx,caret=document.caretRangeFromPoint(x,y);
+      if(caret?.startContainer===node&&caret.startOffset===offset)return {x,y};
+    }
+    throw Error('No pointer position for the requested text boundary');
+  },{nodeIndex,offset});
+  return previewClientPoint(page,local);
+}
+async function dragFormatRange(page, start, end) {
+  const a=await formatBoundary(page,...start),b=await formatBoundary(page,...end);
+  await page.mouse.move(a.x,a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x,b.y,{steps:8});
+  await page.mouse.up();
+}
+const rangeButton=(page,property)=>field(page,'rangeFormat').locator('button[data-range-style="'+property+'"]');
+async function expectRangeFormat(page,property,pressed){
+  await until(async()=>{
+    assert.equal(await field(page,'stylePanelLabel').innerText(),'選択文字の書式',await field(page,'status').innerText());
+    assert.equal(await rangeButton(page,property).isEnabled(),true);
+    assert.equal(await rangeButton(page,property).getAttribute('aria-pressed'),String(pressed));
+  });
+}
+
+test('155 文字範囲の4種類の書式・履歴・保存と再読込',async page=>{
+  const text='XX & 日本語 👩‍💻 YY';
+  const raw=html('<style>p {font: 20px/1.5 monospace}</style>'+
+   '<p id="first">XX &amp; 日本語 👩‍💻 YY</p><p id="second">XX &amp; 日本語 👩‍💻 YY</p>'+
+   '<script>document.body.dataset.rangeScript = "ran";</script>');
+  await paste(page,raw);
+  assert.equal(await preview(page).locator('body').getAttribute('data-range-script'),null);
+  await dragFormatRange(page,['#second',0,3],['#second',0,text.indexOf(' YY')]);
+  await expectRangeFormat(page,'font-weight',false);
+  await field(page,'fontColor').fill('#113366');
+  await field(page,'fontColor').dispatchEvent('compositionstart');
+  assert.equal(await field(page,'fontColor').isEnabled(),true);
+  assert.equal(await field(page,'fontColor').evaluate(el=>el===document.activeElement),true);
+  assert.equal(await field(page,'styleApply').isEnabled(),false);
+  assert.equal(await rangeButton(page,'font-weight').isEnabled(),false);
+  assert.equal(await source(page),raw);
+  await field(page,'fontColor').dispatchEvent('compositionend');
+  assert.equal(await field(page,'styleApply').isEnabled(),true);
+  await click(page,'styleClear');
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await rangeButton(page,'font-style').click();
+  await expectRangeFormat(page,'font-style',true);
+  await rangeButton(page,'text-decoration-line').click();
+  await expectRangeFormat(page,'text-decoration-line',true);
+  await field(page,'fontColor').fill('#113366');
+  await click(page,'styleClear');
+  await history(page,3,0);
+  await field(page,'fontColor').fill('#113366');
+  await click(page,'styleApply');
+  await history(page,4,0);
+  await expectRangeFormat(page,'text-decoration-line',true);
+  const decorated=await source(page);
+  assert.ok(decorated.includes('<p id="first">XX &amp; 日本語 👩‍💻 YY</p>'));
+  assert.ok(decorated.includes('<script>document.body.dataset.rangeScript = "ran";</script>'));
+  assert.equal(await preview(page).locator('body').getAttribute('data-range-script'),null);
+  assert.match(decorated,/<p id="second">XX <span style="[^"]+">&amp; 日本語 👩‍💻<\/span> YY<\/p>/u);
+  assert.doesNotMatch(decorated,/data-hpe-|hpe-format-range/);
+  assert.deepEqual(await preview(page).locator('#second > span').evaluate(el=>{
+    const css=getComputedStyle(el);
+    return [css.fontWeight,css.fontStyle,css.textDecorationLine,css.color];
+  }),['700','italic','underline','rgb(17, 51, 102)']);
+  await rangeButton(page,'text-decoration-line').click();
+  await expectRangeFormat(page,'text-decoration-line',false);
+  await history(page,5,0);
+  await click(page,'undo');
+  await until(async()=>assert.equal(await source(page),decorated));
+  const undoState=await source(page);
+  await click(page,'redo');
+  await history(page,5,0);
+  assert.notEqual(await source(page),undoState);
+  const saved=await download(page,'pasted-edited.html');
+  assert.equal(saved.toString('utf8'),await source(page));
+  page.once('dialog',dialog=>dialog.accept());
+  await loadPayload(page,'format-saved.html',saved);
+  await history(page,0,0);
+  assert.equal(await preview(page).locator('#second > span').textContent(),'& 日本語 👩‍💻');
+
+  const word='mmmmmmmm', tail=' tail';
+  // Pick a width between the normal and bold advances for this browser/font.
+  const {normal,bold}=await page.evaluate(({word,tail})=>{
+    const ctx=document.createElement('canvas').getContext('2d');
+    ctx.font='24px Arial';
+    const normal=ctx.measureText(word+tail).width, tailWidth=ctx.measureText(tail).width;
+    ctx.font='bold 24px Arial';
+    return {normal,bold:ctx.measureText(word).width+tailWidth};
+  },{word,tail});
+  const width=Math.ceil((normal+bold)/2);
+  assert.ok(normal<width&&width<bold,'Expected a width that wraps only when bold');
+  const wrapping=html('<style>p{font:24px/32px Arial;margin:0}.wrap{width:'+width+
+   'px}#clip-box{height:32px;overflow:hidden}#flow-box{margin-top:80px}</style>'+
+   '<div class="wrap" id="clip-box"><p id="clip">'+word+tail+'</p></div>'+
+   '<div class="wrap" id="flow-box"><p id="flow">'+word+tail+'</p></div>');
+  await paste(page,wrapping);
+  const paragraphHeight=selector=>preview(page).locator(selector).evaluate(el=>el.getBoundingClientRect().height);
+  assert.equal(await paragraphHeight('#clip'),32);
+  assert.equal(await paragraphHeight('#flow'),32);
+  await dragFormatRange(page,['#clip',0,0],['#clip',0,word.length]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await status(page,'styleStatus',/配置を安全に維持できない/);
+  await history(page,0,0);
+  assert.equal(await source(page),wrapping);
+  assert.equal(await paragraphHeight('#clip'),32);
+  await dragFormatRange(page,['#flow',0,0],['#flow',0,word.length]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await history(page,1,0);
+  assert.equal(await paragraphHeight('#flow'),64);
+});
+
+test('156 段落の再選択と既存書式・CSSで安全に変更できない範囲の拒否',async page=>{
+  const raw=html('<style>p {font: 20px/1.5 monospace} #risk:has(span) {color: red} #under {text-decoration: underline}'+
+   '#stroke span {-webkit-text-stroke: 1px red} #stroke-color {-webkit-text-stroke: 1px green}'+
+   '#stroke-color span {-webkit-text-stroke-color: red} #indent:has(span) {text-indent: 30px}'+
+   '#sizing,#offset {width:360px;position:relative} #sizing:has(span) {width:240px} #offset:has(span) {left:20px}</style>'+
+   '<p id="mix"><strong id="keep">HEAD</strong>middle<em>tail</em></p>'+
+   '<p id="risk">before risky after</p><p id="stroke">before words after</p>'+
+   '<p id="stroke-color">before words after</p><p id="indent">before words after</p>'+
+   '<p id="sizing">before words after</p><p id="offset">before words after</p>'+
+   '<p id="under">before underline after</p>');
+  await paste(page,raw);
+  await dragFormatRange(page,['#keep',0,1],['#mix',1,3]);
+  await status(page,'status',/同じひとまとまり/);
+  assert.equal(await source(page),raw);
+  await dragFormatRange(page,['#keep',0,1],['#keep',0,3]);
+  await expectRangeFormat(page,'font-weight',true);
+  await field(page,'fontColor').fill('#113366');
+  await click(page,'styleApply');
+  await expectRangeFormat(page,'font-weight',true);
+  assert.match(await source(page),/<strong id="keep">H<span style="[^"]+">EA<\/span>D<\/strong>/);
+  await dragFormatRange(page,['#mix',1,0],['#mix',1,6]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await field(page,'selectionPath').getByRole('button',{name:'段落',exact:true}).click();
+  await status(page,'stylePanelLabel',/^文字・デザイン$/);
+  await page.locator('#textAlignSeg button[data-value="center"]').click();
+  await click(page,'styleApply');
+  await history(page,3,0);
+  assert.equal(await preview(page).locator('#mix').evaluate(el=>getComputedStyle(el).textAlign),'center');
+  const beforeRejection=await source(page);
+  await dragFormatRange(page,['#risk',0,7],['#risk',0,12]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await status(page,'styleStatus',/中止|適用できません/);
+  await history(page,3,0);
+  assert.equal(await source(page),beforeRejection);
+  assert.equal(await preview(page).locator('#risk').evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 0)');
+  for(const [selector,message] of [
+    ['#stroke',/指定した書式を選択範囲だけに適用できません/],
+    ['#stroke-color',/指定した書式を選択範囲だけに適用できません/],
+    ['#indent',/選択していない部分の表示が変わる/],
+    ['#sizing',/選択していない部分の表示が変わる/],
+    ['#offset',/選択していない部分の表示が変わる/]
+  ]){
+    await dragFormatRange(page,[selector,0,7],[selector,0,12]);
+    await expectRangeFormat(page,'font-weight',false);
+    await rangeButton(page,'font-weight').click();
+    await status(page,'styleStatus',message);
+    await history(page,3,0);
+    assert.equal(await source(page),beforeRejection);
+    assert.equal(await preview(page).locator(selector+' span').count(),0);
+  }
+  assert.equal(await preview(page).locator('#indent').evaluate(el=>getComputedStyle(el).textIndent),'0px');
+  await dragFormatRange(page,['#under',0,7],['#under',0,16]);
+  await expectRangeFormat(page,'text-decoration-line',true);
+  await rangeButton(page,'text-decoration-line').click();
+  await status(page,'styleStatus',/適用できません/);
+  await history(page,3,0);
+  assert.equal(await source(page),beforeRejection);
+  await doubleClickText(page,'#under');
+  await until(async()=>assert.equal(await field(page,'directTextValue').inputValue(),'before underline after'));
+  await click(page,'directTextCancel');
+  const sourceMarkupCases=[
+    ['p:has(span) + a[href] {color:red}','<a href="#dest">リンク</a><div id="dest">終点</div>'],
+    ['p:has(span) + script + p {color:red}', '<script>void 0;</script><p>次の段落</p>']
+  ];
+  for(const [i,[css,after]] of sourceMarkupCases.entries()){
+    const fixture=html('<style>p {font:20px monospace} '+css+'</style><p id="markup">before words after</p>'+after);
+    if(i===0)await Promise.all([answer(page,true,/破棄/),paste(page,fixture)]);
+    else await paste(page,fixture);
+    await dragFormatRange(page,['#markup',0,7],['#markup',0,12]);
+    await expectRangeFormat(page,'font-weight',false);
+    await rangeButton(page,'font-weight').click();
+    await status(page,'styleStatus',/保存後の表示を確認できず/);
+    await history(page,0,0);
+    assert.equal(await source(page),fixture);
+    assert.equal(await preview(page).locator('#markup span').count(),0);
+  }
+  const slides=html('<style>.slide {display:none;width:680px;height:200px}.slide.on {display:block} p {font:20px monospace}'+
+   '.slide:has(#first-page span) + .slide p {color:red}</style>'+
+   '<section class="slide on"><p id="first-page">before words after</p></section>'+
+   '<section class="slide"><p id="next-page">page two</p></section>');
+  await paste(page,slides);
+  await dragFormatRange(page,['#first-page',0,7],['#first-page',0,12]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await status(page,'styleStatus',/選択していない部分の表示が変わる/);
+  await history(page,0,0);
+  assert.equal(await source(page),slides);
+  await click(page,'pageNext');
+  await status(page,'pageNumber',/2 \/ 2/);
+  assert.equal(await field(page,'rangeFormat').isVisible(),false);
+  assert.equal(await preview(page).locator('#next-page').evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 0)');
+  await dragFormatRange(page,['#next-page',0,5],['#next-page',0,8]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await history(page,1,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

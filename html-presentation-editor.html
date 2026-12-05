@@ -168,7 +168,13 @@ aside{grid-area:inspector;display:flex;flex-direction:column;min-height:0;overfl
 #showElementCode,#showCode{width:var(--ctl-s);height:var(--ctl-s);border-color:transparent;background:transparent}
 #panelClose,#slidesClose{width:var(--ctl-s);height:var(--ctl-s)}
 body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]):not([data-block-selected]) #stylePanel{display:none}
-body[data-fragment-selected] #stylePanel{display:none}
+body[data-fragment-selected]:not([data-range-format]) #stylePanel{display:none}
+body[data-range-format] #stylePanel{display:block}
+body[data-range-format] .card[data-card=text],body[data-range-format] #blockHint,
+body[data-range-format] #styleMore,body[data-range-format] #borderLayout,
+body[data-range-format] #textDesign .fld:not(#fontColorField){display:none}
+#rangeFormat{margin:0 0 8px}
+#rangeFormat [aria-pressed="true"]{background:var(--accent-weak);border-color:var(--accent-line);color:var(--accent-strong)}
 body[data-box-selected] #textDesign,body[data-box-selected] #textMore,body[data-box-selected] #styleMore>summary,body:not([data-box-selected]) #boxLayout{display:none}
 body[data-box-selected] #appearanceTitle{margin-top:0}
 #imageFields,#tableFields,#styleFields{border:0;padding:0;margin:0;min-width:0}
@@ -629,10 +635,15 @@ SOFTWARE.
   <details id="stylePanel" class="card" open><summary class="cardHead" title="空欄・「変更しない」は現在の指定を維持します"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg><span id="stylePanelLabel">文字・デザイン</span><span class="badge" data-for="design">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
    <p id="blockHint" class="msg" hidden>装飾部分に個別の書式がある場合、その部分は変わりません。</p>
    <fieldset id="styleFields" disabled>
+    <div id="rangeFormat" class="row" role="group" aria-label="選択文字の書式" hidden>
+     <button type="button" data-range-style="font-weight" aria-label="太字" aria-pressed="false"><strong>B</strong></button>
+     <button type="button" data-range-style="font-style" aria-label="斜体" aria-pressed="false"><i>I</i></button>
+     <button type="button" data-range-style="text-decoration-line" aria-label="下線" aria-pressed="false"><u>U</u></button>
+    </div>
     <div id="textDesign">
     <div class="styleGrid">
      <label class="fld" title="文字サイズ（1〜300px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fsize"/></svg>サイズ</span><span class="ctl"><input id="fontSize" type="number" min="1" max="300" step="0.5" placeholder="変更なし" aria-label="文字サイズ（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="fontSize" data-dir="-1" aria-label="文字サイズを下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="fontSize" data-dir="1" aria-label="文字サイズを上げる" title="現在の値から上げる">＋</button></span></label>
-     <div class="fld" title="文字色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fcolor"/></svg>文字色</span><span class="ctl"><span class="swatch unset" data-for="fontColor"><input id="fontColorPick" type="color" aria-label="文字色を選ぶ" tabindex="-1"></span><input id="fontColor" placeholder="変更なし" maxlength="7" aria-label="文字色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
+     <div id="fontColorField" class="fld" title="文字色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-fcolor"/></svg>文字色</span><span class="ctl"><span class="swatch unset" data-for="fontColor"><input id="fontColorPick" type="color" aria-label="文字色を選ぶ" tabindex="-1"></span><input id="fontColor" placeholder="変更なし" maxlength="7" aria-label="文字色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
      <div class="fld wide" title="太字" role="group" aria-labelledby="fontWeightLab"><span class="lab" id="fontWeightLab"><span class="glyph" aria-hidden="true" style="font-weight:800">B</span>太字</span><select id="fontWeight"><option value="">変更しない</option><option value="bold">太字</option><option value="normal">標準</option></select></div>
      <div class="fld wide" title="文字揃え" role="group" aria-labelledby="textAlignLab"><span class="lab" id="textAlignLab"><svg class="ic" aria-hidden="true"><use href="#i-align"/></svg>揃え</span><select id="textAlign"><option value="">変更しない</option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></div>
     </div>
@@ -772,7 +783,7 @@ function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）
 const editSizeError='変更後のHTMLが'+maxLabel+'を超えるため中止しました。';
 document.querySelector('.file').title='編集中の資料。自己完結型のUTF-8 HTML（'+maxLabel+'まで）。信頼できる資料だけを開いてください。';
 let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted=false, session='', attr='', pending=null, selected=null, ready=false, loadEpoch=0, rendered=null, baseNotice='', readyMessage='';
- let directEdit=null;
+ let directEdit=null,rangeFormat=null,restoreFormatRange=null,rangeColorComposing=false;
  // Interaction state is preview-only; independent of page visibility and source.
  let interactionMode='edit',interactionRevision=0,modeRequest=null;
  let pagePlan=null,pageState=null,pageWanted=null,pageRequest=null,pageRevision=0;
@@ -895,7 +906,7 @@ function syncSaveButton(){$('save').disabled=!!(pending||pageRequest||directEdit
 function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
- $('styleFields').disabled=busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
+ $('styleFields').disabled=rangeFormat?!rangeFormatAvailable():busy||!designableSelection()||!ready||td||cd||tableDraft;$('styleApply').disabled=rangeFormat?rangeColorComposing||!$('fontColor').value.trim():!sd;$('styleClear').disabled=!sd;$('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
   if(pending?.insertion)$('value').readOnly=true;
   const switching=!!modeRequest&&modeRequest.timer!==null,modeLocked=!ready||busy||textComposing||codeComposing||tableComposing||!!imageReading||switching;
   for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){$(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);$(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode))}
@@ -1153,7 +1164,15 @@ function selectionKind(el){
   return Array.from(el.childNodes).flatMap((n,i)=>n.nodeType===3&&n.data.trim()?[i]:[]);
  }
  const blockTags=new Set('P H1 H2 H3 H4 H5 H6 LI DT DD BLOCKQUOTE FIGCAPTION CAPTION'.split(' '));
- function blockKind(el,slots){return blockTags.has(el?.tagName)&&(slots??fragmentIndexes(el)).length>0}
+ const formatBlockSelector='p,h1,h2,h3,h4,h5,h6';
+ const formatInlineSelector='span,strong,em,b,i,u,s,small,mark,code,sub,sup,br';
+ function blockKind(el,slots){
+  if(!blockTags.has(el?.tagName))return false;
+  if((slots??fragmentIndexes(el)).length)return true;
+  // Partial formatting can leave a paragraph with only decorated children.
+  return !trusted&&el.matches(formatBlockSelector)&&el.closest('body')&&!el.closest(excluded+',svg,math')&&
+   el.children.length>0&&el.textContent.trim()!==''&&Array.from(el.querySelectorAll('*')).every(child=>child.matches(formatInlineSelector));
+ }
  function targetKind(el,slots){return selectionKind(el)??(blockKind(el,slots)?'block':null)}
  // Raw spans are only candidates. Batch probes insert distinct markers without changing
  // the original spelling of entities, then remove every marker and compare the entire DOM.
@@ -1256,6 +1275,74 @@ function selectionKind(el){
  function designableSelection(){return selected?.kind==='text'||selected?.kind==='box'||selected?.kind==='block'}
 function escapeText(v){return v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'&#13;')}
 function decodeRaw(raw){const t=document.createElement('textarea');t.innerHTML='x'+raw;return t.textContent.slice(1)}
+// DOM offsets count decoded UTF-16 units. Character references and CRLF
+// stay intact in the replacement, including the original spelling of entities.
+function rawFormatBounds(raw,text,from,to){
+ if(raw===text)return [from,to];
+ const bounds=[from,to],result=[];
+ let rawAt=0,textAt=0;
+ function advance(part,end){
+  if(!text.startsWith(part,textAt))throw Error('文字参照の位置を安全に特定できません。');
+  for(const [i,bound] of bounds.entries()){
+   const offset=bound-textAt;
+   if(offset===0)result[i]=rawAt;
+   else if(offset===part.length)result[i]=end;
+   else if(offset>0&&offset<part.length&&part===raw.slice(rawAt,end))result[i]=rawAt+offset;
+  }
+  rawAt=end;textAt+=part.length;
+ }
+ for(const match of raw.matchAll(/\r\n?|\0|&(?:#(?:x[0-9a-f]+|[0-9]+);?|[a-z][a-z0-9]*;?)/gi)){
+  advance(raw.slice(rawAt,match.index),match.index);
+  advance(decodeRaw(match[0]),match.index+match[0].length);
+ }
+ advance(raw.slice(rawAt),raw.length);
+ if(textAt!==text.length||result[0]===undefined||result[1]===undefined)throw Error('文字参照を途中で分割できません。');
+ return result;
+}
+
+const rangeStyleValues={
+ 'font-weight':['bold','normal'], 'font-style':['italic','normal'], 'text-decoration-line':['underline','none']
+};
+function patchRangeFormat(s,range,property,value){
+ const {index,nodeIndex,old,from,to}=range;
+ const target=nodeIndex===null?locate(s,index,old):locateFragment(s,index,nodeIndex,old);
+ const {doc,start,end}=target,node=target.node??target.base.firstChild,base=node.parentElement;
+ if(!base.closest(formatBlockSelector)||base.closest(excluded+',svg,math'))throw Error('選択した文字は部分装飾の対象外です。');
+ if(!previewPreservesMarkup(doc,{allowHiddenScripts:true}))
+  throw Error('プレビューで除去される要素や属性（リンク等）があるため、保存後の表示を確認できず書式変更を中止しました。');
+ const graphemes=new Intl.Segmenter('ja',{granularity:'grapheme'}).segment(old);
+ if(graphemes.containing(from)?.index!==from||to<old.length&&graphemes.containing(to)?.index!==to){
+  throw Error('絵文字や合成文字は文字全体を選んでください。');
+ }
+ const style=doc.createElement('span').style;
+ const oldStyle=base.getAttribute('style');
+ style.cssText=oldStyle??'';
+ const reusable=from===0&&to===old.length&&base.localName==='span'&&base.childNodes.length===1&&
+  base.attributes.length===1&&oldStyle===style.cssText&&style.length>0&&Array.from(style).every(name=>
+   !style.getPropertyPriority(name)&&(name==='color'?/^rgb\(\d+, \d+, \d+\)$/.test(style.color):
+    rangeStyleValues[name]?.includes(style.getPropertyValue(name))));
+ if(!reusable)style.cssText='';
+ style.setProperty(property,value);
+ const nextStyle=style.cssText;
+ let next,span;
+ if(reusable){
+  const opening=locateStartTag(s,doc,index,base),tag=readStartTag(s,opening.start+base.localName.length+1,base);
+  if(tag?.end!==opening.end)throw Error('開始タグを安全に特定できません。');
+  next=applySourceRanges(s,attributeEdits(s,tag,[['style',nextStyle]]).map(({from,to,replacement})=>({start:from,end:to,value:replacement})));
+  base.setAttribute('style',nextStyle);
+  span=base;
+ }else{
+  const [a,b]=rawFormatBounds(s.slice(start,end),old,from,to);
+  next=s.slice(0,start+a)+'<span style="'+styleAttrEscape(nextStyle)+'">'+s.slice(start+a,start+b)+'</span>'+s.slice(start+b);
+  span=doc.createElement('span');
+  span.setAttribute('style',nextStyle);span.textContent=old.slice(from,to);
+  node.replaceWith(...[old.slice(0,from),span,old.slice(to)].filter(part=>part!==''));
+ }
+ checkHtmlSize(next,editSizeError);
+ if(!doc.isEqualNode(parse(next)))throw Error('部分装飾で元のHTML構造が変化するため中止しました。');
+ return {next,style:nextStyle,reuse:reusable,restore:{id:String(all(doc).indexOf(span)),node:null,from:0,to:span.textContent.length,value:span.textContent}};
+}
+
 function sameTree(a,b){return a.documentElement.outerHTML===b.documentElement.outerHTML}
 // Native parser is authoritative. Raw spans are only candidates; a differential parse must prove the exact selected node and no other DOM change.
 function locate(s,index,old){
@@ -2229,7 +2316,7 @@ function patchDesign(s,index,oldText,pairs){
   return null;
  }
  function objectDeleteBlocked(){
-  return !objectDeleteLabel()||trusted||!ready||!!pending||editingBlocked()||rendered!==source||
+  return !!rangeFormat||!objectDeleteLabel()||trusted||!ready||!!pending||editingBlocked()||rendered!==source||
    selected.kind!=='text'&&selected.source!==source||draftDirty()||textComposing||codeComposing||tableComposing||!!directEdit||imageReadInProgress()||
    !!imagePlacement||!!resizeLoading||resizePermit?.operation!=null||document.hidden||!!document.querySelector('dialog[open]');
  }
@@ -2273,14 +2360,7 @@ function patchDesign(s,index,oldText,pairs){
   if(Array.from(doc.querySelectorAll('script')).some(script=>!inertTypes.has(script.type.trim().toLowerCase()))||
    all(doc).some(node=>Array.from(node.attributes).some(a=>/^on/i.test(a.name)||/^javascript:/i.test(a.value.replace(/[\t\n\r]/g,'').trimStart()))))
    throw Error('資料のJavaScriptから要素が参照される可能性があるため、削除を中止しました。');
-  // The layout check compares the sanitized preview, not the saved document.
-  // Removed nodes/attributes can participate in selectors (including :has,
-  // sibling selectors and :any-link) anywhere in the document. Without an
-  // equivalent DOM we cannot prove that saved HTML retains its appearance.
-  // Use the actual sanitizer on an inert clone; do not relax preview isolation.
-  const sanitized=doc.cloneNode(true);
-  sanitizePreview(sanitized,false);
-  if(!doc.isEqualNode(sanitized))
+  if(!previewPreservesMarkup(doc))
    throw Error('プレビューで除去される要素や属性（リンク等）があるため、保存後の表示を確認できず削除を中止しました。');
   return {doc,el};
  }
@@ -2743,6 +2823,13 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   }
  }
 function applyDesign(){
+  if(rangeFormat){
+   try{
+    const value=designValue(['fontColor','color','color'],$('fontColor').value);
+    if(value)applyRangeFormat('color',value);
+   }catch(err){$('styleStatus').textContent=err.message}
+   return;
+  }
   if(editingBlocked()||!designableSelection()||!ready||pending||textDirty()||codeDirty()||tableDirty()||tableComposing||rendered!==source)return; textGroup=null;codeGroup=null;
  try{
   const pairs=designInput();if(!pairs.length){$('styleStatus').textContent='変更したい項目を入力してください。';return}
@@ -2907,7 +2994,12 @@ function validScrollSnapshot(v){
     const id=el.getAttribute(attribute);
     if(kinds.has(id))originals.set(id,originals.has(id)?null:el);
    }
-   for(const [id,slots] of fragmentSlots){const el=originals.get(id);if(el&&slots.every(i=>el.childNodes[i]?.nodeType===3))fragmentOriginals.set(id,Array.from(el.childNodes))}
+   for(const [id,el] of originals){
+    const slots=fragmentSlots.get(id)??[];
+    if(el&&(slots.length||kinds.get(id)==='block')&&slots.every(i=>el.childNodes[i]?.nodeType===3)){
+     fragmentOriginals.set(id,Array.from(el.childNodes));
+    }
+   }
    for(const [id,,,profile] of candidates)if(profile&&originals.get(id))spaceProfiles.set(originals.get(id),profile);
    const pageIndex=initPages();
     const pageUnsupported=pageConfig&&pageIndex===null&&(pageConfig.wanted!==null||Array.from(document.querySelectorAll('.slide')).some(p=>getComputedStyle(p).display==='none'));
@@ -3315,7 +3407,7 @@ let insertionTarget=null,lastGuide='';
   const el=targets.sel;
   if(el?.nodeType!==Node.ELEMENT_NODE)return;
   const id=el.getAttribute(attribute),kind=kinds.get(id);
-  if(!['text','image','space'].includes(kind)||!selectable(el))return;
+  if(pickedFormat||!['text','image','space'].includes(kind)||!selectable(el))return;
   e.preventDefault();send('delete-key',{id});
  },true);
  window.addEventListener('keydown',e=>{
@@ -3383,6 +3475,240 @@ let insertionTarget=null,lastGuide='';
  document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
  let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics();placeMarks()})});
   function pickClick(e,hit=hitFragment(e)){if(!(hit?reportSelection(hit.el,undefined,false,hit.index):reportSelection(e.target)))send('unselected',{table:!!e.target.closest?.('table')})}
+  // Read the native drag selection without making the slide editable. The
+  // highlight stays visible across focus changes without adding elements.
+  let formatPointer=null,skipFormatClick=false,pickedFormat=null,formatToken=0,formatSheet=null;
+  const formatBlock='p,h1,h2,h3,h4,h5,h6';
+  const typography=('color font-family font-size font-weight font-style font-stretch font-variant font-kerning '+
+   'font-feature-settings font-variation-settings font-optical-sizing letter-spacing word-spacing line-height '+
+   'text-transform text-shadow white-space text-wrap-mode text-wrap-style text-emphasis-style direction writing-mode text-orientation '+
+   '-webkit-text-stroke-width -webkit-text-stroke-color').split(' ');
+  const surroundingStyles=[...typography,...('display visibility position opacity filter clip-path transform '+
+   'text-align text-align-last text-indent text-justify vertical-align text-decoration-line text-decoration-color text-decoration-style '+
+   'background-color background-image -webkit-text-fill-color border-top-style border-right-style border-bottom-style border-left-style '+
+   'margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left overflow-x overflow-y').split(' ')];
+  const formatBoxProperties='width height min-width min-height max-width max-height top right bottom left'.split(' ');
+  function formatStyleValue(style,property){
+   // At zero width the stroke is invisible, even when currentColor changes.
+   if(property==='-webkit-text-stroke-color'&&style.webkitTextStrokeWidth==='0px')return '';
+   return style.getPropertyValue(property);
+  }
+  function decorationLines(el){
+   const lines=new Set();
+   for(let parent=el;parent;parent=parent.parentElement){
+    const css=getComputedStyle(parent);
+    if(css.display!=='contents')for(const line of css.textDecorationLine.split(' '))if(line!=='none')lines.add(line);
+    // Decorations propagate through the inline formatting context.
+    if(['inline-block','inline-flex','inline-grid','inline-table','table-cell'].includes(css.display)||
+     /^(absolute|fixed)$/.test(css.position)||css.cssFloat!=='none')break;
+   }
+   return Array.from(lines).sort();
+  }
+  function highlightFormat(){
+   if(!globalThis.Highlight||!CSS.highlights)return;
+   CSS.highlights.delete('hpe-format-range');
+   if(!pickedFormat)return;
+   if(!formatSheet){
+    formatSheet=new CSSStyleSheet();
+    formatSheet.replaceSync('::highlight(hpe-format-range) { background-color: #b9d5ff; }');
+    document.adoptedStyleSheets=[...document.adoptedStyleSheets,formatSheet];
+   }
+   const {node,from,to}=pickedFormat,range=document.createRange();
+   range.setStart(node,from);range.setEnd(node,to);
+   CSS.highlights.set('hpe-format-range',new Highlight(range));
+  }
+  function clearPickedFormat(notify=false){
+   if(!pickedFormat)return;
+   const {token}=pickedFormat;
+   pickedFormat=null;highlightFormat();window.getSelection()?.removeAllRanges();
+   if(notify)send('range-cleared',{token});
+  }
+  function formatNode(el,index){
+   const id=el?.getAttribute(attribute);
+   if(!id||unique(id)!==el||!selectable(el)||!el.closest(formatBlock)||
+    el.closest('a,button,label,form,table,[contenteditable],svg,math'))return null;
+   if(index===null)return kinds.get(id)==='text'?el.firstChild:null;
+   return fragmentNode(el,index);
+  }
+  function reportFormatRange(node,from,to,restore=false){
+   const el=node?.parentElement;
+   if(!el||from<0||to>node.length||from>=to||!node.data.slice(from,to).trim())return false;
+   const id=el.getAttribute(attribute),index=kinds.get(id)==='text'?null:Array.from(el.childNodes).indexOf(node);
+   if(formatNode(el,index)!==node||!pageVisible(el))return false;
+   const css=getComputedStyle(el),appearance={
+    color:css.color,'font-weight':Number(css.fontWeight)>=600,'font-style':css.fontStyle!=='normal',
+    'text-decoration-line':decorationLines(el).includes('underline')
+   };
+   pickedFormat={node,el,index,from,to,token:++formatToken,value:node.data};
+   highlightFormat();
+   send('format-range',{id,node:index,selection:index===null?'text':'fragment',value:node.data,current:index===null?currentStyle(el):null,
+    fromOffset:from,toOffset:to,token:formatToken,appearance,restore});
+   return true;
+  }
+  if(!trustedPreview){
+   document.addEventListener('pointerdown',e=>{
+    if(!e.isTrusted||e.button!==0||!e.isPrimary)return;
+    clearPickedFormat(true);skipFormatClick=false;
+    formatPointer=mode==='edit'&&!placement&&!resizeDrag&&e.target!==resizeOverlay&&e.target!==spaceOverlay?
+     {id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+   },true);
+   document.addEventListener('pointerup',e=>{
+    const down=formatPointer;formatPointer=null;
+    if(!e.isTrusted||!down||down.id!==e.pointerId||mode!=='edit'||placement||resizeDrag||
+     Math.hypot(e.clientX-down.x,e.clientY-down.y)<3)return;
+    const selection=window.getSelection();
+    if(!selection?.rangeCount||selection.isCollapsed)return;
+    skipFormatClick=true;
+    const range=selection.getRangeAt(0),node=range.startContainer;
+    if(node.nodeType!==Node.TEXT_NODE||node!==range.endContainer||!reportFormatRange(node,range.startOffset,range.endOffset)){
+     // Clicking within an old native selection can start a text drag
+     // instead of making a new selection.
+     selection.removeAllRanges();
+     send('range-invalid');
+    }
+   },true);
+   document.addEventListener('pointercancel',()=>{formatPointer=null},true);
+  }
+
+  function surroundingFormatStyle(el,changed=null){
+   const style=getComputedStyle(el);
+   const properties=surroundingStyles.map(property=>property===changed||
+    changed==='color'&&['-webkit-text-fill-color','text-decoration-color'].includes(property)?'':formatStyleValue(style,property));
+   // Keep authored sizing/offset changes separate from used dimensions,
+   // which can naturally grow as text wraps inside an auto-sized paragraph.
+   const boxStyle=el.computedStyleMap();
+   for(const property of formatBoxProperties)properties.push(boxStyle.get(property)?.toString()??'');
+   for(const pseudo of ['::before','::after']){
+    const generated=getComputedStyle(el,pseudo);
+    properties.push(generated.content);
+    if(!['none','normal'].includes(generated.content)){
+     for(const property of surroundingStyles)properties.push(formatStyleValue(generated,property));
+    }
+   }
+   return properties.join('\n');
+  }
+  function neutralFormatSpan(span){
+   const css=getComputedStyle(span);
+   return css.display==='inline'&&css.position==='static'&&css.cssFloat==='none'&&css.opacity==='1'&&css.visibility==='visible'&&
+    css.transform==='none'&&css.filter==='none'&&css.clipPath==='none'&&css.backgroundImage==='none'&&css.backgroundColor==='rgba(0, 0, 0, 0)'&&
+    css.verticalAlign==='baseline'&&css.boxShadow==='none'&&['top','right','bottom','left'].every(side=>
+     ['margin-'+side,'padding-'+side,'border-'+side+'-width'].every(property=>css.getPropertyValue(property)==='0px'))&&
+    ['::before','::after'].every(pseudo=>['none','normal'].includes(getComputedStyle(span,pseudo).content));
+  }
+  function formatLayout(paragraph,root){
+   const slide=root!==document.body,canvas=slide?placementCanvas(root):null;
+   if(slide&&!canvas)return null;
+   const rect=root.getBoundingClientRect();
+   let {left,top,right,bottom}=canvas??{left:-Infinity,top:-Infinity,right:Infinity,bottom:Infinity};
+   // Include fixed clipping boxes inside the slide as well as the canvas.
+   for(let parent=paragraph.parentElement;parent&&parent!==root;parent=parent.parentElement){
+    const css=getComputedStyle(parent);
+    const clipsX=css.overflowX==='hidden'||css.overflowX==='clip';
+    const clipsY=css.overflowY==='hidden'||css.overflowY==='clip';
+    if((!clipsX&&!clipsY)||css.display==='contents'||css.display==='inline')continue;
+    const box=parent.getBoundingClientRect(),x=box.left+parent.clientLeft,y=box.top+parent.clientTop;
+    if(clipsX){left=Math.max(left,x);right=Math.min(right,x+parent.clientWidth)}
+    if(clipsY){top=Math.max(top,y);bottom=Math.min(bottom,y+parent.clientHeight)}
+   }
+   const overflow=[0,0,0,0];
+   for(const r of paragraph.getClientRects()){
+    overflow[0]=Math.max(overflow[0],left-r.left);
+    overflow[1]=Math.max(overflow[1],top-r.top);
+    overflow[2]=Math.max(overflow[2],r.right-right);
+    overflow[3]=Math.max(overflow[3],r.bottom-bottom);
+   }
+   return [rect.width,slide?rect.height:0,...overflow,paragraph.scrollWidth-paragraph.clientWidth,
+    paragraph.scrollHeight-paragraph.clientHeight,document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth];
+  }
+  function validateRangeFormat(d,selection){
+   const {node,el,from,to}=selection;
+   const paragraph=el.closest(formatBlock),root=paragraph.closest('['+pageAttribute+'],.slide,.page')??document.body;
+   const oldLayout=formatLayout(paragraph,root),elements=[root,...root.querySelectorAll('*')];
+   if(!oldLayout||elements.length>2000||document.fonts.status==='loading'||root.getAnimations({subtree:true}).length)return 'layout';
+   const otherBoxes=elements.filter(element=>!paragraph.contains(element)&&!element.contains(paragraph));
+   function overlappingBoxes(){
+    const paragraphRect=paragraph.getBoundingClientRect();
+    return otherBoxes.map(element=>{
+     const rect=element.getBoundingClientRect();
+     return Math.min(rect.right,paragraphRect.right)-Math.max(rect.left,paragraphRect.left)>1/32&&
+      Math.min(rect.bottom,paragraphRect.bottom)-Math.max(rect.top,paragraphRect.top)>1/32;
+    });
+   }
+   const oldOverlaps=overlappingBoxes();
+   let compareDocument=false;
+   function unsupportedRules(rules){
+    for(const rule of rules){
+     const selectors=[rule.selectorText,rule.start,rule.end].join(' ');
+     // A relational selector can restyle elements beyond this slide.
+     if(/:has\s*\(|\\/i.test(selectors))compareDocument=true;
+     // A positional pseudo-element can change a glyph without changing
+     // the computed style of its containing element.
+     if(/::?first-(?:letter|line)\b/i.test(selectors)||rule.cssRules&&unsupportedRules(rule.cssRules))return true;
+    }
+    return false;
+   }
+   if(Array.from(document.styleSheets).some(sheet=>!sheet.disabled&&unsupportedRules(sheet.cssRules)))return 'conflict';
+   const styleRoot=compareDocument?document.body:root;
+   const styleElements=styleRoot===root?elements:[styleRoot,...styleRoot.querySelectorAll('*')];
+   if(styleElements.length>2000)return 'layout';
+   for(let ancestor=styleRoot.parentElement;ancestor;ancestor=ancestor.parentElement)styleElements.push(ancestor);
+   const animations=()=>compareDocument?document.getAnimations():root.getAnimations({subtree:true});
+   const beforeAnimations=new Set(animations());
+   const neighbors=styleElements.filter(element=>!d.reuse||element!==el);
+   const before=neighbors.map(element=>surroundingFormatStyle(element));
+   const beforeSpan=d.reuse?surroundingFormatStyle(el,d.property):null;
+   const beforeText=getComputedStyle(el),beforeFill=beforeText.webkitTextFillColor;
+   const beforeTypography=typography.map(property=>formatStyleValue(beforeText,property));
+   const beforeLines=decorationLines(el).filter(line=>d.property!=='text-decoration-line'||line!=='underline');
+   const span=d.reuse?el:document.createElement('span'),oldStyle=el.getAttribute('style');
+   const left=document.createTextNode(node.data.slice(0,from)),right=document.createTextNode(node.data.slice(to));
+   if(!d.reuse)span.textContent=node.data.slice(from,to);
+   try{
+    span.setAttribute('style',d.style);
+    if(!d.reuse)node.replaceWith(...[left,span,right].filter(part=>part===span||part.length));
+    const after=getComputedStyle(span),lines=decorationLines(span);
+    const matches=d.property==='text-decoration-line'?lines.includes('underline')===(d.value==='underline'):
+     designMatches(after,span.style,d.property);
+    if(!matches||d.property==='color'&&after.webkitTextFillColor!==after.color)return 'conflict';
+    if((d.reuse?surroundingFormatStyle(span,d.property)!==beforeSpan:!neutralFormatSpan(span))||
+     d.property!=='color'&&after.webkitTextFillColor!==beforeFill||
+     !typography.every((property,i)=>property===d.property||formatStyleValue(after,property)===beforeTypography[i])||
+     lines.filter(line=>d.property!=='text-decoration-line'||line!=='underline').join(' ')!==beforeLines.join(' '))return 'conflict';
+    if(neighbors.some((element,i)=>surroundingFormatStyle(element)!==before[i]))return 'outside';
+    const nextLayout=formatLayout(paragraph,root);
+    if(!nextLayout||nextLayout.some((value,i)=>i<2?Math.abs(value-oldLayout[i])>1/32:value>oldLayout[i]+1/32)||
+     animations().some(animation=>!beforeAnimations.has(animation))||overlappingBoxes().some((overlap,i)=>overlap&&!oldOverlaps[i]))return 'layout';
+    return null;
+   }finally{
+    if(d.reuse)el.setAttribute('style',oldStyle);
+    else if(span.isConnected){span.replaceWith(node);left.remove();right.remove()}
+   }
+  }
+  function previewRangeFormat(d){
+   const selection=pickedFormat;
+   const reply={seq:d.seq,token:d.token};
+   if(!selection||selection.token!==d.token||selection.value!==selection.node.data||
+    formatNode(selection.el,selection.index)!==selection.node||selection.el.outerHTML!==d.expected){
+    send('range-formatted',{...reply,ok:false});return;
+   }
+   const values={'font-weight':['bold','normal'],'font-style':['italic','normal'],'text-decoration-line':['underline','none']};
+   const color=d.property==='color'&&typeof d.value==='string'&&/^#[0-9a-f]{6}$/.test(d.value);
+   const validValue=color||Object.hasOwn(values,d.property)&&values[d.property].includes(d.value);
+   if(!validValue||typeof d.style!=='string'||d.style.length>256||typeof d.reuse!=='boolean'||
+    d.reuse&&(selection.el.localName!=='span'||selection.from!==0||selection.to!==selection.node.length||!selection.el.hasAttribute('style'))){
+    send('range-formatted',{...reply,ok:false});return;
+   }
+   const expected=document.createElement('span');
+   if(d.reuse)expected.style.cssText=selection.el.getAttribute('style');
+   expected.style.setProperty(d.property,d.value);
+   if(expected.style.cssText!==d.style){send('range-formatted',{...reply,ok:false});return}
+   const position=scrollState();
+   let reason;
+   try{reason=validateRangeFormat(d,selection)}catch{reason='conflict'}
+   restoreScroll(position);highlightFormat();placeMarks();
+   send('range-formatted',{...reply,ok:!reason,reason,position});
+  }
+
    // Match the existing exact text-node selection. Never make the document editable.
    let lastDirectClick=null,directDoubleClick=null;
    function directTextTarget(e,hit=hitFragment(e)){
@@ -3427,6 +3753,7 @@ let insertionTarget=null,lastGuide='';
     if(e.target===resizeOverlay||resizeClick!==null&&e.pointerId===resizeClick){resizeClick=null;e.preventDefault();return}
     const link=e.target.closest?.('a,area');if(link)e.preventDefault();
     if(trustedPreview)return;
+    if(skipFormatClick){skipFormatClick=false;return}
     const hit=hitFragment(e),target=e.button===0?directTextTarget(e,hit):null;
     // A native dblclick is defined by the element, not its child text node.
     // In mixed markup, accept only two clicks on the very same text node.
@@ -4096,7 +4423,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      }
      if(d.kind==='show-page'){
       if(trustedPreview||typeof d.seq!=='string'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
-      revision=d.revision;lastDirectClick=directDoubleClick=null;targets.hover=targets.sel=targets.ctx=null;stopPlacement();finishResize();placeMarks();
+      clearPickedFormat();revision=d.revision;lastDirectClick=directDoubleClick=null;targets.hover=targets.sel=targets.ctx=null;stopPlacement();finishResize();placeMarks();
       const ok=displayPage(d.index);
       if(ok){interacted=true;for(const el of scrolled.keys())if(el.isConnected)el.scrollTo({left:0,top:0,behavior:'instant'});scrolled.clear();window.scrollTo({left:0,top:0,behavior:'instant'});snapshot();metrics()}
       send('page-shown',{seq:d.seq,ok,index:activeIndex});return;
@@ -4107,6 +4434,18 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      send('interaction-ack',{mode});return;
     }
     if(mode!=='edit')return;
+    if(!trustedPreview&&d.kind==='range-clear'){
+     if(pickedFormat?.token===d.token)clearPickedFormat();
+     return;
+    }
+    if(!trustedPreview&&d.kind==='range-restore'&&d.revision===revision){
+     const node=formatNode(originals.get(d.id),d.node);
+     if(!pickedFormat&&node?.data===d.value&&Number.isInteger(d.from)&&Number.isInteger(d.to))reportFormatRange(node,d.from,d.to,true);
+     return;
+    }
+    if(!trustedPreview&&d.kind==='range-format'&&d.revision===revision&&typeof d.seq==='string'){
+     previewRangeFormat(d);return;
+    }
     if(d.kind==='space-select-next'){
      if(trustedPreview||placement||resizeDrag||d.revision!==revision)return;
      const root=placementRoot(),canvas=root&&placementCanvas(root);
@@ -4208,6 +4547,39 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   }
   for(const e of doc.querySelectorAll('a,area')){e.removeAttribute('href');e.removeAttributeNS('http://www.w3.org/1999/xlink','href');e.removeAttribute('ping')}
  }
+ // Removed markup can change selector matching in the saved HTML. Check
+ // the same sanitizer on an inert clone before relying on preview geometry.
+ function previewPreservesMarkup(doc,{allowHiddenScripts=false}={}){
+  const sanitized=doc.cloneNode(true);
+  sanitizePreview(sanitized,false);
+  if(doc.isEqualNode(sanitized))return true;
+  if(!allowHiddenScripts)return false;
+
+  const scripts=Array.from(doc.querySelectorAll('script'));
+  if(!scripts.length||scripts.some(script=>script.attributes.length))return false;
+  const withoutScripts=doc.cloneNode(true);
+  for(const script of withoutScripts.querySelectorAll('script'))script.remove();
+  if(!withoutScripts.isEqualNode(sanitized))return false;
+
+  // Bare scripts contribute no rendered boxes. Removing them is CSS-neutral
+  // when selectors cannot match a script or depend on siblings or positions.
+  function simpleRules(rules){
+   return Array.from(rules).every(rule=>{
+    if(rule instanceof CSSStyleRule)
+     return /^[-\w.#,>\s]+$/.test(rule.selectorText)&&!rule.cssRules?.length&&
+      !scripts.some(script=>script.matches(rule.selectorText));
+    if(rule instanceof CSSMediaRule||rule instanceof CSSSupportsRule)return simpleRules(rule.cssRules);
+    return rule instanceof CSSFontFaceRule||rule instanceof CSSKeyframesRule;
+   });
+  }
+  try{
+   return Array.from(doc.querySelectorAll('style')).every(style=>{
+    const sheet=new CSSStyleSheet();
+    sheet.replaceSync(style.textContent);
+    return simpleRules(sheet.cssRules);
+   });
+  }catch{return false}
+ }
  function previewModel(s,attribute){
   const doc=parse(s),elements=all(doc),notice=[warnings(doc),documentModeNotice(doc)].filter(Boolean).join('\n');
   const candidates=[];
@@ -4224,6 +4596,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   return {doc,elements,candidates,notice,pages};
  }
  function startPreview(s,msg,position,tableIndex=null){
+  restoreFormatRange=null;
   if(frame.hasAttribute('data-insert-fit')){delete frame.dataset.insertFit;layoutZoom()}
   endImagePlacement();
   cancelResize();
@@ -4247,7 +4620,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   frame.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
   return tableMarkup;
  }
-function clearSelection(msg){cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
+function clearSelection(msg){clearRangeFormat();cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
 function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending||!!pageRequest;refreshEditState();}
 function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
  function acceptSelection(d){
@@ -4259,7 +4632,11 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    if(!allowed)return;
   }
   if(codeDirty()){$('status').textContent='コードを反映またはクリアしてから選択してください。';return}
-  if(selected?.id===d.id&&selected.kind===d.selection&&selected.node===(d.node??null)&&selected.old===d.value){updateSelectionStyle(d.current);if(selected.tag==='table'){selected.size=validTableDimensions(d.size)?d.size:null;refreshTableSize()}syncChrome();return}
+  if(selected?.id===d.id&&selected.kind===d.selection&&selected.node===(d.node??null)&&selected.old===d.value){
+   clearRangeFormat();updateSelectionStyle(d.current);
+   if(selected.tag==='table'){selected.size=validTableDimensions(d.size)?d.size:null;refreshTableSize()}
+   refreshEditState();return true;
+  }
   if(!discardDraftOK())return;
   try{
    const doc=parse(source), elements=all(doc), index=Number(d.id), el=elements[index],baseKind=targetKind(el);
@@ -4283,7 +4660,7 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
     $('fragmentHint').textContent='この部分の文字だけを変えます。'+(blockParent?'全体の書式は、階層の［'+tagLabels[blockParent.tag]+'］から変更できます。':'');
    }
    const pathHadFocus=$('selectionPath').contains(document.activeElement);
-   cancelText();textGroup=null;textComposing=false;
+   clearRangeFormat();cancelText();textGroup=null;textComposing=false;
    const paragraph=!trusted&&(isText||kind==='block')?el.closest('p'):null;
    const paragraphIndex=paragraph&&!paragraph.closest('svg,math,'+excluded)?elements.indexOf(paragraph):null;
    selected={index,id:d.id,kind,space:kind==='space'?spaceSpec(el):null,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,table:isFragment?null:selectedTable(el,elements),lineAllowed:kind!=='space'&&!isFragment&&lineAllowed(el),paragraphIndex,paragraphInsertAllowed:paragraphIndex!==null&&lineAllowed(paragraph)};
@@ -4298,12 +4675,112 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPath').querySelector('button:last-of-type')||$('showElementCode')).focus();
+   return true;
   }catch(err){emptyNote=err.message;clearSelection(err.message)}
  }
+
+ function rangeFormatAvailable(){
+  return !trusted&&ready&&!pending&&!editingBlocked()&&rendered===source&&!directEdit&&!imagePlacement&&!imageReadInProgress()&&
+   !textComposing&&!codeComposing&&!tableComposing&&!textDirty()&&!codeDirty()&&!tableDirty();
+ }
+ function clearRangeFormat(){
+  if(!rangeFormat)return;
+  const {token,session:rangeSession}=rangeFormat;
+  rangeFormat=null;rangeColorComposing=false;$('fontColor').value='';
+  if(rangeSession===session)frame.contentWindow?.postMessage({key:session,kind:'range-clear',token},'*');
+ }
+ function receiveFormatRange(d){
+  if(trusted||d.revision!==pageRevision||pending||!ready||editingBlocked())return;
+  const restore=d.restore===true?restoreFormatRange:null;
+  if(d.restore===true){
+   if(restore?.session!==session||d.id!==restore.id||d.value!==restore.value||d.fromOffset!==restore.from||d.toOffset!==restore.to)return;
+   restoreFormatRange=null;
+  }
+  if(d.kind==='range-invalid'){
+   if(!draftDirty()&&!directEdit){
+    emptyNote='段落・見出し内の同じひとまとまりの文字を選んでください。';clearSelection(emptyNote);
+   }
+   return;
+  }
+  if(d.kind==='range-cleared'){
+   if(rangeFormat?.token===d.token){clearRangeFormat();refreshEditState()}
+   return;
+  }
+  const {appearance,token,fromOffset:from,toOffset:to,value:old}=d;
+  if(!rangeFormatAvailable()||rangeColorComposing||!Number.isSafeInteger(token)||token<1||
+   !['text','fragment'].includes(d.selection)||typeof old!=='string'||old.length>MAX||
+   !Number.isInteger(from)||!Number.isInteger(to)||from<0||to>old.length||from>=to||!old.slice(from,to).trim()||
+   !appearance||typeof appearance.color!=='string'||appearance.color.length>120||
+   !Object.keys(rangeStyleValues).every(property=>typeof appearance[property]==='boolean')){
+   frame.contentWindow.postMessage({key:session,kind:'range-clear',token},'*');
+   return;
+  }
+  if(!acceptSelection(d)){
+   frame.contentWindow.postMessage({key:session,kind:'range-clear',token},'*');
+   return;
+  }
+  cancelResize();
+  rangeFormat={token,session,revision:pageRevision,before:source,index:selected.index,nodeIndex:selected.node,old,from,to,appearance};
+  $('stylePanel').open=true;
+  $('fontColor').value=restore?.colorDraft??'';
+  $('status').textContent='選択した文字の書式を右のパネルで変更できます。';
+  $('styleStatus').textContent=restore?'選択した文字に書式を反映しました。':'';
+  refreshEditState();
+  if(restore&&document.activeElement===document.body){
+   if(restore.button)$(restore.button).focus({preventScroll:true});
+   if(restore.toggle)$('rangeFormat').querySelector('[data-range-style="'+restore.toggle+'"]')?.focus({preventScroll:true});
+  }
+ }
+ function applyRangeFormat(property,value){
+  const range=rangeFormat;
+  if(!range||!rangeFormatAvailable()||rangeColorComposing||range.session!==session||range.revision!==pageRevision||range.before!==source)return;
+  try{
+   if(property==='color'){
+    const probe=document.createElement('span');probe.style.color=value;
+    if(probe.style.color===range.appearance.color){
+     $('fontColor').value='';$('styleStatus').textContent='文字色は現在の値と同じです。';refreshEditState();return;
+    }
+   }
+   const change=patchRangeFormat(source,range,property,value);
+   const expected=previewModel(source,attr).elements[range.index].outerHTML;
+   const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
+   const focus=document.activeElement;
+   pending={kind:'range-format',seq,range,change,colorDraft:property==='color'?'':$('fontColor').value,
+    button:focus===$('styleApply')?'styleApply':null,toggle:focus?.dataset.rangeStyle??null,
+    timer:setTimeout(()=>render('書式変更を確認できないため中止しました。',false,previewScroll),2500)};
+   refreshEditState();$('styleStatus').textContent='選択した文字の書式を確認中…';
+   frame.contentWindow.postMessage({key:session,kind:'range-format',seq,revision:pageRevision,token:range.token,
+    property,value,expected,style:change.style,reuse:change.reuse},'*');
+  }catch(err){$('styleStatus').textContent=err.message;refreshEditState()}
+ }
+ function finishRangeFormat(d){
+  const request=pending;
+  if(request?.kind!=='range-format'||d.seq!==request.seq)return;
+  clearTimeout(request.timer);pending=null;
+  if(request.range!==rangeFormat||source!==request.range.before||d.revision!==pageRevision||d.token!==request.range.token){
+   render('選択範囲が変わったため書式変更を中止しました。',false,previewScroll);return;
+  }
+  if(d.ok!==true){
+   const reasons={
+    conflict:'既存CSSにより、指定した書式を選択範囲だけに適用できません。',
+    outside:'選択していない部分の表示が変わるため、書式変更を中止しました。',
+    layout:'段落やスライドの配置を安全に維持できないため、書式変更を中止しました。'
+   };
+   if(!Object.hasOwn(reasons,d.reason)){clearSelection('選択範囲を確認できないため、書式変更を中止しました。');return}
+   $('styleStatus').textContent=reasons[d.reason];
+   refreshEditState();return;
+  }
+  commitChange(request.change.next);
+  render('選択した文字に書式を反映しました。',false,validScrollSnapshot(d.position)?d.position:previewScroll);
+  restoreFormatRange={...request.change.restore,session,colorDraft:request.colorDraft,button:request.button,toggle:request.toggle};
+ }
+
  window.addEventListener('message',e=>{
   const d=e.data;
   if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
   if(d.kind==='direct-text'){beginDirectText(d);return}
+  if(['format-range','range-invalid','range-cleared'].includes(d.kind)){receiveFormatRange(d);return}
+  if(d.kind==='range-formatted'){finishRangeFormat(d);return}
   if(directEdit&&['selected','unselected','parent-unavailable'].includes(d.kind))return;
   if(d.kind==='delete-key'){
    if(!trusted&&d.revision===pageRevision&&d.id===selected?.id&&document.activeElement===frame)deleteSelectedObject();
@@ -4328,7 +4805,14 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
      else if(pageWanted!==null&&(!valid||d.pageIndex!==pageWanted))readyMessage+=' 現在ページを復元できないため初期表示に戻しました。';
    }
    if(pending?.kind==='table'){handleTablePreview(d);return}
-  if(d.kind==='ready'){ready=true;$('status').textContent=readyMessage;refreshEditState();return}
+  if(d.kind==='ready'){
+   ready=true;$('status').textContent=readyMessage;refreshEditState();
+   if(restoreFormatRange?.session===session){
+    const {id,node,from,to,value}=restoreFormatRange;
+    frame.contentWindow.postMessage({key:session,kind:'range-restore',id,node,from,to,value,revision:pageRevision},'*');
+   }
+   return;
+  }
    if(d.kind==='interaction-ack'){
     if(!trusted||!modeRequest||d.revision!==modeRequest.revision||d.mode!==modeRequest.mode)return;
     clearTimeout(modeRequest.timer);interactionMode=d.mode;modeRequest=null;frame.inert=false;highlighted='';
@@ -4337,10 +4821,10 @@ function render(msg,keepCodeGroup=false,position=null){emptyNote='';cancelText()
    if(['selected','unselected','parent-unavailable'].includes(d.kind)&&(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision)))return;
   if(ready&&!pending){
    if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='現在のスライドに選択可能なスペースがありません。';return}
-   if(d.kind==='selected'){cancelResize();acceptSelection(d);syncResize();return}
+   if(d.kind==='selected'){restoreFormatRange=null;cancelResize();acceptSelection(d);syncResize();return}
    if(d.kind==='parent-unavailable'&&selected?.id===d.from){$('status').textContent='表示要素が変化したため、親を選択できません。';return}
    if(d.kind==='unselected'){
-    cancelResizeForHostAction();
+    restoreFormatRange=null;cancelResizeForHostAction();
     if(codeDirty()){$('status').textContent='コードを反映またはクリアしてから選択してください。';return}
     if(!discardDraftOK())return;
     emptyNote=trusted&&d.table===true?'表編集は資料のJSを停止してから行ってください。':trusted?'資料のJSを実行中は、文章だけを選べます。箱・画像・表を編集するには、JSを停止してください。':'ボタンや資料の動きに関わる部分などは、ここでは編集できません。文字・画像・表などをクリックするか、HTMLソースで編集してください。';
@@ -4881,6 +5365,13 @@ function setBorders(actions){for(let i=0;i<4;i++)$(borderIds[i]).value=actions[i
 $('borderAll').onclick=()=>setBorders(['set','set','set','set']);$('borderBottomOnly').onclick=()=>setBorders(['','','set','']);$('borderNone').onclick=()=>setBorders(['none','none','none','none']);
 for(const spec of styleSpec)$(spec[0]).addEventListener('input',()=>{cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()});
 $('styleApply').onclick=()=>{if(validFields($('styleFields'),'styleStatus'))applyDesign()};$('styleClear').onclick=()=>{clearDesign();refreshEditState()};
+for(const button of $('rangeFormat').querySelectorAll('[data-range-style]'))button.onclick=()=>{
+ if(!rangeFormat)return;
+ const property=button.dataset.rangeStyle;
+ applyRangeFormat(property,rangeStyleValues[property][rangeFormat.appearance[property]?1:0]);
+};
+$('fontColor').addEventListener('compositionstart',()=>{if(rangeFormat){rangeColorComposing=true;refreshEditState()}});
+$('fontColor').addEventListener('compositionend',()=>{if(rangeColorComposing){rangeColorComposing=false;refreshEditState()}});
 // UI bindings for debounced input, IME and code tools.
 $('apply').onclick=()=>applyText(null);
 $('value').addEventListener('input',()=>{nextGroup('text');refreshEditState();scheduleText()});
@@ -5021,6 +5512,12 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
 function syncSwatch(id){const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id],wrap=document.querySelector('.swatch[data-for="'+id+'"]');const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;wrap.classList.toggle('unset',!show);wrap.classList.toggle('current',!ok&&!!show);if(show)$(id+'Pick').value=show}
 function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';else delete b[k]};
  const block=selected?.kind==='block',fragment=selected?.kind==='fragment';
+ set('rangeFormat',!!rangeFormat);
+ $('rangeFormat').hidden=!rangeFormat;
+ if(rangeFormat)for(const button of $('rangeFormat').querySelectorAll('[data-range-style]')){
+  button.disabled=rangeColorComposing;
+  button.setAttribute('aria-pressed',String(rangeFormat.appearance[button.dataset.rangeStyle]));
+ }
  set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',fragment);set('boxSelected',selected?.kind==='box');set('blockSelected',block);
  $('blockHint').hidden=!block;$('fragmentHint').hidden=!fragment;
  set('busy',!!pending);set('trusted',trusted);set('interactionBlocked',editingBlocked());
@@ -5032,7 +5529,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
   $('selKindText').textContent=selected?(selected.kind==='fragment'?'文章の一部分':selected.kind==='space'?'スペース':tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
   $('showElementCode').hidden=!selected||textSelection();$('showCode').hidden=!textSelection();
   syncGuide();$('imageFileName').textContent=$('imageFile').files?.[0]?.name||'未選択';endAutoFitOnEdit();
-  $('stylePanelLabel').textContent=selected?.kind==='box'?'デザイン':'文字・デザイン';$('styleActLabel').textContent='未反映：'+$('stylePanelLabel').textContent;
+  $('stylePanelLabel').textContent=rangeFormat?'選択文字の書式':selected?.kind==='box'?'デザイン':'文字・デザイン';$('styleActLabel').textContent='未反映：'+$('stylePanelLabel').textContent;
   set('tableInputDirty',!!selected?.table?.empty&&$('tableValue').value!=='');set('tableBorderDirty',!!selected?.table&&tableBorderDirty());
  syncSwatch('fontColor');syncSwatch('bgColor');syncCurrent();syncBorder();syncHighlight();syncResize();syncPanelScroll();syncMore();syncLayout()}
 // A new selection starts at the top of the panel, so the first card is always in view.
@@ -5116,11 +5613,12 @@ let highlighted='';
 function syncHighlight(){
  const marker=$('insertMarker');
  if(!ready||editingBlocked()||!frame.contentWindow){marker.hidden=true;return}
- const insert=!imagePlacement&&!paragraphInsertBlocked(),k=session+'|'+(selected?selected.id+'|'+(selected.node??''):'')+'|'+zoom+'|'+insert;
+ const id=rangeFormat?null:selected?.id??null,node=rangeFormat?null:selected?.node??null;
+ const insert=!rangeFormat&&!imagePlacement&&!paragraphInsertBlocked(),k=session+'|'+id+'|'+node+'|'+zoom+'|'+insert;
  if(k===highlighted)return;
  highlighted=k;
  marker.hidden=true;
- frame.contentWindow.postMessage({key:session,kind:'highlight',id:selected?.id??null,node:selected?.node??null,zoom,insertion:insert?k:null},'*');
+ frame.contentWindow.postMessage({key:session,kind:'highlight',id,node,zoom,insertion:insert?k:null},'*');
 }
 function showInsertionGuide(d){
  if(d.target!==highlighted||d.revision!==pageRevision||imagePlacement||paragraphInsertBlocked())return;
@@ -5154,7 +5652,12 @@ const styleKeys=['fontSize','color','backgroundColor','fontWeight','fontStyle','
 function cssHex(v){const m=/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(v);if(!m)return null;const a=m[4]===undefined?1:m[4].endsWith('%')?parseFloat(m[4])/100:parseFloat(m[4]);if(a===0)return 'transparent';return '#'+[m[1],m[2],m[3]].map(n=>Math.max(0,Math.min(255,Math.round(+n))).toString(16).padStart(2,'0')).join('')}
 const trimNum=n=>String(Math.round(n*100)/100);
 // Current values in the units of the editor fields. Missing entries mean "unknown".
-function currentValues(){if(!selStyle||selStyle.session!==session||!selected||selStyle.id!==selected.id)return null;const c=selStyle.style,o={},fs=parseFloat(c.fontSize);
+function currentValues(){
+ if(rangeFormat){
+  const color=cssHex(rangeFormat.appearance.color);
+  return color&&color!=='transparent'?{fontColor:color}:null;
+ }
+ if(!selStyle||selStyle.session!==session||!selected||selStyle.id!==selected.id)return null;const c=selStyle.style,o={},fs=parseFloat(c.fontSize);
  if(Number.isFinite(fs))o.fontSize=trimNum(fs);
  const fc=cssHex(c.color);if(fc)o.fontColor=fc;const bg=cssHex(c.backgroundColor);if(bg)o.bgColor=bg;
  const w=parseInt(c.fontWeight,10);if(Number.isFinite(w))o.fontWeight=w>=600?'bold':'normal';
