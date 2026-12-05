@@ -3486,7 +3486,8 @@ let insertionTarget=null,lastGuide='';
   const surroundingStyles=[...typography,...('display visibility position opacity filter clip-path transform '+
    'text-align text-align-last text-indent text-justify vertical-align text-decoration-line text-decoration-color text-decoration-style '+
    'background-color background-image -webkit-text-fill-color border-top-style border-right-style border-bottom-style border-left-style '+
-   'margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left').split(' ')];
+   'margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left overflow-x overflow-y').split(' ')];
+  const formatBoxProperties='width height min-width min-height max-width max-height top right bottom left'.split(' ');
   function formatStyleValue(style,property){
    // At zero width the stroke is invisible, even when currentColor changes.
    if(property==='-webkit-text-stroke-color'&&style.webkitTextStrokeWidth==='0px')return '';
@@ -3573,6 +3574,10 @@ let insertionTarget=null,lastGuide='';
    const style=getComputedStyle(el);
    const properties=surroundingStyles.map(property=>property===changed||
     changed==='color'&&['-webkit-text-fill-color','text-decoration-color'].includes(property)?'':formatStyleValue(style,property));
+   // Keep authored sizing/offset changes separate from used dimensions,
+   // which can naturally grow as text wraps inside an auto-sized paragraph.
+   const boxStyle=el.computedStyleMap();
+   for(const property of formatBoxProperties)properties.push(boxStyle.get(property)?.toString()??'');
    for(const pseudo of ['::before','::after']){
     const generated=getComputedStyle(el,pseudo);
     properties.push(generated.content);
@@ -3594,11 +3599,25 @@ let insertionTarget=null,lastGuide='';
    const slide=root!==document.body,canvas=slide?placementCanvas(root):null;
    if(slide&&!canvas)return null;
    const rect=root.getBoundingClientRect();
-   let overflow=0;
-   if(canvas)for(const r of paragraph.getClientRects()){
-    overflow=Math.max(overflow,canvas.left-r.left,r.right-canvas.right,canvas.top-r.top,r.bottom-canvas.bottom);
+   let {left,top,right,bottom}=canvas??{left:-Infinity,top:-Infinity,right:Infinity,bottom:Infinity};
+   // Include fixed clipping boxes inside the slide as well as the canvas.
+   for(let parent=paragraph.parentElement;parent&&parent!==root;parent=parent.parentElement){
+    const css=getComputedStyle(parent);
+    const clipsX=css.overflowX==='hidden'||css.overflowX==='clip';
+    const clipsY=css.overflowY==='hidden'||css.overflowY==='clip';
+    if((!clipsX&&!clipsY)||css.display==='contents'||css.display==='inline')continue;
+    const box=parent.getBoundingClientRect(),x=box.left+parent.clientLeft,y=box.top+parent.clientTop;
+    if(clipsX){left=Math.max(left,x);right=Math.min(right,x+parent.clientWidth)}
+    if(clipsY){top=Math.max(top,y);bottom=Math.min(bottom,y+parent.clientHeight)}
    }
-   return [rect.width,slide?rect.height:0,overflow,paragraph.scrollWidth-paragraph.clientWidth,
+   const overflow=[0,0,0,0];
+   for(const r of paragraph.getClientRects()){
+    overflow[0]=Math.max(overflow[0],left-r.left);
+    overflow[1]=Math.max(overflow[1],top-r.top);
+    overflow[2]=Math.max(overflow[2],r.right-right);
+    overflow[3]=Math.max(overflow[3],r.bottom-bottom);
+   }
+   return [rect.width,slide?rect.height:0,...overflow,paragraph.scrollWidth-paragraph.clientWidth,
     paragraph.scrollHeight-paragraph.clientHeight,document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth];
   }
   function validateRangeFormat(d,selection){

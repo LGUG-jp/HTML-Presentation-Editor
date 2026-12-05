@@ -6887,15 +6887,50 @@ test('155 文字範囲の4種類の書式・履歴・保存と再読込',async p
   await loadPayload(page,'format-saved.html',saved);
   await history(page,0,0);
   assert.equal(await preview(page).locator('#second > span').textContent(),'& 日本語 👩‍💻');
+
+  const word='mmmmmmmm', tail=' tail';
+  // Pick a width between the normal and bold advances for this browser/font.
+  const {normal,bold}=await page.evaluate(({word,tail})=>{
+    const ctx=document.createElement('canvas').getContext('2d');
+    ctx.font='24px Arial';
+    const normal=ctx.measureText(word+tail).width, tailWidth=ctx.measureText(tail).width;
+    ctx.font='bold 24px Arial';
+    return {normal,bold:ctx.measureText(word).width+tailWidth};
+  },{word,tail});
+  const width=Math.ceil((normal+bold)/2);
+  assert.ok(normal<width&&width<bold,'Expected a width that wraps only when bold');
+  const wrapping=html('<style>p{font:24px/32px Arial;margin:0}.wrap{width:'+width+
+   'px}#clip-box{height:32px;overflow:hidden}#flow-box{margin-top:80px}</style>'+
+   '<div class="wrap" id="clip-box"><p id="clip">'+word+tail+'</p></div>'+
+   '<div class="wrap" id="flow-box"><p id="flow">'+word+tail+'</p></div>');
+  await paste(page,wrapping);
+  const paragraphHeight=selector=>preview(page).locator(selector).evaluate(el=>el.getBoundingClientRect().height);
+  assert.equal(await paragraphHeight('#clip'),32);
+  assert.equal(await paragraphHeight('#flow'),32);
+  await dragFormatRange(page,['#clip',0,0],['#clip',0,word.length]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await status(page,'styleStatus',/配置を安全に維持できない/);
+  await history(page,0,0);
+  assert.equal(await source(page),wrapping);
+  assert.equal(await paragraphHeight('#clip'),32);
+  await dragFormatRange(page,['#flow',0,0],['#flow',0,word.length]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await history(page,1,0);
+  assert.equal(await paragraphHeight('#flow'),64);
 });
 
 test('156 段落の再選択と既存書式・CSSで安全に変更できない範囲の拒否',async page=>{
   const raw=html('<style>p {font: 20px/1.5 monospace} #risk:has(span) {color: red} #under {text-decoration: underline}'+
    '#stroke span {-webkit-text-stroke: 1px red} #stroke-color {-webkit-text-stroke: 1px green}'+
-   '#stroke-color span {-webkit-text-stroke-color: red} #indent:has(span) {text-indent: 30px}</style>'+
+   '#stroke-color span {-webkit-text-stroke-color: red} #indent:has(span) {text-indent: 30px}'+
+   '#sizing,#offset {width:360px;position:relative} #sizing:has(span) {width:240px} #offset:has(span) {left:20px}</style>'+
    '<p id="mix"><strong id="keep">HEAD</strong>middle<em>tail</em></p>'+
    '<p id="risk">before risky after</p><p id="stroke">before words after</p>'+
    '<p id="stroke-color">before words after</p><p id="indent">before words after</p>'+
+   '<p id="sizing">before words after</p><p id="offset">before words after</p>'+
    '<p id="under">before underline after</p>');
   await paste(page,raw);
   await dragFormatRange(page,['#keep',0,1],['#mix',1,3]);
@@ -6928,7 +6963,9 @@ test('156 段落の再選択と既存書式・CSSで安全に変更できない�
   for(const [selector,message] of [
     ['#stroke',/指定した書式を選択範囲だけに適用できません/],
     ['#stroke-color',/指定した書式を選択範囲だけに適用できません/],
-    ['#indent',/選択していない部分の表示が変わる/]
+    ['#indent',/選択していない部分の表示が変わる/],
+    ['#sizing',/選択していない部分の表示が変わる/],
+    ['#offset',/選択していない部分の表示が変わる/]
   ]){
     await dragFormatRange(page,[selector,0,7],[selector,0,12]);
     await expectRangeFormat(page,'font-weight',false);
