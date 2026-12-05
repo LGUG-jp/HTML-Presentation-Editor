@@ -3582,12 +3582,23 @@ let insertionTarget=null,lastGuide='';
  function moveAnchor(geometry){
   if(!geometry)return null;
   const {rect:r,w,h,element}=geometry, padding=11/resizePermit.zoom;
-  const y=r.top+Math.min(padding,r.height/2);
-  for(const point of [[r.left+Math.min(padding,r.width/2),y],[r.left+r.width/2,y],[r.left+r.width/2,r.top+r.height/2]]){
-   const [x,y]=point;
-   if(x>0&&x<w&&y>0&&y<h&&element.contains(document.elementsFromPoint(x,y).find(el=>el!==resizeOverlay)??null))return {x,y};
-  }
-  return null;
+  const left=r.left+Math.min(padding,r.width/2),top=r.top+Math.min(padding,r.height/2),center=r.left+r.width/2;
+  const hit=[[left,top],[center,top],[center,r.top+r.height/2]].find(([x,y])=>
+   x>0&&x<w&&y>0&&y<h&&element.contains(document.elementsFromPoint(x,y).find(el=>el!==resizeOverlay)??null));
+  if(!hit)return null;
+  if(element.localName==='img')return {x:hit[0],y:hit[1]};
+  // Keep the move control off the text so selection and double-clicks
+  // keep reaching the actual characters, including short boxes.
+  const gap=padding+2/resizePermit.zoom;
+  const insideViewport=([x,y])=>x>=padding&&x<=w-padding&&y>=padding&&y<=h-padding;
+  const outside=[[left,r.top-gap],[r.right+gap,top],[r.left-gap,top],[left,r.bottom+gap]].find(insideViewport);
+  if(outside)return {x:outside[0],y:outside[1]};
+  const lines=textBoxLines(element);
+  const inside=[[r.right-padding,top],[r.right-padding,r.bottom-padding],[left,r.bottom-padding]].find(([x,y])=>{
+   const button=new DOMRect(x-padding,y-padding,2*padding,2*padding);
+   return insideViewport([x,y])&&placementContains(r,button)&&!lines.some(line=>formatRectsOverlap(line,button));
+  });
+  return inside?{x:inside[0],y:inside[1]}:null;
  }
  function moveObstacles(root,element){
   const rects=[];
@@ -3648,7 +3659,7 @@ let insertionTarget=null,lastGuide='';
   const el=originals.get(resizePermit.id);
   if(resizePermit.move&&el&&el===targets.sel){
    const position=getComputedStyle(el).position;
-   const reason=movable?'':['static','relative','sticky'].includes(position)?'flow':'layout';
+   const reason=moveGrip?'':['static','relative','sticky'].includes(position)?'flow':'layout';
    if(lastMoveAvailability!==reason){
     lastMoveAvailability=reason;
     send('move-availability',{permit:resizePermit.permit,id:resizePermit.id,reason});
@@ -3715,7 +3726,12 @@ let insertionTarget=null,lastGuide='';
   const {rect,root,canvas,left,top,w,h}=d.geometry,dx=e.clientX-d.x,dy=e.clientY-d.y;
   if(Math.hypot(dx,dy)*d.zoom<4){if(end)finishResize();return}
   const area=new DOMRect(rect.left+dx,rect.top+dy,rect.width,rect.height);
-  const hit=document.elementsFromPoint(e.clientX,e.clientY).find(el=>document.body.contains(el));
+  // A text handle can sit outside its box. Test the linked point just
+  // inside the proposed box to determine which page is under it.
+  const insetX=Math.min(.5,area.width/2),insetY=Math.min(.5,area.height/2);
+  const hitX=Math.min(area.right-insetX,Math.max(area.left+insetX,e.clientX));
+  const hitY=Math.min(area.bottom-insetY,Math.max(area.top+insetY,e.clientY));
+  const hit=document.elementsFromPoint(hitX,hitY).find(el=>document.body.contains(el));
   const within=e.clientX>=0&&e.clientX<w&&e.clientY>=0&&e.clientY<h&&placementRootOf(hit)===root&&placementContains(canvas,area);
   const reason=!within?'bounds':overlapIncreased(rect,area,d.obstacles)?'overlap':'';
   if(end){
@@ -4437,10 +4453,13 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      return box&&box.left<=rect.left&&box.right>=rect.right&&box.top<=rect.top&&box.bottom>=rect.bottom;
     });
    }
-   function textBoxFits(element,rect){
+   function textBoxLines(element){
     const range=document.createRange();
     range.selectNodeContents(element);
-    const lines=Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0);
+    return Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0);
+   }
+   function textBoxFits(element,rect){
+    const lines=textBoxLines(element);
     return lines.length>0&&lines.every(line=>placementContains(rect,line))&&
      element.scrollWidth<=element.clientWidth&&element.scrollHeight<=element.clientHeight;
    }

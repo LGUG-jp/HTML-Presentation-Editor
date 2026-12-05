@@ -2794,7 +2794,9 @@ async function beginResize(page, axis, zoom = 1, overlay = 'hpe-table-resize', t
       const { left, top, right, bottom } = await target.evaluate(el => el.getBoundingClientRect().toJSON());
       const frameBox = await field(page, 'preview').boundingBox();
       const x = (point.x - frameBox.x) / zoom, y = (point.y - frameBox.y) / zoom;
-      assert.ok(x > left && x < right && y > top && y < bottom, 'The move handle belongs to the selected element');
+      const allowance = overlay === 'hpe-text-move' ? handleSize / zoom : 0;
+      assert.ok(x > left - allowance && x < right + allowance && y > top - allowance && y < bottom + allowance,
+        'The move handle belongs to the selected element');
     }
     await page.mouse.move(point.x, point.y);
     assert.ok(await handle.evaluate(el => el.matches(':hover')), 'Pointer did not reach the handle');
@@ -7711,7 +7713,8 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
   await click(page,'pageNext');
   await staticPage(page,2,3);
   await field(page,'zoomLevel').selectOption('0.5');
-  const p=preview(page),slide=p.locator('.slide').nth(1),box=slide.locator('p:not(#keep)');
+  const boxSelector='#deck section:nth-of-type(2) p:not(#keep)';
+  const p=preview(page),slide=p.locator('.slide').nth(1),box=p.locator(boxSelector);
   const keep=await moveBounds(p.locator('#keep'));
   const draw=async (end)=>{
     await click(page,'textPlacementPick');
@@ -7756,17 +7759,17 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
   await click(page,'redo');
   await staticPage(page,2,3);
   assert.equal(await source(page),moved);
-  await box.click();
-  await field(page,'value').fill('短く更新');
+  await clickPreviewPoint(page,boxSelector,0.5);
+  await field(page,'value').fill('済');
   await click(page,'apply');
   await history(page,3,0);
-  assert.equal(await box.textContent(),'短く更新');
+  assert.equal(await box.textContent(),'済');
   await field(page,'value').fill('長い文章\n'.repeat(8)+'末尾');
   await click(page,'apply');
   await status(page,'status',/テキストが枠に収まりません/);
-  assert.equal(await box.textContent(),'短く更新');
+  assert.equal(await box.textContent(),'済');
   assert.match(await field(page,'value').inputValue(),/末尾/);
-  await field(page,'value').fill('短く更新');
+  await field(page,'value').fill('済');
   await history(page,3,0);
   const saved=await download(page,'text-placement-edited.html');
   assert.equal(saved.toString('utf8'),await source(page));
@@ -7776,8 +7779,11 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
   await click(page,'pageNext');
   await staticPage(page,2,3);
   await assertMoved(box,initial,70,60,0.5);
-  await box.click();
+  await clickPreviewPoint(page,boxSelector,Number(await field(page,'zoomLevel').inputValue()));
   await moveHandle(page,'hpe-text-move').waitFor({state:'visible'});
+  await doubleClickText(page,boxSelector);
+  await until(async()=>assert.equal(await field(page,'directTextValue').inputValue(),'済'));
+  await click(page,'directTextCancel');
 });
 
 test('167 範囲指定で挿入した画像と元からある自由配置画像を移動する',async page=>{
