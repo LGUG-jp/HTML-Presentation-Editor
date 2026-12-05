@@ -570,7 +570,6 @@ SOFTWARE.
   <input id="imageInsertFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
   <button id="imagePlacementPick" type="button" title="スライド上でドラッグした範囲に画像を挿入" aria-label="画像を範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg><span class="toolbarLabel">画像を範囲指定</span></button>
   <button id="textPlacementPick" type="button" title="スライド上でドラッグした範囲にテキストを追加" aria-label="テキストを範囲指定" aria-pressed="false" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M8 8h8m-4 0v8"/></svg><span class="toolbarLabel">テキストを範囲指定</span></button>
-  <button id="spacePlacementPick" type="button" title="スライド上でドラッグして透明なスペースを配置" aria-label="スペースを範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">スペース</span></button>
   <button id="spaceFlowPick" type="button" title="選択した段落の直後に空白を追加（ドラッグで寸法指定）" aria-label="段落の後に空白" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space-flow"/></svg><span class="toolbarLabel">段落の後に空白</span></button>
   <button id="spaceSelectNext" type="button" title="プレビューに見えているスペースを順番に選択（重複していても選択可能）" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">次のスペース</span></button>
   <input id="imagePlacementFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
@@ -774,7 +773,7 @@ SOFTWARE.
    <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>段落を選んで［段落を追加］を押すと、その直後に文章を追加できます。［テキストを範囲指定］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
-   <ul><li>段落を選んで［画像を挿入］を押すと、その直後に画像を挿入できます。［画像を範囲指定］では画像ファイルを選び、ページ上で枠をドラッグします。PNG・JPEG・WebPに対応します。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
+   <ul><li>段落を選んで［画像を挿入］を押すと、その直後に画像を挿入できます。［画像を範囲指定］では画像ファイルを選び、ページ上で枠をドラッグします。PNG・JPEG・WebPに対応します。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースは新規挿入できませんが、以前の資料に含まれるものは引き続き編集できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
   </section>
   <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
    <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>対応する表ではセルの文章や罫線、行・列、表の大きさを編集できます。編集パネルに表示される操作を利用してください。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
@@ -2837,10 +2836,11 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   throw Error('スライドの終了位置を安全に特定できません。');
  }
  function patchAbsolutePlacement(s,kind,d,value=''){
+  if(kind!=='image'&&kind!=='text')throw Error('対応していない配置方法です。');
   const model=previewModel(s,attr);
   const previewRoot=d.path.reduce((el,i)=>el?.children[i],model.doc.body);
   const doc=parse(s),elements=all(doc),root=elements[model.elements.indexOf(previewRoot)];
-  const space=kind==='space',text=kind==='text',label=space?'スペース':text?'テキストボックス':'画像';
+  const text=kind==='text',label=text?'テキストボックス':'画像';
   if(!root||root!==doc.body&&(!containers.has(root.tagName)||!root.matches('.slide,.page')||!doc.body.contains(root))||
    root.namespaceURI!=='http://www.w3.org/1999/xhtml'||root.closest(excluded+',svg,math'))
    throw Error(label+'を配置するスライドを確認できません。');
@@ -2859,10 +2859,9 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   if(width<1/32||height<1/32)throw Error('画像が収まるように、もう少し広い範囲を指定してください。');
   const left=x+(boxWidth-width)/2,top=y+(boxHeight-height)/2;
   const px=n=>n.toFixed(4)+'px';
-  const spec=space?{mode:'absolute',left:Number(left.toFixed(4)),top:Number(top.toFixed(4)),width:Number(width.toFixed(4)),height:Number(height.toFixed(4))}:null;
-  if((space||text)&&![width,height].every(validResizeValue))throw Error(label+'の幅と高さは1〜10000pxで指定してください。');
-  const element=space?createSpace(doc,spec):doc.createElement(text?'p':'img');
-  if(!space){
+  if(text&&![width,height].every(validResizeValue))throw Error(label+'の幅と高さは1〜10000pxで指定してください。');
+  const element=doc.createElement(text?'p':'img');
+  {
    const position='left:'+px(left)+'; top:'+px(top)+'; width:'+px(width)+';';
    const common='position:absolute; display:block; z-index:1; right:auto; bottom:auto; margin:0; padding:0; border:0; border-radius:0; ';
    if(text){
@@ -2887,7 +2886,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   locateStartTag(next,after,index,placed);
   removePlacementNode(placed);
   if(!doc.isEqualNode(after))throw Error(label+'以外のHTML構造が変化するため中止しました。');
-  return {next,path:null,index:'body',insertion:{kind,index,value:text?value:null,space:spec,
+  return {next,path:null,index:'body',insertion:{kind,index,value:text?value:null,space:null,
    placement:{left,top,width,height,rootStyle,addPosition:d.addPosition,text}}};
  }
  const placementPrompt='画像を置く範囲をスライド上でドラッグしてください。Escで取消。';
@@ -2898,7 +2897,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
  function syncImagePlacementButton(){
    $('spaceSelectNext').disabled=imagePlacementBlocked()||!!imagePlacement||imageReadInProgress()||!!directEdit;
   for(const [id,kind,mode] of [['imagePlacementPick','image',null],['textPlacementPick','text',null],
-   ['spacePlacementPick','space','absolute'],['spaceFlowPick','space','flow']]){
+   ['spaceFlowPick','space','flow']]){
     const button=$(id),active=imagePlacement?.kind===kind&&imagePlacement.space===mode;
     const flow=mode==='flow',scope=!flow||!!selected?.paragraphInsertAllowed;
     button.disabled=!active&&(!scope||imagePlacementBlocked()||kind!=='image'&&imageReadInProgress());
@@ -2930,6 +2929,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
    paragraphTarget:request.space==='flow'?request.target.id:null},'*');
  }
  function beginPlacement(kind,space=null){
+  if(!((kind==='image'||kind==='text')&&space===null||kind==='space'&&space==='flow'))throw Error('対応していない配置方法です。');
   clearImageInsert();
   autoFit=null;
   const label=kind==='image'?'画像':kind==='text'?'テキストボックス':'スペース';
@@ -6451,10 +6451,10 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
   if(imagePlacement?.kind==='text'){endImagePlacement('テキストボックスの範囲指定を取り消しました。');return}
   if(!imagePlacementBlocked()&&!imageReadInProgress())armImagePlacement(beginPlacement('text'));
  };
- for(const [id,mode] of [['spacePlacementPick','absolute'],['spaceFlowPick','flow']])$(id).onclick=()=>{
-   if(imagePlacement?.space===mode){endImagePlacement('スペースの範囲指定を取り消しました。');return}
-   if(imagePlacementBlocked()||imageReadInProgress()||mode==='flow'&&!selected?.paragraphInsertAllowed)return;
-   armImagePlacement(beginPlacement('space',mode));
+ $('spaceFlowPick').onclick=()=>{
+   if(imagePlacement?.space==='flow'){endImagePlacement('スペースの範囲指定を取り消しました。');return}
+   if(imagePlacementBlocked()||imageReadInProgress()||!selected?.paragraphInsertAllowed)return;
+   armImagePlacement(beginPlacement('space','flow'));
   };
   $('spaceSelectNext').onclick=()=>{
    if($('spaceSelectNext').disabled||imagePlacementBlocked()||imagePlacement)return;
