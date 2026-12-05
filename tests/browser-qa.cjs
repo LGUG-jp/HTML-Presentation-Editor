@@ -7023,9 +7023,140 @@ test('156 段落の再選択と既存書式・CSSで安全に変更できない�
   await history(page,1,0);
 });
 
+async function fullscreenState(page, active) {
+  await until(async()=>assert.deepEqual(await page.evaluate(()=>[
+    document.fullscreenElement?.id ?? null,
+    document.activeElement.id
+  ]),active?['stageWrap','fullscreenExit']:[null,'fullscreenOpen']));
+}
+
+test('157 全画面の静的ページ切替・等比表示・編集状態の復帰',async page=>{
+  await page.setViewportSize({width:1093,height:700});
+  const deck=staticDeck('<p id="p2">2枚目</p>','<style>html,body,p{margin:0}'+
+    '.slide{display:none;width:1600px;height:900px;background:#def}.slide.on{display:block}'+
+    '.slide p{width:max-content;font:20px sans-serif}</style>');
+  await paste(page,deck);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  await field(page,'zoomLevel').selectOption('1');
+  await pick(page,'#p2','2枚目');
+  await manualMode(page);
+  await manualText(page,'編集後の2枚目');
+  const edited=deck.replace('2枚目</p>','編集後の2枚目</p>');
+  const srcdoc=await renderSource(page);
+  await field(page,'zoomLevel').selectOption('0.5');
+  await click(page,'codeToggle');
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  await staticPage(page,2,3);
+  await status(page,'referenceCaption',/参考表示/);
+  const slide=preview(page).locator('section.slide:visible');
+  await until(async()=>{
+    const view=await field(page,'stage').boundingBox(),box=await slide.boundingBox();
+    assert.ok(box&&view);
+    assert.ok(Math.abs(box.width/box.height-16/9)<.01);
+    assert.ok(box.x>=view.x-1&&box.y>=view.y-1);
+    assert.ok(box.x+box.width<=view.x+view.width+1&&box.y+box.height<=view.y+view.height+1);
+    assert.equal(await preview(page).locator('hpe-mark:visible').count(),0);
+  });
+  await preview(page).locator('#p2').dblclick();
+  assert.equal(await field(page,'directTextDialog').isVisible(),false);
+  await page.keyboard.press('ArrowRight');
+  await staticPage(page,3,3);
+  assert.equal(await field(page,'pageNext').isDisabled(),true);
+  await click(page,'pagePrev');
+  await staticPage(page,2,3);
+  await preview(page).locator('#p2').click();
+  await page.keyboard.press('ArrowRight');
+  await staticPage(page,3,3);
+  await page.keyboard.press('Escape');
+  await fullscreenState(page,false);
+  await staticPage(page,3,3);
+  assert.equal(await field(page,'zoomLevel').inputValue(),'0.5');
+  assert.equal(await field(page,'codePanel').evaluate(el=>el.open),true);
+  assert.equal(await field(page,'inspector').isVisible(),true);
+  assert.equal(await field(page,'slideRail').isVisible(),true);
+  assert.equal(await renderSource(page),srcdoc);
+  assert.equal(await source(page),edited);
+  await history(page,1,0);
+  assert.deepEqual(await download(page,'pasted-edited.html'),Buffer.from(edited));
+
+  // When the fullscreen viewport hides the next page, leaving it must still
+  // restore the current page and allow navigation at the editor's viewport.
+  const responsive=deck.replace('</style>','@media (min-width:1000px){#deck > :last-child{visibility:hidden}}</style>');
+  await Promise.all([answer(page,true,/原本との差分/),paste(page,responsive)]);
+  await field(page,'zoomLevel').selectOption('1');
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  await click(page,'pageNext');
+  await status(page,'referenceNotice',/ページを切り替えられませんでした/);
+  await staticPage(page,2,3);
+  await click(page,'fullscreenExit');
+  await fullscreenState(page,false);
+  await click(page,'pageNext');
+  await staticPage(page,3,3);
+  assert.equal(await source(page),responsive);
+});
+
+test('158 全画面の未反映入力保護・拒否時の復帰・スクロールとJSモード維持',async page=>{
+  const raw=html('<p id="lead">先頭の文章</p><div style="height:3200px"></div><p id="end">末尾の文章</p>'+
+    '<script>document.getElementById("end").textContent="JS実行中の文章"</script>');
+  await paste(page,raw);
+  await pick(page,'#lead','先頭の文章');
+  await manualMode(page);
+  await field(page,'value').fill('未反映の文章');
+  await click(page,'fullscreenOpen');
+  await status(page,'status',/入力を反映するか取り消してから/);
+  assert.equal(await page.evaluate(()=>document.fullscreenElement),null);
+  assert.equal(await field(page,'value').inputValue(),'未反映の文章');
+  await field(page,'value').fill('先頭の文章');
+
+  const stageWrap=field(page,'stageWrap');
+  await stageWrap.evaluate(el=>{el.requestFullscreen=()=>Promise.reject(new DOMException('denied','NotAllowedError'))});
+  await click(page,'fullscreenOpen');
+  await status(page,'status',/全画面プレビューを開始できません/);
+  await fullscreenState(page,false);
+  assert.equal(await field(page,'value').inputValue(),'先頭の文章');
+  await stageWrap.evaluate(el=>{delete el.requestFullscreen});
+
+  const srcdoc=await renderSource(page);
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  assert.equal(await field(page,'pageNext').isVisible(),false);
+  assert.equal(await field(page,'referenceJs').isVisible(),false);
+  assert.equal(await preview(page).locator('#end').textContent(),'末尾の文章');
+  const view=await field(page,'stage').boundingBox(),f=await frame(page);
+  await page.mouse.move(view.x+view.width/2,view.y+view.height/2);
+  await page.mouse.wheel(0,800);
+  await until(async()=>assert.ok(await f.evaluate(()=>scrollY)>0));
+  await page.evaluate(()=>document.exitFullscreen());
+  await fullscreenState(page,false);
+  assert.equal(await renderSource(page),srcdoc);
+  assert.equal(await field(page,'value').inputValue(),'先頭の文章');
+
+  await Promise.all([answer(page,true,/信頼できる資料/),click(page,'trusted')]);
+  await ready(page);
+  await interaction(page,'operate');
+  const trustedSrcdoc=await renderSource(page);
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  assert.equal(await field(page,'referenceJs').isVisible(),true);
+  assert.equal(await preview(page).locator('#end').textContent(),'JS実行中の文章');
+  assert.equal(await field(page,'pageNext').isVisible(),false);
+  await click(page,'fullscreenExit');
+  await fullscreenState(page,false);
+  assert.equal(await field(page,'interactionOperate').getAttribute('aria-pressed'),'true');
+  assert.equal(await renderSource(page),trustedSrcdoc);
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && smokeCaseNumbers.has(name.split(' ', 1)[0]))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
