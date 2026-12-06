@@ -428,7 +428,28 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  .editorToolbar .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  .editorToolbar button{min-width:32px}
 }
-</style></head><body>
+/* Startup: PDF editor-inspired drop card, using this editor's existing palette. */
+body[data-unloaded]{grid-template-rows:auto minmax(0,1fr)}
+body[data-unloaded] > .editorToolbar,body[data-unloaded] > main,body[data-unloaded] > footer,
+body[data-unloaded] header .file,body[data-unloaded] header nav > :not(#readGroup):not(#helpOpen),
+body[data-unloaded] #open{display:none!important}
+body[data-unloaded] header nav{justify-content:flex-end}
+body[data-unloaded] .brand{min-width:0;flex-shrink:1}
+body[data-unloaded] .brand h1{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}
+#startup{min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:16px 24px 32px}
+.startupCard{width:min(1060px,100%);background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:20px;padding:28px 32px 32px;box-shadow:0 14px 40px rgb(47 52 64 / .08)}
+#startupDrop{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:380px;padding:48px 32px;border:2px dashed var(--accent-line);border-radius:14px;background:var(--surface);text-align:center;box-shadow:0 8px 24px rgb(47 52 64 / .06);gap:14px}
+#startupDrop.over{border-color:var(--accent);background:var(--accent-weak)}
+.startupIcon{display:grid;place-items:center;width:62px;height:62px;border-radius:18px;background:var(--accent-weak);color:var(--accent)}
+.startupIcon .ic{width:32px;height:32px}
+#startupTitle{margin:0;font-size:22px}
+.startupActions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.startupActions button{min-height:42px;padding:0 18px;font-weight:600}
+#startupLimits{color:var(--muted);font-size:12px;font-weight:600}
+#startup #status{flex:none;min-height:1.5em;font-size:13px;max-width:100%}
+#startup[data-reading] #startupDrop{cursor:progress}
+@media(max-width:600px){#startup{padding:12px 10px 24px}.startupCard{padding:16px 12px 20px;border-radius:16px}#startupDrop{min-height:240px;padding:24px 14px}#startupTitle{font-size:19px}}
+</style></head><body data-unloaded>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
 <symbol id="i-logo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h4"/></symbol>
 <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></symbol>
@@ -554,19 +575,32 @@ SOFTWARE.
 </defs></svg>
 <header>
  <div class="brand"><span class="logo" title="HTMLプレゼンテーションエディター 0.2.1（試行利用向け配布版）"><svg class="ic" aria-hidden="true"><use href="#i-logo"/></svg></span><h1>HTMLプレゼンテーションエディター</h1></div>
- <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML。信頼できる資料だけを開いてください。"><span id="fileName"></span><span class="sampleBadge" id="sampleBadge" title="起動時のサンプル資料です" hidden>サンプル</span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
+ <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML。信頼できる資料だけを開いてください。"><span id="fileName"></span><span class="sampleBadge" id="sampleBadge" title="サンプル資料です" hidden>サンプル</span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
-  <div class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden></div>
+  <div id="readGroup" class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden></div>
   <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
   <button id="helpOpen" type="button" title="ヘルプ・使い方" aria-label="ヘルプ" aria-haspopup="dialog" aria-controls="helpDialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.8 9a2.3 2.3 0 1 1 3.6 1.9c-.9.6-1.4 1.1-1.4 2.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg><span class="lbl">ヘルプ</span></button>
   <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><span class="menuWrap"><button id="moreButton" class="icon" title="その他の操作（原本に戻す）" aria-label="その他の操作" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button><div id="moreMenu" class="menu" role="menu" aria-label="その他の操作" hidden><button id="reset" class="danger" role="menuitem" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>原本に戻す<span class="menuNote">元に戻すで復元できます</span></button></div></span></div>
   <span class="grow"></span>
   <div class="seg" role="group" aria-label="資料のJavaScript" title="資料のJavaScript。通常は停止。信頼できる資料だけ実行してください。"><span class="segLabel" aria-hidden="true">資料のJS</span><button id="safe" aria-pressed="true" title="通常編集（資料のJSを停止）"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="lbl">停止</span></button><button id="trusted" aria-pressed="false" title="資料のJSを実行（信頼できる資料のみ）"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">実行</span></button></div>
   <div class="group" role="group" aria-label="表示"><button id="codeToggle" class="icon ghost" aria-pressed="false" aria-controls="codePanel" title="HTMLソース欄を開く・閉じる" aria-label="HTMLソース欄"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="panelToggle" class="icon ghost tgl" aria-pressed="true" aria-controls="inspector" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg><span class="pendDot" title="未反映の入力があります"></span></button></div>
-  <button id="save" class="primary" title="別のファイルとしてダウンロード（Ctrl+S。プレビューをクリックした直後は、右の編集欄などを一度クリックしてから）"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-save"/></svg>保存</button>
+  <button id="save" class="primary" disabled title="別のファイルとしてダウンロード（Ctrl+S。プレビューをクリックした直後は、右の編集欄などを一度クリックしてから）"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-save"/></svg>保存</button>
  </nav>
 </header>
-<div class="editorToolbar" role="group" aria-label="編集と表示の操作">
+<section id="startup" aria-labelledby="startupTitle">
+ <div class="startupCard">
+  <div id="startupDrop" role="region" aria-labelledby="startupTitle" aria-describedby="startupLimits">
+   <div class="startupIcon" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4m-4.5 4.5L12 4l4.5 4.5M5 15v4h14v-4"/></svg></div>
+   <h2 id="startupTitle">HTMLファイルをここにドロップ</h2>
+   <div class="startupActions">
+    <button id="startupChoose" type="button" class="primary"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg>ファイルを選択</button>
+    <button id="startupSample" type="button"><svg class="ic" aria-hidden="true"><use href="#i-logo"/></svg>サンプルで開く</button>
+   </div>
+   <p id="startupLimits">対応形式：HTML（推奨20 MiB以下）</p>
+  </div>
+ </div>
+</section>
+<div class="editorToolbar" inert role="group" aria-label="編集と表示の操作">
  <button id="slidesToggle" class="ghost" type="button" aria-expanded="false" aria-controls="slideRail" disabled><svg class="ic" aria-hidden="true"><use href="#i-sidebar"/></svg><span class="toolbarLabel">スライド一覧</span></button>
  <div class="insertTools" role="group" aria-label="挿入">
   <span aria-hidden="true">挿入</span>
@@ -583,7 +617,7 @@ SOFTWARE.
  <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
  <button id="fullscreenOpen" class="ghost" type="button" aria-controls="stageWrap" title="全画面プレビューで資料の見た目を確認（参考表示）"><svg class="ic" aria-hidden="true"><use href="#i-fullscreen"/></svg><span class="toolbarLabel">全画面プレビュー</span></button>
 </div>
-<main>
+<main inert>
  <div id="slideFoldRail" class="foldRail" hidden><button id="slidesTab" type="button" class="icon" aria-controls="slideRail" aria-expanded="false" title="スライド一覧を展開" aria-label="スライド一覧を展開"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
  <nav id="slideRail" aria-labelledby="slidesHeading" hidden>
   <div class="slideHead"><h2 id="slidesHeading">スライド</h2><button id="slidesClose" type="button" class="icon" title="スライド一覧を折りたたむ" aria-label="スライド一覧を折りたたむ" aria-controls="slideRail" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button></div>
@@ -774,7 +808,7 @@ SOFTWARE.
  <div class="helpContent" tabindex="0" role="region" aria-label="使い方と注意事項">
   <p class="helpNotice">AIなどで作成したHTML資料の文章や見た目を、元の構造をできるだけ保ちながら修正できます。</p>
   <section aria-labelledby="helpStart"><h3 id="helpStart">基本の使い方</h3>
-   <ol><li>［開く］からHTMLファイルを選ぶか、［貼り付け］からHTMLソースを読み込みます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>右の編集パネルで内容を変更します。文章はリアルタイム更新を利用でき、それ以外の入力は必要に応じて［反映］を押します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
+   <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>右の編集パネルで内容を変更します。文章はリアルタイム更新を利用でき、それ以外の入力は必要に応じて［反映］を押します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
    <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>段落を選んで［段落を追加］を押すと、その直後に文章を追加できます。［テキストを範囲指定］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
@@ -789,7 +823,7 @@ SOFTWARE.
    <ul><li><kbd>Ctrl</kbd>+<kbd>Z</kbd>：元に戻す／<kbd>Ctrl</kbd>+<kbd>Y</kbd>：やり直す。履歴は最大20件で、変更量によっては少なくなります。</li><li><kbd>Ctrl</kbd>+<kbd>S</kbd>：保存。プレビュー内から効かない場合は、編集欄などにフォーカスを移してから操作してください。</li><li><kbd>Esc</kbd>：範囲指定や文章の直接編集を取り消す、またはヘルプを閉じる。</li><li>入力欄ではブラウザー標準のキー操作が優先される場合があります。</li></ul>
   </section>
   <section aria-labelledby="helpLimits"><h3 id="helpLimits">対応範囲と利用上の注意</h3>
-   <ul><li>Windows版Chrome・Edgeでの利用を想定しています。UTF-8のHTMLを対象とし、CSS・画像・フォントなどはHTML内に含めてください。外部ファイルやCDNへの参照は通常の編集プレビューでは利用できません。</li><li>任意の複雑なHTMLへの完全対応を保証するものではありません。元の構造や配置を維持できないと判断した場合は、編集を中止することがあります。</li><li>資料のJavaScriptは通常は停止しています。信頼できる資料で必要なときだけ［実行］してください。実行時の通信・画面遷移・無限ループを完全には防止できません。</li><li>保存したHTMLは信頼できる資料に限りブラウザーで開き直し、表示や内容を確認してから利用してください。</li></ul>
+   <ul><li>Windows版Chrome・Edgeでの利用を想定しています。UTF-8のHTML（推奨20 MiB以下、読み込み・保存上限30 MiB）を対象とし、CSS・画像・フォントなどはHTML内に含めてください。外部ファイルやCDNへの参照は通常の編集プレビューでは利用できません。</li><li>任意の複雑なHTMLへの完全対応を保証するものではありません。元の構造や配置を維持できないと判断した場合は、編集を中止することがあります。</li><li>資料のJavaScriptは通常は停止しています。信頼できる資料で必要なときだけ［実行］してください。実行時の通信・画面遷移・無限ループを完全には防止できません。</li><li>保存したHTMLは信頼できる資料に限りブラウザーで開き直し、表示や内容を確認してから利用してください。</li></ul>
   </section>
  </div>
 </dialog>
@@ -835,14 +869,14 @@ const fixture=`<!doctype html>
 const allowed=new Set('H1 H2 H3 H4 H5 H6 P SPAN DIV LI DT DD TD TH STRONG B EM I U SMALL LABEL BLOCKQUOTE FIGCAPTION CAPTION SECTION ARTICLE HEADER FOOTER MAIN'.split(' '));
  const containers=new Set('DIV SECTION ARTICLE MAIN HEADER FOOTER ASIDE FIGURE'.split(' '));
  const excluded='noscript,template,textarea,select,button,a,form,script,style';
-const MIB=1024*1024, MAX=20*MIB, parser=new DOMParser(), utf8=new TextEncoder();
+const MIB=1024*1024, MAX=30*MIB, parser=new DOMParser(), utf8=new TextEncoder();
 const maxLabel=(MAX/MIB)+'MiB';
 function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）。'){
  if(s.length>MAX||utf8.encode(s).length>MAX)throw Error(message);
 }
 const editSizeError='変更後のHTMLが'+maxLabel+'を超えるため中止しました。';
 document.querySelector('.file').title='編集中の資料。自己完結型のUTF-8 HTML（'+maxLabel+'まで）。信頼できる資料だけを開いてください。';
-let source=fixture, original=fixture, name='sample.html', saved=fixture, trusted=false, session='', attr='', pending=null, selected=null, ready=false, loadEpoch=0, rendered=null, baseNotice='', readyMessage='';
+let hasDocument=false,source='', original='', name='', saved='', trusted=false, session='', attr='', pending=null, selected=null, ready=false, loadEpoch=0, rendered=null, baseNotice='', readyMessage='';
  let directEdit=null,rangeFormat=null,restoreFormatRange=null,rangeColorComposing=false;
  // Interaction state is preview-only; independent of page visibility and source.
  let interactionMode='edit',interactionRevision=0,modeRequest=null;
@@ -963,7 +997,7 @@ function discardDraftOK(includeImage=false){
 function imageSaveBlocked(){return !!(imageInsertRequest||imageReading)}
 function imageReadInProgress(){return imageSaveBlocked()||!!(imagePlacement?.kind==='image'&&!imagePlacement.image)}
 function discardImageReadOK(){return !imageReadInProgress()||confirm('処理中の画像を取り消しますか？')}
-function syncSaveButton(){$('save').disabled=!!(pending||pageRequest||directEdit)||imageSaveBlocked()}
+function syncSaveButton(){$('save').disabled=!hasDocument||!!(pending||pageRequest||directEdit)||imageSaveBlocked()}
 function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const tableDraft=tableDirty()||tableComposing;
@@ -5749,15 +5783,40 @@ function discardOK(){
  }
  // File, clipboard text and code input share the same compatibility checks.
 function validateInput(s){checkHtmlSize(s);if(!s.trim())throw Error('HTMLソースを入力してください。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!isHtmlDocument(s,doc))throw Error('自己完結したHTML資料を入力してください。文書構造を確認してください。');}
-function acceptInput(s,inputName){editHistory.clear();pageState=null;source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;render();armAutoFit()}
+function setStartupReading(reading){
+ $('startup').toggleAttribute('data-reading',reading);
+ $('startupChoose').disabled=$('startupSample').disabled=reading;
+ if(!hasDocument)$('paste').disabled=reading;
+}
+function acceptInput(s,inputName){
+ const first=!hasDocument;
+ hasDocument=true;
+ editHistory.clear();pageState=null;source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;
+ // Reveal the editor only after the validated source has been prepared.
+ try{render()}catch(err){
+  if(first){hasDocument=false;source=original=saved=name='';rendered=null;ready=false;session='';pageState=null;frame.removeAttribute('srcdoc');syncCode(true);$('source').textContent='';$('fileName').textContent='';syncSaveButton()}
+  throw err;
+ }
+ if(first){
+  document.querySelector('footer').prepend($('status'));
+  $('startup').hidden=true;
+  delete document.body.dataset.unloaded;
+  document.querySelector('main').inert=false;
+  document.querySelector('.editorToolbar').inert=false;
+  syncSaveButton();
+  if(!document.querySelector('dialog[open]'))$('stage').focus({preventScroll:true});
+ }
+ armAutoFit();
+}
 async function loadFile(file){
- if(!file||pending||pageRequest||directEdit||referencePreview)return;
+ if(!file||pending||pageRequest||directEdit||referencePreview||(!hasDocument&&resizeLoading))return;
  if(!/\.html?$/i.test(file.name)){$('status').textContent='HTMLファイルを選択してください。';return}
  if(file.size>MAX){$('status').textContent='読み込みできません：HTMLの上限は'+maxLabel+'です（UTF-8）。';return}
  if(!discardOK())return;
  cancelImageRead();
  const epoch=++loadEpoch,previous=source,previousSession=session,previousSelection=selected,previousImageDraft=imageDraftVersion;
  resizeLoading=epoch;
+ if(!hasDocument){setStartupReading(true);$('status').textContent='読み込み中…'}
  syncImagePlacementButton();refreshDeleteControls();
  cancelResize();
  const snapshot=()=>JSON.stringify([$('value').value,$('code').value,$('tableValue').value,tableComposing,...styleDraftIds.map(id=>$(id).value),...borderDraft(),...tableBorderDraft(),...tableSizeDraft()]);
@@ -5769,17 +5828,40 @@ async function loadFile(file){
    $('status').textContent='読み込み中に資料が変化したため中止しました。';return;
   }
   validateInput(s);acceptInput(s,file.name);
- }catch(err){$('status').textContent='読み込みできません：'+err.message}
- finally{if(resizeLoading===epoch){resizeLoading=null;syncImagePlacementButton();refreshSpaceControls();refreshDeleteControls();syncResize()}}
+ }catch(err){if(epoch===loadEpoch)$('status').textContent='読み込みできません：'+err.message}
+ finally{if(resizeLoading===epoch){resizeLoading=null;setStartupReading(false);syncImagePlacementButton();refreshSpaceControls();refreshDeleteControls();syncResize()}}
 }
 function unwrapHtmlFence(s){const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);return match?match[1]:s}
 const pasteDialog=$('pasteDialog'),pasteSource=$('pasteSource'),pasteError=$('pasteError');
 pasteDialog.addEventListener('close',()=>{scheduleText();scheduleCode()});
-$('paste').onclick=()=>{if(pending||pageRequest){$('status').textContent='処理の完了後に貼り付けてください。';return}if(!discardImageReadOK())return;cancelImageRead();++loadEpoch;cancelText();cancelCode();pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
+$('paste').onclick=()=>{if(pending||pageRequest||(!hasDocument&&resizeLoading)){$('status').textContent='処理の完了後に貼り付けてください。';return}if(!discardImageReadOK())return;cancelImageRead();++loadEpoch;cancelText();cancelCode();pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
 $('pasteCancel').onclick=()=>pasteDialog.close();
 pasteSource.oninput=()=>{pasteError.textContent=''};
 $('pasteLoad').onclick=()=>{if(pending||pageRequest){pasteError.textContent='処理中です。';return}try{const s=unwrapHtmlFence(pasteSource.value);validateInput(s);if(!discardOK())return;++loadEpoch;acceptInput(s,'pasted.html');pasteDialog.close();pasteSource.value='';pasteError.textContent=''}catch(err){pasteError.textContent='読み込みできません：'+err.message}};
-$('open').onclick=()=>{if(!pageRequest){if(!imageReadInProgress())endImagePlacement();$('file').click()}};$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
+function chooseHtml(){if(!pageRequest&&(!resizeLoading||hasDocument)){if(!imageReadInProgress())endImagePlacement();$('file').click()}}
+$('open').onclick=$('startupChoose').onclick=chooseHtml;
+$('startupSample').onclick=()=>{
+ if(hasDocument||resizeLoading||pending||pageRequest)return;
+ try{validateInput(fixture);++loadEpoch;acceptInput(fixture,'sample.html')}catch(err){$('status').textContent='読み込みできません：'+err.message}
+};
+const startupDrop=$('startupDrop');
+const fileDrag=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
+startupDrop.addEventListener('dragover',e=>{
+ if(!fileDrag(e))return;
+ e.preventDefault();e.dataTransfer.dropEffect=resizeLoading?'none':'copy';
+ if(!resizeLoading)startupDrop.classList.add('over');
+});
+startupDrop.addEventListener('dragleave',e=>{if(!startupDrop.contains(e.relatedTarget))startupDrop.classList.remove('over')});
+startupDrop.addEventListener('drop',e=>{
+ e.preventDefault();startupDrop.classList.remove('over');
+ if(hasDocument||resizeLoading)return;
+ const files=e.dataTransfer?.files;
+ if(!files?.length)return;
+ if(files.length!==1){$('status').textContent='HTMLファイルを1つ選択してください。';return}
+ loadFile(files[0]);
+});
+for(const type of ['dragover','drop'])document.addEventListener(type,e=>{if(!hasDocument&&fileDrag(e))e.preventDefault()});
+$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
 function setInteractionMode(mode){
   if(!trusted||!ready||pending||pageRequest||textComposing||codeComposing||tableComposing||imageReading||!['edit','operate'].includes(mode)||modeRequest&&modeRequest.timer!==null||!modeRequest&&mode===interactionMode)return;
   if(!discardDraftOK())return;
@@ -6394,6 +6476,7 @@ $('reset').onclick=()=>{
  render('原本に戻しました。履歴があれば元に戻す操作で復元できます。');
 };
 function saveDocument(){
+ if(!hasDocument)return;
  if(directEdit){if(!directEdit.failed)directNotice(directEdit.awaiting?'文章の反映が完了してから保存してください。':'文章を確定またはキャンセルしてから保存してください。');return}
  if(pending||pageRequest)return;
  if(imageSaveBlocked()){$('status').textContent='画像の処理が完了してから保存してください。';return}
@@ -6703,7 +6786,7 @@ document.addEventListener('pointerdown',e=>{if(!moreMenu.hidden&&!e.target.close
 moreMenu.addEventListener('focusout',e=>{if(moreMenu.hidden||moreMenu.contains(e.relatedTarget))return;if(e.relatedTarget===moreButton&&morePress){morePress=false;return}setMore(false)});
 addEventListener('resize',()=>{if(!moreMenu.hidden)placeMore()});
 document.addEventListener('paste',e=>{
- if(referencePreview||trusted||document.querySelector('dialog[open]'))return;
+ if(!hasDocument||referencePreview||trusted||document.querySelector('dialog[open]'))return;
  const file=clipboardImage(e);
  if(!file)return;
  e.preventDefault();
@@ -6712,6 +6795,7 @@ document.addEventListener('paste',e=>{
 // Keep the Delete shortcut local to each document. The sandbox relays only
 // a genuine key event on its highlighted selection.
 document.addEventListener('keydown',e=>{
+ if(!hasDocument){if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!document.querySelector('dialog[open]'))e.preventDefault();return}
  if(referencePreview){
   const action=referenceShortcut(e,!trusted&&!!pageState);
   if(action&&action!=='close')e.preventDefault();
@@ -7053,5 +7137,7 @@ setZoom(1);
 // Message tone is derived from the existing message text, for display only.
 function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|クリアしてから|許可されませんでした|変わりました|異なる場合|表示が指定と異なります|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
 for(const id of ['status','styleStatus','codeStatus','imageStatus','imageInsertStatus','tableStatus','tablePosition','lineStatus','spaceStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
-render();
+$('startupDrop').append($('status'));
+$('status').textContent='';
+syncSaveButton();
 </script></body></html>
