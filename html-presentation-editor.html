@@ -378,8 +378,8 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
 #directTextDialog.inlineEdit{padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
 #directTextDialog.inlineEdit #directTextTitle,#directTextDialog.inlineEdit #directTextHint{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 #directTextDialog.inlineEdit #directTextValue{min-height:0;max-height:none;padding:0 1px;border:1px solid var(--accent);border-radius:2px;resize:none;outline:none;box-shadow:0 0 0 1px var(--accent)}
-#directTextDialog.inlineEdit .dlgActions{margin-top:4px;gap:4px}
-#directTextDialog.inlineEdit .dlgActions button{height:26px;padding:0 7px;font-size:12px;box-shadow:0 1px 5px rgb(0 0 0 / .15)}
+/* Direct editing has no floating command row. The modal fallback retains explicit commands. */
+#directTextDialog.inlineEdit .dlgActions{display:none}
 #directTextDialog.inlineEdit #directTextError:not([hidden]){padding:6px;background:var(--surface);border:1px solid var(--danger-line);border-radius:4px}
 #paragraphDialog{width:min(450px,calc(100% - 32px))}
 #paragraphDialog .dlgActions{margin-top:12px}
@@ -911,10 +911,10 @@ SOFTWARE.
  <div class="helpContent" tabindex="0" role="region" aria-label="使い方と注意事項">
   <p class="helpNotice">AIなどで作成したHTML資料の文章や見た目を、元の構造をできるだけ保ちながら修正できます。</p>
   <section aria-labelledby="helpStart"><h3 id="helpStart">基本の使い方</h3>
-   <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>文章はプレビューでダブルクリックして入力し、枠外クリック・Ctrl+Enter・［確定］で反映します。書式やその他の設定は右の編集パネルで変更します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
+   <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>文章はプレビューでダブルクリック（または選択後Enter）して入力し、枠外クリック・Ctrl+Enterで反映します。書式やその他の設定は右の編集パネルで変更します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>対応する文章はプレビュー上でダブルクリックすると文字の位置に入力欄が出ます。枠外クリック・Ctrl+Enter・［確定］で反映し、Escで取り消せます。複雑な配置では近くの編集欄を使います。ダブルクリックが難しい場合や資料のJSを実行中の場合は、文章を選び右上の［文章の補助入力］を開いてください。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。複雑な配置や資料のJS実行中（編集モード）では安全なポップアップを使います。従来の［文章の補助入力］も利用できます。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
    <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
@@ -4613,43 +4613,82 @@ SOFTWARE.
    // visible, horizontal and not affected by transforms/complex backgrounds.
    function inlineTextGeometry(target,bounds){
     const style=getComputedStyle(target.el),rects=textRects(target.textNode);
-    if(style.writingMode!=='horizontal-tb'||style.direction!=='ltr'||!rects.length||
-     (rects.length>1&&(target.node!==null||!['left','start'].includes(style.textAlign)))||
+    // Only a single plain text node in a normal block has a reliable remaining line width.
+    // Mixed inline runs must not cover neighboring text; use the safe popup instead.
+    if(target.node!==null||target.el.childNodes.length!==1||
+     !['block','flow-root','list-item','table-cell'].includes(style.display)||
+     style.writingMode!=='horizontal-tb'||style.direction!=='ltr'||!rects.length||
+     !['left','start'].includes(style.textAlign)||style.textTransform!=='none'||
+     parseFloat(style.textIndent)!==0||style.textShadow!=='none'||style.whiteSpace!=='normal'||
+     /[\t\r\n]| {2,}/.test(target.value)||document.fonts.size||
      bounds.left<0||bounds.top<0||bounds.right>innerWidth||bounds.bottom>innerHeight)return null;
+    const box=target.el.getBoundingClientRect();
+    const contentRight=box.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
+    const editWidth=contentRight-bounds.left;
+    if(!Number.isFinite(editWidth)||editWidth<bounds.width-1||editWidth<1||contentRight>innerWidth)return null;
     let background='';
     for(let el=target.el;el;el=el.parentElement){
      const c=getComputedStyle(el);
-     if(c.transform!=='none'||c.opacity!=='1'||c.backgroundImage!=='none')return null;
+     if(c.transform!=='none'||c.translate!=='none'||c.rotate!=='none'||c.scale!=='none'||
+      c.opacity!=='1'||c.backgroundImage!=='none'||c.filter!=='none'||c.clipPath!=='none'||
+      (c.zoom&&Number(c.zoom)!==1))return null;
      if(!background){
       if(/^rgb\(\d+, \d+, \d+\)$/.test(c.backgroundColor))background=c.backgroundColor;
       else if(c.backgroundColor!=='rgba(0, 0, 0, 0)'&&c.backgroundColor!=='transparent')return null;
      }
      if(el!==target.el&&el!==document.documentElement&&el!==document.body&&(c.overflowX!=='visible'||c.overflowY!=='visible')){
       const b=el.getBoundingClientRect();
-      if(c.overflowX!=='visible'&&(bounds.left<b.left+el.clientLeft||bounds.right>b.left+el.clientLeft+el.clientWidth))return null;
+      if(c.overflowX!=='visible'&&(bounds.left<b.left+el.clientLeft||contentRight>b.left+el.clientLeft+el.clientWidth))return null;
       if(c.overflowY!=='visible'&&(bounds.top<b.top+el.clientTop||bounds.bottom>b.top+el.clientTop+el.clientHeight))return null;
      }
     }
     if(!/^rgb\(\d+, \d+, \d+\)$/.test(style.color))return null;
     const lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
     const caret=document.caretRangeFromPoint?.(target.clickX,target.clickY);
-    return {rect:[bounds.left,bounds.top,bounds.width,bounds.height],fontFamily:style.fontFamily.slice(0,240),
+    return {rect:[bounds.left,bounds.top,bounds.width,bounds.height],editWidth,fontFamily:style.fontFamily.slice(0,240),
      weight:style.fontWeight,style:style.fontStyle,color:style.color,background:background||'rgb(255, 255, 255)',
      lineHeight,letterSpacing:parseFloat(style.letterSpacing)||0,
      caret:caret?.startContainer===target.textNode?caret.startOffset:null};
    }
-   if(!trustedPreview)document.addEventListener('dblclick',e=>{
-    if(referencePreview||!e.isTrusted||e.button!==0||mode!=='edit'||placement||resizeDrag||resizeClick!==null)return;
-    const target=directTextTarget(e);
-    const confirmed=directDoubleClick;directDoubleClick=null;
-    if(!target||confirmed!==target.textNode||unique(target.id)!==target.el)return;
+   function requestDirectText(target,clickX,clickY,keyboard=false){
+    if(!target||unique(target.id)!==target.el||!selectable(target.el))return false;
     const range=document.createRange();range.selectNodeContents(target.textNode);
     const {left,top,width,height}=target.rect,bounds=range.getBoundingClientRect();
-    e.preventDefault();window.getSelection()?.removeAllRanges();
-    target.clickX=e.clientX;target.clickY=e.clientY;
+    window.getSelection()?.removeAllRanges();
+    target.clickX=clickX;target.clickY=clickY;
+    const inline=trustedPreview?null:inlineTextGeometry(target,bounds);
+    if(inline&&keyboard)inline.caret=null;
     send('direct-text',{id:target.id,node:target.node,value:target.value,
-     rect:[left,top,width,height],clickX:e.clientX,textSize:[bounds.width,bounds.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),
-     inline:inlineTextGeometry(target,bounds)});
+     rect:[left,top,width,height],clickX,textSize:[bounds.width,bounds.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline});
+    return true;
+   }
+   function directDouble(e){
+    const target=directTextTarget(e);
+    const confirmed=directDoubleClick;directDoubleClick=null;
+    if(!target||confirmed!==target.textNode)return;
+    e.preventDefault();requestDirectText(target,e.clientX,e.clientY);
+   }
+   if(!trustedPreview)document.addEventListener('dblclick',e=>{
+    if(referencePreview||!e.isTrusted||e.button!==0||mode!=='edit'||placement||resizeDrag||resizeClick!==null)return;
+    directDouble(e);
+   },true);
+   // Enter starts editing a previously selected text node, never a text range or form field.
+   window.addEventListener('keydown',e=>{
+    if(!e.isTrusted||e.key!=='Enter'||e.repeat||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||
+     referencePreview||mode!=='edit'||placement||resizeDrag||pickedFormat||
+     e.target.closest?.('input,textarea,select,button,a,[contenteditable]'))return;
+    const selection=targets.sel,el=selection?.nodeType===3?selection.parentElement:selection;
+    if(!selectable(el))return;
+    const id=el.getAttribute(attribute),index=selection?.nodeType===3?Array.from(el.childNodes).indexOf(selection):null;
+    const node=index===null?(kinds.get(id)==='text'?el.firstChild:null):fragmentNode(el,index);
+    if(node?.nodeType!==3||!node.data.trim())return;
+    const rect=textRects(node).find(r=>r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight);
+    if(!rect)return;
+    const x=(Math.max(0,rect.left)+Math.min(innerWidth,rect.right))/2;
+    const y=(Math.max(0,rect.top)+Math.min(innerHeight,rect.bottom))/2;
+    if(requestDirectText({id,node:index,value:node.data,el,textNode:node,rect},x,y,true)){
+     e.preventDefault();e.stopImmediatePropagation();
+    }
    },true);
    // Registered before document scripts. Only actual primary input in trusted edit mode is intercepted.
    if(trustedPreview){
@@ -4657,7 +4696,15 @@ SOFTWARE.
     const suppress=e=>{if(e.cancelable)e.preventDefault();e.stopImmediatePropagation()};
     for(const type of ['pointerdown','pointerup','mousedown','mouseup','dblclick','click'])window.addEventListener(type,e=>{
      if(mode!=='edit'||!e.isTrusted||e.button!==0)return;
-     suppress(e);if(type==='click'&&!referencePreview)pickClick(e);
+     suppress(e);
+     if(referencePreview)return;
+     if(type==='click'){
+      const first=lastDirectClick;lastDirectClick=directDoubleClick=null;
+      const hit=hitFragment(e),target=directTextTarget(e,hit);
+      if(e.detail===2&&target&&first===target.textNode){directDoubleClick=target.textNode;return}
+      if(e.detail===1&&target)lastDirectClick=target.textNode;
+      pickClick(e,hit);
+     }else if(type==='dblclick')directDouble(e);
     },capture);
     const pageKeys=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ','Spacebar','Enter']);
     for(const type of ['keydown','keyup','keypress'])window.addEventListener(type,e=>{
@@ -5504,7 +5551,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      }
      if(d.kind==='interaction-mode'){
      if(!trustedPreview||!['edit','operate'].includes(d.mode)||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
-     mode=d.mode;revision=d.revision;targets.hover=targets.sel=targets.ctx=null;placeMarks();
+     mode=d.mode;revision=d.revision;lastDirectClick=directDoubleClick=null;targets.hover=targets.sel=targets.ctx=null;placeMarks();
      send('interaction-ack',{mode});return;
     }
     if(referencePreview||mode!=='edit')return;
@@ -5829,7 +5876,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
    $('value').value=isText?d.value:'';
    $('value').disabled=!isText;
-   $('status').textContent=isText?(trusted?'文章を選択しました。補助入力で修正できます。':'文章を選択しました。ダブルクリックで編集できます。'):kind==='block'?tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景］と［枠線］で見た目を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'スペースを選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
+   $('status').textContent=isText?'文章を選択しました。ダブルクリックまたはEnterで編集できます。':kind==='block'?tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景］と［枠線］で見た目を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'スペースを選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPathToggle').hidden?$('showElementCode'):$('selectionPathToggle')).focus({preventScroll:true});
@@ -6051,7 +6098,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
   if(d.kind==='patched'&&pending.kind===undefined){
    clearTimeout(pending.timer);
    if(source!==pending.before||!selected||selected.id!==pending.id||selected.node!==pending.node||(pending.node!==null&&d.node!==pending.node)||
-    pending.direct&&(pending.direct!==directEdit||d.revision!==pageRevision||d.node!==pending.node)){rejectTextPatch('変更状態が一致しないため更新を中止しました。');return}
+    pending.direct&&(pending.direct!==directEdit||d.revision!==pending.direct.revision||d.node!==pending.node)){rejectTextPatch('変更状態が一致しないため更新を中止しました。');return}
    const direct=pending.direct;
    commitChange(pending.next,pending.group);selected.old=pending.value;rendered=source;pending=null;
    if(direct){$('value').value=normalizeText(selected.old);closeDirectText()}
@@ -6106,7 +6153,7 @@ function applyText(group=null,direct=null){
  let directComposing=false,directImeEscape=false,directOutside=null;
  function directDirty(){return !!directEdit&&(directComposing||directValue.value!==normalizeText(directEdit.target.old))}
  function directTextAvailable(){
-  return !trusted&&!insertionBlocked()&&!imageReadInProgress()&&!imagePlacement&&!resizeLoading&&!document.hidden;
+  return !rangeFormat&&!insertionBlocked()&&!imageReadInProgress()&&!imagePlacement&&!resizeLoading&&!document.hidden;
  }
  function validateInlineText(d){
   const v=d.inline;
@@ -6114,17 +6161,22 @@ function applyText(group=null,direct=null){
    !v.rect.every(n=>Number.isFinite(n)&&Math.abs(n)<1e7))return null;
   const [x,y,w,h]=v.rect;
   if(w<=0||h<=0||x<0||y<0||x+w>frame.clientWidth+1||y+h>frame.clientHeight+1||
+   !Number.isFinite(v.editWidth)||v.editWidth<w-1||x+v.editWidth>frame.clientWidth+1||
    d.clickX<x-1||d.clickX>x+w+1||!Number.isFinite(v.lineHeight)||v.lineHeight<=0||v.lineHeight>1000||
    !Number.isFinite(v.letterSpacing)||Math.abs(v.letterSpacing)>100||
    typeof v.fontFamily!=='string'||v.fontFamily.length>240||!CSS.supports('font-family',v.fontFamily)||
    !/^(?:[1-9]\d{0,2}|1000|normal|bold)$/.test(v.weight)||!['normal','italic','oblique'].includes(v.style)||
    ![v.color,v.background].every(c=>typeof c==='string'&&/^rgb\(\d+, \d+, \d+\)$/.test(c)&&CSS.supports('color',c)))return null;
-  return {rect:[x,y,w,h],fontFamily:v.fontFamily,weight:v.weight,style:v.style,color:v.color,background:v.background,
+  return {rect:[x,y,w,h],editWidth:v.editWidth,fontFamily:v.fontFamily,weight:v.weight,style:v.style,color:v.color,background:v.background,
    lineHeight:v.lineHeight,letterSpacing:v.letterSpacing,caret:Number.isInteger(v.caret)&&v.caret>=0&&v.caret<=d.value.length?v.caret:null};
  }
  function growInlineText(){
   if(!directEdit?.inlineActive)return;
-  const max=Math.max(directEdit.inlineHeight,Math.min(200,document.documentElement.clientHeight*.4));
+  const available=Math.max(0,document.documentElement.clientHeight-directDialog.getBoundingClientRect().top-8);
+  if(available<directEdit.inlineHeight){
+   directEdit.forcePopup=true;positionDirectText();return;
+  }
+  const max=Math.min(available,Math.max(directEdit.inlineHeight,Math.min(200,document.documentElement.clientHeight*.4)));
   directValue.style.height=directEdit.inlineHeight+'px';
   directValue.style.height=Math.min(max,Math.max(directEdit.inlineHeight,directValue.scrollHeight+2))+'px';
  }
@@ -6141,14 +6193,13 @@ function applyText(group=null,direct=null){
   }
   const inline=directEdit.inline;
   directEdit.inlineActive=false;
-  if(inline&&!directEdit.reflowed){
-   const [ix,iy,iw,ih]=inline.rect,x=fr.left+ix*sx-1,y=fr.top+iy*sy-1;
-   const w=Math.max(64,iw*sx+4),h=Math.max(12,ih*sy+2,inline.lineHeight*sy+2);
-   const dialogWidth=Math.max(150,w);
-   if(x>=8&&y>=8&&x+dialogWidth<=vw-8&&y+h+36<=vh-8&&w<=640&&h<=200){
+  if(inline&&!directEdit.reflowed&&!directEdit.forcePopup){
+   const [ix,iy,,ih]=inline.rect,x=fr.left+ix*sx-1,y=fr.top+iy*sy-1;
+   const w=inline.editWidth*sx+2,h=Math.max(12,ih*sy+2,inline.lineHeight*sy+2);
+   if(x>=8&&y>=8&&w>=32&&x+w<=vw-8&&y+h<=vh-8&&h<=200){
     directEdit.inlineActive=true;directEdit.inlineHeight=h;
     directDialog.classList.add('inlineEdit');
-    Object.assign(directDialog.style,{left:x+'px',top:y+'px',width:dialogWidth+'px'});
+    Object.assign(directDialog.style,{left:x+'px',top:y+'px',width:w+'px'});
     Object.assign(directValue.style,{width:w+'px',fontSize:clamp(directEdit.fontSize*sx,6,300)+'px',
      fontFamily:inline.fontFamily,fontWeight:inline.weight,fontStyle:inline.style,color:inline.color,
      backgroundColor:inline.background,lineHeight:inline.lineHeight*sy+'px',letterSpacing:inline.letterSpacing*sx+'px'});
@@ -6166,13 +6217,18 @@ function applyText(group=null,direct=null){
   const dialogWidth=directDialog.offsetWidth,dialogHeight=directDialog.offsetHeight;
   const lineLeft=fr.left+left*sx-12;
   const leftAtClick=fr.left+directEdit.clickX*sx-dialogWidth/2;
-  const x=directEdit.reflowed?(vw-dialogWidth)/2:Math.max(lineLeft,leftAtClick);
-  const y=directEdit.reflowed?(vh-dialogHeight)/2:fr.top+top*sy-50;
+  const center=directEdit.reflowed||directEdit.forcePopup;
+  const x=center?(vw-dialogWidth)/2:Math.max(lineLeft,leftAtClick);
+  const y=center?(vh-dialogHeight)/2:fr.top+top*sy-50;
   directDialog.style.left=clamp(x,8,Math.max(8,vw-dialogWidth-8))+'px';
   directDialog.style.top=clamp(y,8,Math.max(8,vh-dialogHeight-8))+'px';
  }
  function directNotice(message){
   directError.textContent=message;directError.hidden=!message;
+  if(directEdit?.inlineActive&&message){
+   // Error recovery must expose explicit actions and keep the independent draft.
+   directEdit.forcePopup=true;positionDirectText();
+  }
   if(directEdit){
    const limit=Math.max(8,document.documentElement.clientHeight-directDialog.offsetHeight-8);
    directDialog.style.top=Math.min(parseFloat(directDialog.style.top)||8,limit)+'px';
@@ -6192,7 +6248,7 @@ function applyText(group=null,direct=null){
   directValue.focus();
  }
  function beginDirectText(d){
-  if(trusted||d.revision!==pageRevision||document.activeElement!==frame||directEdit||document.querySelector('dialog[open]'))return;
+  if(d.revision!==(trusted?interactionRevision:pageRevision)||document.activeElement!==frame||directEdit||document.querySelector('dialog[open]'))return;
   if(!textSelection()||selected.id!==d.id||selected.node!==d.node||selected.old!==d.value)return;
   if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
   const {rect,clickX,textSize}=d;
@@ -6207,11 +6263,11 @@ function applyText(group=null,direct=null){
    else locate(source,selected.index,selected.old);
   }catch(err){$('status').textContent=err.message;return}
   cancelText();cancelCode();cancelResize();textGroup=codeGroup=null;autoFit=null;
-  directEdit={target:selected,before:source,session,revision:pageRevision,loadEpoch,rect,clickX,textSize,fontSize:d.fontSize,
-   frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false,inline:validateInlineText(d),inlineActive:false};
+  directEdit={target:selected,before:source,session,revision:trusted?interactionRevision:pageRevision,trusted,loadEpoch,rect,clickX,textSize,fontSize:d.fontSize,
+   frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false,inline:trusted?null:validateInlineText(d),inlineActive:false};
   directComposing=directImeEscape=false;directOutside=null;
   directValue.value=normalizeText(selected.old);directNotice('');
-  $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' Escで取消。';
+  $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' 枠外クリックまたはCtrl+Enterで確定、Escで取消。';
   syncDirectControls();directDialog.showModal();positionDirectText();syncSaveButton();
   directValue.focus();
   const caret=directEdit.inlineActive?directEdit.inline.caret:null;
@@ -6229,7 +6285,7 @@ function applyText(group=null,direct=null){
   const request=directEdit;
   if(!request||directComposing||request.awaiting||request.failed)return;
   if(request.target!==selected||request.before!==source||request.session!==session||
-   request.revision!==pageRevision||request.loadEpoch!==loadEpoch){
+   request.trusted!==trusted||request.revision!==(trusted?interactionRevision:pageRevision)||request.loadEpoch!==loadEpoch){
    invalidateDirectText(request,'編集中に資料の状態が変わったため反映できません。');return;
   }
   if(!directTextAvailable()){

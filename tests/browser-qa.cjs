@@ -47,6 +47,10 @@ async function openSelectionPath(page){
   if(!(await field(page,'selectionPath').isVisible()))await field(page,'selectionPathToggle').click();
 }
 async function click(page, id) {
+  if(['directTextApply','directTextCancel'].includes(id)&&
+     await field(page,'directTextDialog').isVisible()&&!(await field(page,id).isVisible())){
+    return page.keyboard.press(id==='directTextApply'?'Control+Enter':'Escape');
+  }
   const proxy=inspectorProxyId(id);
   if(proxy){
     const button=field(page,proxy);
@@ -5991,6 +5995,16 @@ test('124 文章の直接編集・確定・取消・保存・履歴', async page
   const anchor=await previewClientPoint(page,textRect),inputBox=await input.boundingBox();
   assert.ok(inputBox&&Math.abs(inputBox.x-anchor.x)<=4&&Math.abs(inputBox.y-anchor.y)<=4,'inline editor must align with the rendered text');
   assert.equal(await input.evaluate(el => document.activeElement === el), true);
+  // The edit area follows the block, not the width of the original short string.
+  const right=await target.evaluate(el=>{const b=el.getBoundingClientRect(),c=getComputedStyle(el);return {x:b.right-parseFloat(c.paddingRight)-parseFloat(c.borderRightWidth),y:b.top}});
+  const edge=await previewClientPoint(page,right);
+  assert.ok(Math.abs(inputBox.x+inputBox.width-edge.x)<=5,'inline editor should use the paragraph content width');
+  assert.equal(await field(page,'directTextApply').isVisible(),false);
+  assert.equal(await field(page,'directTextCancel').isVisible(),false);
+  await input.fill('追記する長い文章'.repeat(120));
+  const expanded=await input.boundingBox(),viewport=page.viewportSize();
+  assert.ok(expanded&&viewport&&expanded.y+expanded.height<=viewport.height,'growing input must stay in the viewport');
+  assert.equal(await source(page),raw);
   await input.fill('取消する文章');
   await delay(500);
   assert.equal(await source(page), raw);
@@ -6102,21 +6116,32 @@ clipboardTest('126 無変更確定・通常貼り付け・枠外確定・未反�
   assert.equal(await field(page, 'value').inputValue(), '右側の未反映入力');
   await (await editableValue(page)).fill('元の文章');
   await trusted(page);
-  // Confirm the existing trusted-mode selection using a single real click
-  // before testing that double-click cannot open the new direct editor.
+  // Trusted edit mode uses the same source transaction, but only a host popup.
   await clickPreviewPoint(page, '#direct', Number(await field(page,'zoomLevel').inputValue()));
   await until(async()=>assert.equal(await field(page, 'value').inputValue(), '元の文章'));
   await doubleClickText(page, '#direct');
-  await until(async()=>assert.equal(await field(page, 'value').inputValue(), '元の文章'));
-  assert.equal(await dialog.isVisible(), false);
-  assert.equal(await source(page), raw);
-  await history(page, 0, 1);
+  await dialog.waitFor({state:'visible'});
+  assert.equal(await dialog.evaluate(el=>el.classList.contains('inlineEdit')),false);
+  await input.fill('実行中の編集');
+  await page.keyboard.press('Control+Enter');
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await source(page),raw.replace('元の文章','実行中の編集'));
+  await history(page,1,0);
+  await click(page,'undo');
+  await ready(page);
+  assert.equal(await source(page),raw);
+  await history(page,0,1);
   await click(page, 'safe');
   await ready(page);
   await doubleClickText(page, '#direct');
   await dialog.waitFor({ state: 'visible' });
   await click(page, 'directTextCancel');
   await dialog.waitFor({ state: 'hidden' });
+  await pick(page,'#direct','元の文章');
+  await page.keyboard.press('Enter');
+  await dialog.waitFor({state:'visible'});
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
   assert.equal(await source(page), raw);
 });
 
