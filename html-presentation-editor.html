@@ -242,7 +242,7 @@ details.card>summary .chev{margin-left:auto;transition:transform .15s}
 details.card[open]>summary .chev{transform:rotate(180deg)}
 .badge{display:none;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--pending);background:var(--pending-weak);border:1px solid var(--pending-line);border-radius:999px;padding:0 7px;line-height:17px}
 .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--pending-fill)}
-body[data-design-dirty] .badge[data-for=design],body[data-code-dirty] .badge[data-for=code]{display:inline-flex}
+body[data-code-dirty] .badge[data-for=code]{display:inline-flex}
 #value,#paragraphValue{display:block;width:100%;min-height:96px;padding:8px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);resize:vertical;background:var(--surface);line-height:1.6}
 #value{min-height:4.5em}
 #value:disabled,#value:read-only{background:var(--surface-2)}
@@ -257,7 +257,9 @@ body[data-text-dirty] #value,body[data-table-input-dirty] #tableValue{border-col
 .switch input:disabled{opacity:.5;cursor:not-allowed}
 .grpTitle{font-size:12px;font-weight:700;color:var(--muted);margin:12px 0 6px}
 .grpTitle:first-child{margin-top:0}
-#boxLayout{margin-top:6px}
+#stylePanelLabel{margin:6px 0 8px}
+#boxLayout{margin:6px 0 8px}
+#boxLayoutHead{margin:0 0 8px}
 aside:has(#textBoxPanel:not([hidden])) #boxLayout{display:none}
 .styleGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .lineHeightGrid{margin-top:8px}
@@ -721,7 +723,8 @@ SOFTWARE.
    <div class="row actions inspectorActions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="apply" class="primary" aria-label="文章を反映" disabled>反映</button></div>
   </section>
    <p id="imageInsertStatus" class="msg" role="status" hidden></p>
-  <details id="stylePanel" class="card" open><summary class="cardHead" title="変更した項目だけ反映します"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg><span id="stylePanelLabel">文字・デザイン</span><span class="badge" data-for="design">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
+  <section id="stylePanel" class="card" aria-label="書式・外観の設定">
+   <h3 id="stylePanelLabel" class="grpTitle">文字書式</h3>
    <p id="blockHint" class="msg" hidden>装飾部分に個別の書式がある場合、その部分は変わりません。</p>
    <fieldset id="styleFields" disabled>
     <div id="rangeFormat" class="row" role="group" aria-label="選択文字の書式" hidden>
@@ -746,12 +749,12 @@ SOFTWARE.
     </div>
     <div class="styleGrid lineHeightGrid"><label class="fld" title="行間（文字サイズの倍率 0.5〜5）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-lh"/></svg>行間</span><span class="ctl"><input id="lineHeight" type="number" min="0.5" max="5" step="0.1" placeholder="変更なし" aria-label="行間（倍率）"><span class="unit" aria-hidden="true">倍</span><button type="button" class="step" data-step-for="lineHeight" data-dir="-1" aria-label="行間を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="lineHeight" data-dir="1" aria-label="行間を上げる" title="現在の値から上げる">＋</button></span></label></div>
     </div>
-    <details id="boxLayout" open hidden><summary class="sub">配置・サイズ<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
+    <section id="boxLayout" hidden aria-labelledby="boxLayoutHead"><h3 id="boxLayoutHead" class="grpTitle">サイズ</h3>
       <div class="styleGrid" role="group" aria-label="寸法">
        <label class="fld"><span class="lab">幅</span><span class="ctl"><input id="boxWidth" type="number" min="0" max="10000" step="any" placeholder="変更なし" aria-label="幅（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="boxWidth" data-dir="-1" aria-label="幅を減らす">−</button><button type="button" class="step" data-step-for="boxWidth" data-dir="1" aria-label="幅を増やす">＋</button></span></label>
        <label class="fld"><span class="lab">高さ</span><span class="ctl"><input id="boxHeight" type="number" min="0" max="10000" step="any" placeholder="変更なし" aria-label="高さ（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="boxHeight" data-dir="-1" aria-label="高さを減らす">−</button><button type="button" class="step" data-step-for="boxHeight" data-dir="1" aria-label="高さを増やす">＋</button></span></label>
       </div>
-    </details>
+    </section>
     <details id="borderLayout"><summary class="sub">背景・枠線<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
     <div class="styleGrid">
      <div class="fld" title="背景色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-bg"/></svg>背景色</span><span class="ctl"><span class="swatch unset" data-for="bgColor"><input id="bgColorPick" type="color" aria-label="背景色を選ぶ" tabindex="-1"></span><input id="bgColor" placeholder="変更なし" maxlength="7" aria-label="背景色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
@@ -770,7 +773,7 @@ SOFTWARE.
     <div class="actions"><div class="row"><span class="actLabel grow" id="styleActLabel">未反映：文字書式</span><button id="styleClear" type="button" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="styleApply" type="button" class="primary" aria-label="書式・デザインを反映"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
     <p id="styleStatus" class="msg" role="status" aria-live="polite"></p></div>
    </fieldset>
-  </details>
+  </section>
   <section id="textBoxPanel" class="card" aria-labelledby="textBoxHead" hidden>
     <details id="textBoxLayout" class="textBoxLayout">
      <summary class="sub" id="textBoxHead" title="ページ内の左・上の位置（余白を除く）と枠の外寸">配置・サイズ<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
@@ -887,7 +890,7 @@ SOFTWARE.
    <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>文章はプレビューでダブルクリックして入力し、枠外クリック・Ctrl+Enter・［確定］で反映します。書式やその他の設定は右の編集パネルで変更します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>対応する文章はプレビュー上でダブルクリックすると文字の位置に入力欄が出ます。枠外クリック・Ctrl+Enter・［確定］で反映し、Escで取り消せます。複雑な配置では近くの編集欄を使います。ダブルクリックが難しい場合や資料のJSを実行中の場合は、文章を選び右上の［文章の補助入力］を開いてください。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。［クリア］で未反映の変更を取り消し、［反映］で確定します。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。行間は［文字書式］に直接表示します。［背景・枠線］では枠線をオンにして種類・太さ・色を指定し、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>対応する文章はプレビュー上でダブルクリックすると文字の位置に入力欄が出ます。枠外クリック・Ctrl+Enter・［確定］で反映し、Escで取り消せます。複雑な配置では近くの編集欄を使います。ダブルクリックが難しい場合や資料のJSを実行中の場合は、文章を選び右上の［文章の補助入力］を開いてください。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。［クリア］で未反映の変更を取り消し、［反映］で確定します。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。ページ全体のセクションでは、変更できる［背景・枠線］を最初から展開します。［背景・枠線］では枠線をオンにして種類・太さ・色を指定し、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
    <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
@@ -5858,7 +5861,6 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
   }
   cancelResize();
   rangeFormat={token,session,revision:pageRevision,before:source,index:selected.index,nodeIndex:selected.node,old,from,to,appearance};
-  $('stylePanel').open=true;
   if(restore?.draft)rangeFieldIds.forEach((id,i)=>{$(id).value=restore.draft[i]});
   $('status').textContent='選択した文字の書式を右のパネルで変更できます。';
   $('styleStatus').textContent=restore?'選択した文字に書式を反映しました。':'';
@@ -7275,16 +7277,17 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
   $('inspectorPending').hidden=!(textDirty()||textBoxDirty()||designDirty()||tableDirty());
   $('showElementCode').hidden=!selected||textSelection();$('showCode').hidden=!textSelection();
   syncGuide();$('imageFileName').textContent=$('imageFile').files?.[0]?.name||'未選択';endAutoFitOnEdit();
-  $('stylePanelLabel').textContent=rangeFormat?'選択文字の書式':selected?.kind==='box'?'デザイン':'文字書式';
-  $('styleActLabel').textContent='未反映：'+$('stylePanelLabel').textContent;
+  $('stylePanelLabel').hidden=selected?.kind==='box'&&!rangeFormat;
+  $('stylePanelLabel').textContent=rangeFormat?'選択文字の書式':'文字書式';
+  $('styleActLabel').textContent='未反映：'+(selected?.kind==='box'&&!rangeFormat?'設定':$('stylePanelLabel').textContent);
   set('tableInputDirty',!!selected?.table?.empty&&$('tableValue').value!=='');set('tableBorderDirty',!!selected?.table&&tableBorderDirty());
  syncSwatch('fontColor');syncSwatch('bgColor');syncSwatch('rangeBgColor');syncCurrent();syncBorder();syncHighlight();syncResize();syncPanelScroll();syncInspectorDisclosures();syncLayout()}
 // A new selection starts at the top of the panel, so the first card is always in view.
 let panelSelection='';
 function syncPanelScroll(){const k=selected?session+'|'+selected.id+'|'+selected.kind+'|'+(selected.node??''):'';if(k===panelSelection)return;panelSelection=k;document.querySelector('aside').scrollTop=0;
- $('stylePanel').open=true;
- $('boxLayout').open=true;
- for(const id of ['borderLayout','tablePickerPanel','tableBorderPanel','textBoxLayout'])$(id).open=false;
+ // Page containers cannot edit size. Show their only appearance group by default.
+ $('borderLayout').open=!!selected?.pageBox;
+ for(const id of ['tablePickerPanel','tableBorderPanel','textBoxLayout'])$(id).open=false;
 }
 function inspectorTitle(){
  if(rangeFormat)return '選択した文字';
@@ -7409,9 +7412,7 @@ document.addEventListener('keydown',e=>{
  e.preventDefault();if(pending||dialogOpen)return;const b=$(undo?'undo':'redo');if(!b.disabled)b.click()});
 // A draft stays reachable in its own group, including incomplete number input.
 const inspectorDisclosures={
- stylePanel:designDirty,
  borderLayout:()=>borderDirty()||['bgColor','opacity','borderRadius'].some(hasStyleDraft),
- boxLayout:()=>boxLayoutSpec.some(([id])=>hasStyleDraft(id)),
  tableBorderPanel:tableBorderDirty,
  textBoxLayout:textBoxDirty
 };

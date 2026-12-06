@@ -1682,8 +1682,9 @@ test('37 一般要素の枠線・既存の片側枠線・対象外ソースと�
   await pick(page, '#title', '見出し');
   await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).last().click();
   await status(page, 'selKindText', /ブロック/);
-  await field(page, 'boxLayout').locator('summary').click();
-  await field(page, 'borderLayout').locator('summary').click();
+  assert.equal(await field(page, 'boxWidth').isVisible(),true);
+  assert.equal(await field(page, 'boxLayout').locator('summary').count(),0);
+  await openAppearance(page);
   await status(page, 'borderCurrent', /一部・異なる枠線（維持）/);
   const toggle=field(page,'borderToggle');
   assert.equal(await toggle.evaluate(el=>el.indeterminate),true);
@@ -2448,6 +2449,8 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   await paste(page, raw);
   await pick(page, '#title', '業務改善報告');
   assert.equal(await field(page, 'inspectorHeading').innerText(), '文章');
+  assert.equal(await field(page,'stylePanel').evaluate(el=>el.localName),'section');
+  assert.equal(await field(page,'stylePanelLabel').evaluate(el=>el.localName),'h3');
   assert.match(await field(page, 'styleFontFamily').innerText(), /system-ui/);
   assert.equal(await field(page,'value').isVisible(),false);
   assert.equal(await field(page,'live').isVisible(),false);
@@ -2497,7 +2500,11 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   await preview(page).locator('#box').click({ position: { x: 4, y: 4 } });
   await status(page, 'status', /ブロックを選択しました/);
   assert.equal(await field(page, 'inspectorHeading').innerText(), 'ブロック');
+  assert.equal(await field(page,'stylePanelLabel').isVisible(),false);
+  assert.equal(await field(page,'boxLayoutHead').innerText(),'サイズ');
+  assert.equal(await field(page,'boxLayout').locator('summary').count(),0);
   assert.equal(await field(page, 'boxWidth').isVisible(), true);
+  assert.equal(await field(page, 'boxHeight').isVisible(), true);
   for (const id of ['fontSize', 'bgColor', 'opacitySlider', 'borderRadius']) {
     assert.equal(await field(page, id).isVisible(), false, id);
   }
@@ -8629,6 +8636,9 @@ test('174 ページ寸法と既存の余白を保った編集・保存', async p
     await path.getByRole('button',{name:tag==='section'?'セクション':'ブロック',exact:true}).first().click();
     await status(page,'selKindText',new RegExp('（'+tag+'）'));
     assert.equal(await field(page,'boxLayout').isVisible(),false);
+    assert.equal(await field(page,'stylePanelLabel').isVisible(),false);
+    assert.equal(await field(page,'borderLayout').getAttribute('open'),'');
+    assert.equal(await field(page,'bgColor').isVisible(),true);
     assert.equal(await page.locator('#styleFields [aria-label*="の余白"]').count(),0);
     await fillDesign(page,{bgColor:'#cceeff'});
     await click(page,'styleApply');
