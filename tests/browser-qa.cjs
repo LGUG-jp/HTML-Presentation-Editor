@@ -28,6 +28,10 @@ const field = (p, id) => p.locator('#' + id);
 async function click(page, id) {
   const target = field(page, id);
   if (id !== 'pagePrev' && id !== 'pageNext') return target.click();
+  return clickStableNavigation(page,target,id);
+}
+async function clickStableNavigation(page,target,id){
+  await target.scrollIntoViewIfNeeded();
   // Reopening a document can change the slide rail, auto-fit zoom and stage
   // geometry asynchronously. A single :hover check can reflect an old frame.
   // Wait for a stable hit target before a single real mouse press/release.
@@ -41,7 +45,7 @@ async function click(page, id) {
     const blocker=hit?.closest('#slideRail,#inspector,#stage,#codePanel,#slideFoldRail')||hit;
     return { button, stage: rect(document.getElementById('stage')),
       preview: rect(document.getElementById('preview')),
-      enabled: !el.disabled, hit: hit === el || el.contains(hit), hovered: el.matches(':hover'),
+      enabled: !el.disabled && el.getAttribute('aria-disabled')!=='true', hit: hit === el || el.contains(hit), hovered: el.matches(':hover'),
       hitTarget: blocker ? blocker.localName+(blocker.id?'#'+blocker.id:'') : null, x, y };
   });
   const paint = () => page.evaluate(() => new Promise(resolve =>
@@ -4929,10 +4933,10 @@ test('104 スライド一覧の描画・移動・開閉と未反映入力の保�
   await manualMode(page);
   await pick(page, '#body1', '本文 2');
   await field(page, 'value').fill('未反映');
-  await Promise.all([answer(page, false, /未反映|反映していない/), cards.nth(2).click()]);
+  await Promise.all([answer(page, false, /未反映|反映していない/), clickStableNavigation(page,cards.nth(2),'slide 3')]);
   await staticPage(page, 2, 14);
   assert.equal(await field(page, 'value').inputValue(), '未反映');
-  await Promise.all([answer(page, true, /未反映|反映していない/), cards.nth(2).click()]);
+  await Promise.all([answer(page, true, /未反映|反映していない/), clickStableNavigation(page,cards.nth(2),'slide 3')]);
   await staticPage(page, 3, 14);
   await click(page, 'slidesClose');
   assert.equal(await field(page, 'slideRail').isVisible(), false);
@@ -4983,7 +4987,7 @@ test('105 挿入ガイド・段落の追加・上部からの画像挿入・履�
   await loadPayload(page, 'insert-tools.html', raw);
   await staticPage(page, 1, 3);
   assert.equal(await field(page, 'addParagraph').isDisabled(), true);
-  await page.locator('#slideList button').nth(1).click();
+  await clickStableNavigation(page,page.locator('#slideList button').nth(1),'slide 2');
   await staticPage(page, 2, 3);
   await field(page, 'zoomLevel').selectOption('0.75');
   await clickPreviewPoint(page, '#insertAfter', 0.75);
@@ -8227,7 +8231,7 @@ test('171 静的ページの削除・初期表示・履歴と1枚の再読み込
   const raw=deletionDeck([first,middle,last],'<a href="#first">残すリンク</a>');
   await loadPayload(page,'slide-delete.html',raw);
   await staticPage(page,1,3);
-  await page.locator('#slideList button').nth(1).click();
+  await clickStableNavigation(page,page.locator('#slideList button').nth(1),'slide 2');
   await staticPage(page,2,3);
   const retainedRect=await preview(page).locator('#middle').boundingBox();
   assert.ok(retainedRect?.width);

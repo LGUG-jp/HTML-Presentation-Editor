@@ -94,7 +94,7 @@ body[data-panel-closed] #inspector{display:none}
 .foldRail button{flex:none;width:var(--ctl-s);height:var(--ctl-s);padding:0}
 .foldRail button .pendDot{top:2px;right:2px}
 #slidesClose{order:-1}
-#slideRail{grid-area:slides;min-height:0;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line-strong)}
+#slideRail{grid-area:slides;position:relative;z-index:2;min-height:0;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line-strong)}
 .slideHead{display:flex;align-items:center;justify-content:flex-start;min-height:46px;padding:6px 12px;border-bottom:1px solid var(--line);gap:8px}
 .slideHead h2,.inspHead h2{font-size:15px;margin:0}
 #slideActions{border-top:1px solid var(--line);padding:8px 10px;margin-top:auto}
@@ -5516,6 +5516,9 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    if(referencePreview)fitReferencePage();
    else restoreReferencePage();
    refreshEditState();
+   // Slide controls can change the stage grid in this same turn. Apply its
+   // new dimensions before the next pointer event, not just on ResizeObserver.
+   if(!referencePreview)layoutZoom();
    if(pageDeleteFocus===session){
     pageDeleteFocus=null;
     if(!slideRail.hidden)slideButtons[pageState?.index]?.focus();
