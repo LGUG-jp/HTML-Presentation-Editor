@@ -261,6 +261,7 @@ body[data-text-dirty] #value,body[data-table-input-dirty] #tableValue{border-col
 .grpTitle{font-size:12px;font-weight:700;color:var(--muted);margin:12px 0 6px}
 .grpTitle:first-child{margin-top:0}
 #boxLayout{margin-top:6px}
+aside:has(#textBoxPanel:not([hidden])) #boxLayout{display:none}
 .styleGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 10px}
 .fld{display:grid;gap:4px;min-width:0}
 .fld>.lab{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-2)}
@@ -681,6 +682,7 @@ SOFTWARE.
    <div class="inspHead"><h2 id="inspectorHeading">編集パネル</h2><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="panelClose" type="button" class="icon" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-controls="inspector" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
    <p id="moveStatus" class="msg" role="status" hidden></p>
+    
    <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><div class="emptyBody"><p id="emptyTitle">プレビューで直したい文字・画像・表をクリック</p><p id="emptyReason" class="msg" hidden></p><div class="row emptyActions"><button id="emptyOpen" type="button" hidden><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg>開く</button><button id="emptyPaste" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>貼り付け</button><button id="emptyOpenCode" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソースを開く</button><button id="emptyStopJs" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>JSを停止</button></div></div>
     <ol class="steps emptyHelp"><li><span>クリックすると、この欄に編集できる項目が出ます。</span></li><li><span>文字や値を入力します。入力中の欄は黄色になります。</span></li><li><span>［反映］を押すと資料が変わります。<small>［保存］で別のファイルをダウンロードできます。</small></span></li></ol>
     <div id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-dropin"/></svg><span>別の資料は、HTMLファイルをこの枠へドロップしても開けます。</span></div>
@@ -690,7 +692,20 @@ SOFTWARE.
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
    <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="textDelete" type="button" class="danger" hidden>文章を削除</button><button id="apply" title="文章の変更を反映" disabled>反映</button></div>
   </section>
-  <p id="imageInsertStatus" class="msg" role="status" hidden></p>
+  <section id="textBoxPanel" class="card" aria-labelledby="textBoxHead" hidden>
+     <div class="cardHead" id="textBoxHead">テキストボックスの位置・サイズ</div>
+     <fieldset id="textBoxFields" style="border:0;padding:0;margin:0;min-width:0" disabled>
+      <div class="styleGrid">
+       <label class="fld"><span class="lab">横位置</span><span class="ctl"><input id="textBoxX" type="number" step="any" aria-label="横位置（px）"><span class="unit" aria-hidden="true">px</span></span></label>
+       <label class="fld"><span class="lab">縦位置</span><span class="ctl"><input id="textBoxY" type="number" step="any" aria-label="縦位置（px）"><span class="unit" aria-hidden="true">px</span></span></label>
+       <label class="fld"><span class="lab">幅</span><span class="ctl"><input id="textBoxWidth" type="number" min="1" max="10000" step="any" aria-label="テキストボックスの幅（px）"><span class="unit" aria-hidden="true">px</span></span></label>
+       <label class="fld"><span class="lab">高さ</span><span class="ctl"><input id="textBoxHeight" type="number" min="1" max="10000" step="any" aria-label="テキストボックスの高さ（px）"><span class="unit" aria-hidden="true">px</span></span></label>
+      </div>
+      <div class="row actions"><button id="textBoxFit" type="button">高さを文章に合わせる</button><span class="grow"></span><button id="textBoxApply" type="button" class="primary">反映</button></div>
+     </fieldset>
+     <p id="textBoxStatus" class="msg" role="status">ページ内の位置と枠の外寸です。</p>
+    </section>
+   <p id="imageInsertStatus" class="msg" role="status" hidden></p>
   <section id="tablePanel" class="card" aria-labelledby="tableHead" hidden>
    <div class="cardHead" id="tableHead"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>表</div>
    <p id="tablePosition" class="msg"></p>
@@ -849,7 +864,7 @@ SOFTWARE.
    <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
-   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
+   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の位置・サイズ欄で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
   </section>
   <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
    <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>スライド一覧と編集パネルの矢印ボタンで、それぞれ独立して折りたたみ・展開できます。折りたたんだ側の端に展開ボタンが残り、編集中の選択や未反映の入力は保持されます。狭い画面では編集パネルの操作ボタンは下部に表示されます。</li><li>対応する表ではセルの文章や罫線、行・列、表の大きさを編集できます。編集パネルに表示される操作を利用してください。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
@@ -2049,6 +2064,50 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  function moveSelection(target=selected){
   return target?.kind==='image'||['text','block','box'].includes(target?.kind)&&/^(?:p|div|span|h[1-6])$/.test(target.tag);
  }
+ function textBoxSelection(target=selected){
+  return !!target&&target.kind!=='image'&&!target.pageBox&&moveSelection(target);
+ }
+ const textBoxFieldIds=['textBoxX','textBoxY','textBoxWidth','textBoxHeight'];
+ function validTextBoxMetrics(box){
+  return !!box&&['left','top','width','height','insetX','insetY'].every(k=>typeof box[k]==='number'&&Number.isFinite(box[k]))&&
+   Math.abs(box.left)<=10000&&Math.abs(box.top)<=10000&&validResizeValue(box.width)&&validResizeValue(box.height)&&
+   box.insetX>=0&&box.insetY>=0&&box.width-box.insetX>=1&&box.height-box.insetY>=1;
+ }
+ function displayTextBoxMetrics(box){
+  $('textBoxPanel').hidden=!box;
+  $('textBoxFields').disabled=!box||!resizeAllowed()||resizePermit?.operation!==null;
+  if(!box)return;
+  const values=[box.left,box.top,box.width,box.height];
+  textBoxFieldIds.forEach((id,i)=>{$(id).value=String(Math.round(values[i]*10000)/10000)});
+  $('textBoxStatus').textContent='ページ内の位置と枠の外寸です。';
+ }
+ function commitTextBoxMetrics(grant,values){
+  if(!grant?.textBox||!textBoxSelection(grant.target)||!validTextBoxMetrics(grant.textBox))throw Error('テキストボックスの寸法を確認できません。');
+  const before=grant.textBox,{left,top,width,height}=values;
+  if(![left,top,width].every(n=>typeof n==='number'&&Number.isFinite(n))||
+   Math.abs(left)>10000||Math.abs(top)>10000||!validResizeValue(width)||width-before.insetX<1||
+   (height!=='auto'&&(!validResizeValue(height)||height-before.insetY<1)))throw Error('位置・サイズの入力範囲を確認してください。');
+  if(['left','top','width','height'].every(k=>typeof values[k]==='number'&&Math.abs(values[k]-before[k])<1/32))return;
+  const change=patchTextBoxResize(source,grant.target,before,values);
+  if(change.next!==source)beginTableChange(change,grant.target,false);
+ }
+ function applyTextBoxMetrics(auto=false){
+  const grant=resizePermit;
+  if(!grant?.textBox||grant.target!==selected||grant.operation!==null||!resizeAllowed())return;
+  const fields=textBoxFieldIds.map(id=>$(id));
+  const raw=fields.map(field=>field.value.trim());
+  if(raw.some(v=>v==='')){$('textBoxStatus').textContent='位置とサイズを入力してください。';return}
+  if(auto&&raw.map(Number).some((n,i)=>!Number.isFinite(n)||Math.abs(n-[grant.textBox.left,grant.textBox.top,grant.textBox.width,grant.textBox.height][i])>=1/32)){
+   $('textBoxStatus').textContent='数値の変更を反映してから高さを自動調整してください。';return;
+  }
+  const [left,top,width,height]=raw.map(Number);
+  // Fit only the existing box: uncommitted numerical changes are not included.
+  const values=auto?{left:grant.textBox.left,top:grant.textBox.top,width:grant.textBox.width,height:'auto'}:{left,top,width,height};
+  try{
+   commitTextBoxMetrics(grant,values);
+   if(pending)cancelResize();
+  }catch(err){$('textBoxStatus').textContent=err.message}
+ }
  function setMoveStatus(message=''){
   const hint=$('moveStatus');
   if(hint.textContent!==message)hint.textContent=message;
@@ -2064,11 +2123,15 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  function cancelResize(){
   if(!resizePermit)return;
   resizePermit=null;
+  displayTextBoxMetrics(null);
   frame.contentWindow.postMessage({key:session,kind:'resize-config',permit:null},'*');
  }
  function syncResize(){
   if(!resizeAllowed()){cancelResize();return}
-  if(resizePermit?.target===selected)return;
+  if(resizePermit?.target===selected){
+   $('textBoxFields').disabled=!resizePermit.textBox||resizePermit.operation!==null;
+   return;
+  }
   cancelResize();
   const permit=crypto.getRandomValues(new Uint32Array(4)).join('-');
   resizePermit={permit,target:selected,session,operation:null,rect:resizeFrameRect()};
@@ -2091,12 +2154,17 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    if(moveSelection())setMoveStatus(d.reason==='flow'?'段落に沿う配置です。自由配置した要素を選ぶと移動できます。':
     d.reason==='pseudo'?'疑似要素の表示範囲を確認できないため、移動できません。':
     d.reason==='layout'?'この要素の配置を確認できないため、移動できません。':'');
+   const box=textBoxSelection(grant.target)&&validTextBoxMetrics(d.textBox)?d.textBox:null;
+   if(JSON.stringify(grant.textBox??null)!==JSON.stringify(box)){
+    grant.textBox=box;
+    displayTextBoxMetrics(box);
+   }
    return;
   }
-  const moving=d.axis==='move',kind=grant.target.kind;
+  const moving=d.axis==='move',kind=grant.target.kind,textBox=textBoxSelection(grant.target);
   const validAxis=moving?moveSelection():kind==='space'?/^(?:n|ne|e|se|s|sw|w|nw)$/.test(d.axis)&&
    (grant.target.space.mode!=='flow'||['e','s','se'].includes(d.axis)):
-   kind==='image'?d.axis==='both':kind==='table'&&['width','height','both'].includes(d.axis);
+   kind==='image'?d.axis==='both':textBox?!!grant.textBox&&/^(?:n|ne|e|se|s|sw|w|nw)$/.test(d.axis):kind==='table'&&['width','height','both'].includes(d.axis);
   if(!validAxis||!Number.isSafeInteger(d.operation)||d.operation<1)return;
   const sameRect=resizeFrameRect().every((value,i)=>value===grant.rect[i]);
   if(d.kind==='resize-start'){
@@ -2104,6 +2172,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    if(!sameRect){cancelResizeForHostAction();return}
    grant.operation=d.operation;
    grant.axis=d.axis;
+   if(textBox){grant.textBoxStart=grant.textBox;$('textBoxFields').disabled=true;}
    refreshDeleteControls();refreshSpaceControls();
    autoFit=null;
    return;
@@ -2122,7 +2191,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    return;
   }
   if(d.kind==='resize-end'){
-   const valid=(n,axis)=>n===null||(grant.target.kind==='space'?(axis==='height'?/[ew]/:/[ns]/).test(grant.axis):grant.axis!==axis)&&validResizeValue(n);
+   const valid=(n,axis)=>n===null||((grant.target.kind==='space'||textBox)?(axis==='height'?/[ew]/:/[ns]/).test(grant.axis):grant.axis!==axis)&&validResizeValue(n);
    if(!valid(d.width,'height')||!valid(d.height,'width')||d.width===null&&d.height===null)return;
    if(grant.target.kind==='image'&&(d.width===null||d.height!==null))return;
    cancelResize();
@@ -2132,6 +2201,15 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     }else if(grant.target.kind==='image'){
      try{commitImage(null,'width',d.width+'px',true)}
      catch(err){$('imageStatus').textContent=err.message}
+    }else if(textBox){
+     try{
+      const box=grant.textBoxStart;
+      if(!validTextBoxMetrics(box))throw Error('テキストボックスの寸法を確認できません。');
+      const width=d.width??box.width,height=d.height??box.height;
+      commitTextBoxMetrics({...grant,textBox:box},{
+       left:box.left+(grant.axis.includes('w')?box.width-width:0),
+       top:box.top+(grant.axis.includes('n')?box.height-height:0),width,height});
+     }catch(err){$('status').textContent=err.message}
     }else{
      const values={};
      if(d.width!==null)values.width=d.width;
@@ -2141,6 +2219,26 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    }
   }else if(d.width===null&&d.height===null)cancelResize();
   refreshDeleteControls();refreshSpaceControls();syncResize();
+ }
+ function patchTextBoxResize(s,target,before,after){
+  const doc=parse(s),element=all(doc)[target.index];
+  if(!textBoxSelection(target)||!previewPreservesMarkup(doc,{allowHiddenScripts:true}))
+   throw Error('既存のHTML構造を保ったままサイズを変更できません。');
+  const range=target.range??locateStartTag(s,doc,target.index,element);
+  const px=n=>n.toFixed(4)+'px';
+  const pairs=[['left',px(after.left)],['top',px(after.top)],['width',px(after.width-before.insetX)],
+   ['height',after.height==='auto'?'auto':px(after.height-before.insetY)]];
+  const patch=patchLocatedAttributes(s,{...target,range},base=>{
+   const old=base.getAttribute('style')??'';
+   designStyle(old,[]);
+   const remainder=old.split(/(?<=;)/).filter(part=>!/^\s*(?:top|left|width|height)\s*:/i.test(part)).join('');
+   const style=designStyle(remainder,pairs);
+   verifyInlineStyle(style,pairs);
+   return [['style',style]];
+  });
+  validateInput(patch.next);
+  return {next:patch.next,path:null,index:'body',insertion:{kind:target.kind,index:target.index,value:target.old,
+   placement:{textResize:{before,after,previousStyle:patch.old.style}}}};
  }
  function patchObjectMove(s,target,move){
   const doc=parse(s),element=all(doc)[target.index];
@@ -2181,7 +2279,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
    const label=deletion?objectDeleteLabel(target):insertion?.kind==='space'?'スペース':insertion?.kind==='image'?'画像':
     insertion?.placement?'テキストボックス':insertion?'段落':index==='body'?'区切り線':'表';
-   const statusId=deletion||insertion?.placement?.move||placedTextInsertion(insertion)?'status':
+   const statusId=deletion||insertion?.placement?.move||insertion?.placement?.textResize||placedTextInsertion(insertion)?'status':
     insertion?.kind==='space'?'spaceStatus':insertion?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
    pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,insertion,deletion,removedElement,
     timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため変更を中止しました。'),2500)};
@@ -2195,7 +2293,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   clearTimeout(change.timer);
   pending=null;
    if(change.deletion){$('status').textContent=message;if(change.target.kind==='space')$('spaceStatus').textContent=message;}
-   else if(change.insertion?.placement?.move||placedTextInsertion(change.insertion))$('status').textContent=message;
+   else if(change.insertion?.placement?.move||change.insertion?.placement?.textResize||placedTextInsertion(change.insertion))$('status').textContent=message;
    else if(change.insertion?.kind==='space'){$('spaceStatus').textContent=message;$('status').textContent=message;}
    else if(change.insertion)insertionNotice(message);
    else $(change.statusId).textContent=message;
@@ -2235,6 +2333,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
      change.deletion?(change.insertion?'スペースのサイズを変更しました。':'スペースを削除しました。'):
      change.insertion?.kind==='space'?(change.insertion.space.delete?'スペースを削除しました。':change.insertion.resize?'スペースのサイズを変更しました。':'スペースを挿入しました。右の［スペース］でサイズを調整できます。'):
      change.insertion?.placement?.move?change.label+'を移動しました。':
+      change.insertion?.placement?.textResize?'テキストボックスの位置・サイズを変更しました。':
      placedTextInsertion(change.insertion)?'テキストボックスを配置しました。右の［文章］で編集できます。':
      change.insertion?.kind==='image'?'画像を挿入しました。右の［画像］でサイズを調整できます。':
      change.insertion?'段落を追加しました。右の［文章］で編集できます。':
@@ -2275,6 +2374,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     rejectTableChange(d.error==='move-overlap'?'ほかの内容と重なるため、移動を中止しました。':
      d.error==='move-pseudo'?'疑似要素の表示範囲を確認できないため、移動を中止しました。':
      change.insertion.placement?.move?'ページ内で周囲の表示や対象の寸法を保てないため、移動を中止しました。':
+      change.insertion.placement?.textResize?'文章の収まりや周囲の配置を保てないため、テキストボックスの変更を中止しました。':
      d.error==='placement-text'?'テキストが枠に収まりません。文章を短くするか、広い枠を指定してください。':
      d.error==='placement-hidden'?'資料のCSSにより'+change.label+'が表示されないため、挿入を中止しました。':
      ['placement','placement-root','placement-box'].includes(d.error)?'スライドや既存要素の配置を保ったまま'+change.label+(change.insertion.kind==='image'?'を挿入できません。':'を変更できません。')+
@@ -3625,8 +3725,9 @@ let insertionTarget=null,lastGuide='';
   resizeLabel.style.cssText='display:none;position:absolute;transform-origin:top left;white-space:nowrap;font:600 12px system-ui,sans-serif;padding:4px 6px;border-radius:4px;background:#174a96;color:white';
   root.append(resizeGhost,resizeLabel);
   const moveHandle=['move',image?'画像を移動':'テキストボックスを移動','move'];
-  const handles=space?['nw','n','ne','e','se','s','sw','w'].map(axis=>[axis,'スペースのサイズ（'+axis+'）',axis==='n'||axis==='s'?'ns-resize':axis==='e'||axis==='w'?'ew-resize':axis==='nw'||axis==='se'?'nwse-resize':'nesw-resize']):
-   image?[['both','画像のサイズ','nwse-resize'],moveHandle]:tag==='text'?[moveHandle]:
+  const directions=['nw','n','ne','e','se','s','sw','w'].map(axis=>[axis,(space?'スペース':'テキストボックス')+'のサイズ（'+axis+'）',axis==='n'||axis==='s'?'ns-resize':axis==='e'||axis==='w'?'ew-resize':axis==='nw'||axis==='se'?'nwse-resize':'nesw-resize']);
+  const handles=space?directions:
+   image?[['both','画像のサイズ','nwse-resize'],moveHandle]:tag==='text'?[...directions,moveHandle]:
     [['width','表の横幅','ew-resize'],['height','表の高さ','ns-resize'],['both','表の横幅と高さ','nwse-resize']];
   for(const [axis,label,cursor] of handles){
    const handle=document.createElement('button');
@@ -3655,7 +3756,8 @@ let insertionTarget=null,lastGuide='';
  function resizeGeometry(){
   const element=resizePermit&&originals.get(resizePermit.id);
   if(!element||element!==targets.sel||!selectable(element)||element.getAttribute(attribute)!==resizePermit.id)return null;
-  const c=getComputedStyle(element),isImage=element.localName==='img',space=kinds.get(resizePermit.id)==='space';
+  if(resizePermit.move&&['text','block','box'].includes(kinds.get(resizePermit.id)))return textBoxGeometry(element);
+   const c=getComputedStyle(element),isImage=element.localName==='img',space=kinds.get(resizePermit.id)==='space';
   if((space?c.visibility!=='hidden'||!pageVisible(element.parentElement):c.visibility!=='visible')||!c.width.endsWith('px')||!c.height.endsWith('px'))return null;
   if(space?!['absolute','static'].includes(c.position)||!verifiedSpaceBox(element,{mode:c.position==='static'?'flow':'absolute',width:parseFloat(element.style.width),height:parseFloat(element.style.height),replacement:spaceProfiles.get(element)}):isImage?(!element.complete||!element.naturalWidth||!element.naturalHeight):!['table','inline-table'].includes(c.display))return null;
   const scroll=[];
@@ -3711,6 +3813,24 @@ let insertionTarget=null,lastGuide='';
   const left=rect.left-canvas.x-marginLeft,top=rect.top-canvas.y-marginTop;
   return {element,root,rect,canvas,w,h,left,top,
    signature:[root,rect.left,rect.top,rect.width,rect.height,canvas.x,canvas.y,canvas.left,canvas.top,canvas.right,canvas.bottom,left,top,w,h]};
+ }
+ function textBoxGeometry(element){
+  if(!element||!['p','div','span','h1','h2','h3','h4','h5','h6'].includes(element.localName))return null;
+  const g=objectMoveGeometry(element);
+  if(!g)return null;
+  const css=getComputedStyle(element);
+  if(!['block','flow-root','inline-block'].includes(css.display)||css.writingMode!=='horizontal-tb'||
+   !css.width.endsWith('px')||!css.height.endsWith('px')||css.cssFloat!=='none'||
+   document.getAnimations().some(a=>a.playState==='running'||a.pending))return null;
+  const insetX=css.boxSizing==='border-box'?0:Math.max(0,g.rect.width-parseFloat(css.width));
+  const insetY=css.boxSizing==='border-box'?0:Math.max(0,g.rect.height-parseFloat(css.height));
+  const {width,height}=g.rect;
+  if(![insetX,insetY,width,height,g.left,g.top].every(Number.isFinite)||Math.abs(g.left)>10000||Math.abs(g.top)>10000||
+   width>10000||height>10000||width-insetX<1||height-insetY<1)return null;
+  return {...g,width,height,insetX,insetY,textBox:true,signature:[...g.signature,insetX,insetY]};
+ }
+ function textBoxMetrics(g){
+  return {left:g.left,top:g.top,width:g.width,height:g.height,insetX:g.insetX,insetY:g.insetY};
  }
  function selectedMoveGeometry(){
   const el=resizePermit?.move?originals.get(resizePermit.id):null;
@@ -3774,12 +3894,18 @@ let insertionTarget=null,lastGuide='';
    Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
   return obstacles.some(box=>area(after,box)>area(before,box)+1/32);
  }
- function resizeAnchor({rect:r,w,h,element,image,space,flow},axis){
-  if(space){
+ function resizeAnchor({rect:r,w,h,element,image,space,flow,textBox,canvas:textCanvas},axis){
+  if(space||textBox){
    if(flow&&!['e','s','se'].includes(axis))return null;
    const x=axis.includes('w')?r.left:axis.includes('e')?r.right:r.left+r.width/2,y=axis.includes('n')?r.top:axis.includes('s')?r.bottom:r.top+r.height/2;
-   const canvas=placementCanvas(placementRootOf(element.parentElement));
-   return canvas&&x>=canvas.left&&x<=canvas.right&&y>=canvas.top&&y<=canvas.bottom&&x>0&&y>0&&x<w&&y<h?{x,y}:null;
+   const canvas=textBox?textCanvas:placementCanvas(placementRootOf(element.parentElement));
+    if(!(canvas&&x>=canvas.left&&x<=canvas.right&&y>=canvas.top&&y<=canvas.bottom&&x>0&&y>0&&x<w&&y<h))return null;
+    if(textBox){
+     const ix=Math.max(r.left+Math.min(.5,r.width/2),Math.min(r.right-Math.min(.5,r.width/2),x));
+     const iy=Math.max(r.top+Math.min(.5,r.height/2),Math.min(r.bottom-Math.min(.5,r.height/2),y));
+     if(!element.contains(document.elementsFromPoint(ix,iy).find(el=>el!==resizeOverlay)??null))return null;
+    }
+    return {x,y};
   }
   const right=axis!=='height',bottom=axis!=='width';
   const x=right?r.right:r.left+r.width/2,y=bottom?r.bottom:r.top+r.height/2;
@@ -3812,10 +3938,12 @@ let insertionTarget=null,lastGuide='';
   if(resizePermit.move&&el&&el===targets.sel){
    const position=getComputedStyle(el).position;
    const reason=moveGrip?'':['static','relative','sticky'].includes(position)?'flow':'layout';
-   if(lastMoveAvailability!==reason){
-    lastMoveAvailability=reason;
-    send('move-availability',{permit:resizePermit.permit,id:resizePermit.id,reason});
-   }
+   const textBox=g?.textBox?textBoxMetrics(g):null;
+    const availability=JSON.stringify({reason,textBox});
+    if(lastMoveAvailability!==availability){
+     lastMoveAvailability=availability;
+     send('move-availability',{permit:resizePermit.permit,id:resizePermit.id,reason,textBox});
+    }
   }
   for(const [axis,handle] of resizeHandles){
    const anchor=axis==='move'?moveGrip:g&&resizeAnchor(g,axis);
@@ -3848,13 +3976,50 @@ let insertionTarget=null,lastGuide='';
   handle.focus({preventScroll:true});
   send('resize-start',resizeDrag.message);
  }
+ /* Geometry adapted from PDFかんたん編集 editor-core.mjs resizeTextBox:
+ https://github.com/LGUG-jp/appbox/blob/HEAD/apps/pdfeditor/editor-core.mjs
+
+MIT License
+
+Copyright (c) 2026 PDFかんたん編集 contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ */
+ function textBoxDragSize(g,axis,dx,dy){
+  const {rect,canvas,width,height,insetX,insetY}=g;
+  const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+  const fromLeft=axis.includes('w'),fromTop=axis.includes('n');
+  const minWidth=Math.max(insetX+1,Math.min(width,70)),minHeight=Math.max(insetY+1,Math.min(height,30));
+  const maxWidth=Math.min(10000,fromLeft?rect.right-canvas.left:canvas.right-rect.left);
+  const maxHeight=Math.min(10000,fromTop?rect.bottom-canvas.top:canvas.bottom-rect.top);
+  const next=(base,delta,min,max)=>Math.round(delta)===0?null:clamp(base+Math.round(delta),min,max);
+  const x=/[ew]/.test(axis)?next(width,fromLeft?-dx:dx,minWidth,maxWidth):null;
+  const y=/[ns]/.test(axis)?next(height,fromTop?-dy:dy,minHeight,maxHeight):null;
+  return {width:x!==null&&Math.abs(x-width)>=1/32?x:null,height:y!==null&&Math.abs(y-height)>=1/32?y:null};
+ }
  function moveResize(e,end=false){
   const d=resizeDrag;
   if(!e.isTrusted||!d||d.pointer!==e.pointerId)return;
   if(d.message.axis==='move'){moveSelectedObject(e,d,end);return}
   const now=resizeGeometry();
   if(!sameResizeGeometry(d.geometry,now)||!resizeAnchor(now,d.message.axis)){finishResize();return}
-  const {rect,width,height,w,h,image,space}=d.geometry;
+  const {rect,width,height,w,h,image,space,textBox}=d.geometry;
   if(e.clientX<0||e.clientY<0||e.clientX>=w||e.clientY>=h){finishResize();return}
   const candidate=(base,delta,min=1)=>{
    if(!Math.round(delta))return null;
@@ -3863,13 +4028,14 @@ let insertionTarget=null,lastGuide='';
   };
   const dx=e.clientX-d.x,dy=e.clientY-d.y,axis=d.message.axis;
   // Project the pointer movement onto the image diagonal at its intrinsic ratio.
-  const nextWidth=image?candidate(width,(dx+dy/image.ratio)/(1+1/image.ratio**2),image.inset+1):
+  const textSize=textBox?textBoxDragSize(d.geometry,axis,dx,dy):null;
+   const nextWidth=textBox?textSize.width:image?candidate(width,(dx+dy/image.ratio)/(1+1/image.ratio**2),image.inset+1):
    space?(/[ew]/.test(axis)?candidate(width,axis.includes('w')?-dx:dx):null):axis==='height'?null:candidate(width,dx);
-  const nextHeight=image?null:space?(/[ns]/.test(axis)?candidate(height,axis.includes('n')?-dy:dy):null):axis==='width'?null:candidate(height,dy);
+  const nextHeight=textBox?textSize.height:image?null:space?(/[ns]/.test(axis)?candidate(height,axis.includes('n')?-dy:dy):null):axis==='width'?null:candidate(height,dy);
   if(end){finishResize(nextWidth,nextHeight);return}
   const ghostWidth=image&&nextWidth!==null?nextWidth-image.inset+image.horizontal:Math.max(1,rect.width+(nextWidth??width)-width);
   const ghostHeight=image&&nextWidth!==null?(nextWidth-image.inset)/image.ratio+image.vertical:Math.max(1,rect.height+(nextHeight??height)-height);
-  Object.assign(resizeGhost.style,{display:'block',left:(rect.left+(space&&axis.includes('w')?rect.width-ghostWidth:0))+'px',top:(rect.top+(space&&axis.includes('n')?rect.height-ghostHeight:0))+'px',width:ghostWidth+'px',height:ghostHeight+'px',borderWidth:1/d.zoom+'px'});
+  Object.assign(resizeGhost.style,{display:'block',left:(rect.left+((space||textBox)&&axis.includes('w')?rect.width-ghostWidth:0))+'px',top:(rect.top+((space||textBox)&&axis.includes('n')?rect.height-ghostHeight:0))+'px',width:ghostWidth+'px',height:ghostHeight+'px',borderWidth:1/d.zoom+'px'});
   const format=n=>Math.round(n*100)/100;
   resizeLabel.textContent=image?format(ghostWidth)+' × '+format(ghostHeight)+' px':
    format(nextWidth??width)+' × '+format(nextHeight??height)+' px';
@@ -4640,14 +4806,14 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     };
    }
    function absolutePlacementError(element,spec,space=null){
-    const moving=spec.move,root=moving?placementRootOf(element):element.parentElement;
+    const moving=spec.move,resizingText=spec.textResize,changing=moving||resizingText,root=changing?placementRootOf(element):element.parentElement;
     if(!root||root!==placementRootOf(root))return space?'placement-root':'placement';
-    if(!moving&&!space&&!spec.text)finishImageSizeTransitions(element);
+    if(!changing&&!space&&!spec.text)finishImageSizeTransitions(element);
     const canvas=placementCanvas(root),rect=element.getBoundingClientRect(),css=getComputedStyle(element),epsilon=1/32;
     const near=(a,b)=>Math.abs(a-b)<=epsilon;
     if(!canvas||element.offsetParent!==root||css.position!=='absolute'||!placementContains(canvas,rect))return space?'placement-box':'placement';
-    if(!moving){
-     // Check both the frame and the content. Author CSS can override either.
+    if(!changing){
+      // Check both the frame and the content. Author CSS can override either.
      if(!near(rect.left-canvas.x,spec.left)||!near(rect.top-canvas.y,spec.top)||
       !near(rect.width,spec.width)||!near(rect.height,spec.height))return space?'placement-box':'placement';
      if(space&&!verifiedSpaceBox(element,space))return 'placement-box';
@@ -4657,6 +4823,12 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      }else if(!space&&(css.objectFit!=='contain'||css.objectPosition!=='50% 50%'||css.borderRadius!=='0px'||css.content!=='normal'||
       ['Top','Right','Bottom','Left'].some(side=>parseFloat(css['padding'+side])!==0||parseFloat(css['border'+side+'Width'])!==0)))return 'placement';
     }else if(!objectMoveGeometry(element))return 'placement';
+     const resized=resizingText?textBoxGeometry(element):null;
+     if(resizingText){
+      const wanted=resizingText.after;
+      if(!resized||!near(resized.left,wanted.left)||!near(resized.top,wanted.top)||!near(resized.width,wanted.width)||
+       (wanted.height==='auto'?element.computedStyleMap().get('height')?.toString()!=='auto':!near(resized.height,wanted.height)))return 'placement-text';
+     }
 
     // Compare the same preview before and after the edit. The page,
     // scroll ranges and other content must keep their positions.
@@ -4666,8 +4838,8 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       node.nodeType===Node.TEXT_NODE&&!node.data.trim()?NodeFilter.FILTER_SKIP:NodeFilter.FILTER_ACCEPT
     });
     for(let node=walk.nextNode();node;node=walk.nextNode())nodes.push(node);
-    const checkAppearance=!!(space||moving||spec.text);
-    if((moving||spec.text)&&nodes.length>4000)return 'placement';
+    const checkAppearance=!!(space||changing||spec.text);
+     if((changing||spec.text)&&nodes.length>4000)return 'placement';
     const range=document.createRange();
     function geometry(node,origin=null){
      const boxes=rects=>Array.from(rects,r=>[r.x-(origin?.x??0),r.y-(origin?.y??0),r.width,r.height]).flat();
@@ -4684,19 +4856,26 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     const same=(before,after)=>before.length===after.length&&before.every((value,i)=>typeof value==='number'?near(value,after[i]):value===after[i]);
     const position=scrollState(),after=nodes.map(node=>geometry(node)),nextSibling=element.nextSibling;
     const contents=[element];
-    if(moving){
-     const parts=document.createTreeWalker(element,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
+    if(changing){
+      const parts=document.createTreeWalker(element,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
      for(let node=parts.nextNode();node;node=parts.nextNode())contents.push(node);
     }
     const contentAfter=moving?contents.map(node=>geometry(node,rect)):null;
-    if(moving){
+     const format=node=>{
+      const css=getComputedStyle(node);
+      return [...spaceAppearance(node),css.fontFamily,css.fontSize,css.fontWeight,css.fontStyle,css.lineHeight,css.letterSpacing,css.wordSpacing,css.whiteSpace,css.overflowWrap,css.wordBreak,css.textAlign,css.writingMode];
+     };
+     const textElements=resizingText?contents.filter(node=>node.nodeType===Node.ELEMENT_NODE):[];
+     if(textElements.length>4000)return 'placement';
+     const formatAfter=textElements.map(format);
+     if(changing){
      const obstacles=moveObstacles(root,element);
      if(obstacles.reason)return obstacles.reason==='pseudo'?'move-pseudo':'placement';
     }
     let restoreElement,restoreRoot;
     try{
-     if(moving||space&&typeof spec.previousStyle==='string'){
-      restoreElement=usePreviousStyle(element,moving?moving.previousStyle:spec.previousStyle);
+     if(changing||space&&typeof spec.previousStyle==='string'){
+       restoreElement=usePreviousStyle(element,changing?changing.previousStyle:spec.previousStyle);
      }else{
       element.remove();
       restoreElement=()=>root.insertBefore(element,nextSibling);
@@ -4710,7 +4889,14 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
        !contents.every((node,i)=>same(geometry(node,before.rect),contentAfter[i])))return 'placement';
       if(overlapIncreased(before.rect,rect,obstacles.rects))return 'move-overlap';
      }
-     const unchanged=nodes.every((node,i)=>same(geometry(node),after[i]));
+     if(resizingText){
+       const before=textBoxGeometry(element),obstacles=before&&moveObstacles(root,element);
+       if(obstacles?.reason==='pseudo')return 'move-pseudo';
+       if(!before||!obstacles.rects||!['left','top','width','height','insetX','insetY'].every(k=>near(before[k],resizingText.before[k]))||
+        !textElements.every((node,i)=>same(format(node),formatAfter[i])))return 'placement';
+       if(overlapIncreased(before.rect,rect,obstacles.rects))return 'move-overlap';
+      }
+      const unchanged=nodes.every((node,i)=>same(geometry(node),after[i]));
      // A transition can temporarily report the previous geometry.
      return unchanged&&!document.getAnimations().some(a=>a instanceof CSSTransition)?null:'placement';
     }finally{
@@ -4929,17 +5115,17 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    async function checkInsertionFit(d){
     const reply=result=>send('insertion-fit',{seq:d.seq,phase:d.phase,...result});
     const placementCheck=d.phase==='placement-base'||d.phase==='placement';
-    const space=d.space,deleted=space?.delete===true,moving=!!d.placement?.move;
-    const element=originals.get(d.id),kind=kinds.get(d.id);
-    const isImage=!space&&(moving?kind==='image':placementCheck&&!d.placement?.text||d.phase==='size'||d.phase==='verify');
-    const supported=moving?['image','text','block','box'].includes(kind):kind===(space?'space':isImage?'image':'text')&&
+    const space=d.space,deleted=space?.delete===true,moving=!!d.placement?.move,resizingText=!!d.placement?.textResize;
+     const element=originals.get(d.id),kind=kinds.get(d.id);
+     const isImage=!space&&(moving?kind==='image':!resizingText&&(placementCheck&&!d.placement?.text||d.phase==='size'||d.phase==='verify'));
+     const supported=resizingText?placementCheck&&['text','block','box'].includes(kind):moving?['image','text','block','box'].includes(kind):kind===(space?'space':isImage?'image':'text')&&
      (space||isImage||element?.localName==='p');
     if(trustedPreview||(!deleted&&(!element||!supported||unique(d.id)!==element)))return reply({error:'layout'});
     if(space&&(!['absolute','flow'].includes(space.mode)||![space.width,space.height].every(n=>Number.isFinite(n)&&n>=1&&n<=10000)||placementCheck!==(space.mode==='absolute')))return reply({error:'layout'});
     try{
      if(!await settledLayoutViewport(d.viewport)){reply({error:'viewport'});return}
      if(isImage&&(!element.complete||!element.naturalWidth||!element.naturalHeight)){reply({error:'layout'});return}
-     if((space||moving||d.placement?.text)&&document.getAnimations().some(a=>a.playState==='running'||a.pending))return reply({error:'layout'});
+     if((space||moving||resizingText||d.placement?.text)&&document.getAnimations().some(a=>a.playState==='running'||a.pending))return reply({error:'layout'});
      if(deleted){
       // Reconstruct the removed empty box only inside the isolated candidate preview.
       // The saved source never contains this probe. Verify both viewports before commit.
@@ -6663,6 +6849,8 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
    }catch(err){$('spaceStatus').textContent=err.message}
   };
   $('spaceDelete').onclick=$('textDelete').onclick=$('imageDelete').onclick=deleteSelectedObject;
+ $('textBoxApply').onclick=()=>applyTextBoxMetrics();
+ $('textBoxFit').onclick=()=>applyTextBoxMetrics(true);
 $('imagePlacementFile').addEventListener('change',e=>{
   const file=e.target.files[0],request=imagePlacement;
   e.target.value='';
@@ -6671,7 +6859,7 @@ $('imagePlacementFile').addEventListener('change',e=>{
  $('imagePlacementFile').addEventListener('cancel',()=>{if(imagePlacement?.kind==='image')endImagePlacement()});
  const paragraphDialog=$('paragraphDialog'),paragraphValue=$('paragraphValue'),paragraphError=$('paragraphError');
  let paragraphTarget=null;
- function placedTextInsertion(insertion){return insertion?.kind==='text'&&!!insertion.placement&&!insertion.placement.move}
+ function placedTextInsertion(insertion){return insertion?.kind==='text'&&!!insertion.placement&&!insertion.placement.move&&!insertion.placement.textResize}
  function setParagraphBusy(busy){
   paragraphValue.readOnly=busy;
   $('paragraphAdd').disabled=$('paragraphCancel').disabled=busy;
@@ -7224,7 +7412,13 @@ $('zoomIn').onclick=()=>{autoFit=null;setZoom(zoomLevels.find(z=>z>zoom+0.001)??
 $('zoomOut').onclick=()=>{autoFit=null;setZoom([...zoomLevels].reverse().find(z=>z<zoom-0.001)??0.25)};
 $('zoomFit').onclick=()=>{autoFit=null;if(!docMetrics||docMetrics.session!==session){$('status').textContent='資料の幅を確認中です。もう一度お試しください。';return}const {sw,cw}=docMetrics;setZoom(sw>cw+1?zoom*cw/sw:1)};
 new ResizeObserver(()=>{if(referencePreview)fitReferencePage();else layoutZoom();positionDirectText()}).observe(stage);
-for(const type of ['pointerdown','pointerup','pointercancel','click','input','change','drop','keydown','scroll'])document.addEventListener(type,e=>{if(e.type!=='keydown'||e.key!=='Delete')cancelResizeForHostAction()},true);
+for(const type of ['pointerdown','pointerup','pointercancel','click','input','change','drop','keydown','scroll'])document.addEventListener(type,e=>{
+  // The numerical inspector uses the same selection-bound permit. Retire it
+  // for a competing action or an active drag, not for typing/clicking its own controls.
+  const insideTextBox=e.target instanceof Node&&$('textBoxPanel').contains(e.target);
+  if(resizePermit?.textBox&&resizePermit.operation===null&&(insideTextBox||e.type==='scroll'&&e.target===$('inspector')))return;
+  if(e.type!=='keydown'||e.key!=='Delete')cancelResizeForHostAction();
+ },true);
 // Chromium can route a pointer leaving the frame to the editor despite the frame's capture.
 document.addEventListener('pointermove',()=>{if(resizePermit?.operation!=null)cancelResizeForHostAction()},true);
 window.addEventListener('resize',cancelResizeForHostAction);

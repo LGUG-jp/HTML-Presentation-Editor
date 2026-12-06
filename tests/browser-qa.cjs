@@ -8956,6 +8956,42 @@ test('180 範囲指定の案内と取消を画像・文章・空白で共通化�
   await checkHidden();
 });
 
+test('181 既存の自由配置テキストボックスのリサイズ・数値指定・自動高さと履歴',async page=>{
+  const raw=html('<style>body,p{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
+    '#box{position:absolute;left:100px;top:90px;width:180px;height:110px;box-sizing:border-box;'+
+    'font:20px/1.5 sans-serif;padding:6px;border:2px solid navy;overflow:hidden}'+
+    '#keep{position:absolute;left:450px;top:40px}</style><div class="page"><p id="box">テキストボックス</p><p id="keep">別の文章</p></div>');
+  await paste(page,raw);
+  const box=preview(page).locator('#box'),keep=await moveBounds(preview(page).locator('#keep'));
+  await clickPreviewPoint(page,'#box');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  const initial=await moveBounds(box);
+  const handle=await beginResize(page,'nw',1,'hpe-text-move',box);
+  await page.mouse.move(handle.x-40,handle.y-20,{steps:4});
+  await page.mouse.up();
+  await status(page,'status',/テキストボックスの位置・サイズを変更しました/);
+  await history(page,1,0);
+  const resized=await moveBounds(box);
+  assert.ok(resized.every((n,i)=>Math.abs(n-[initial[0]-40,initial[1]-20,initial[2]+40,initial[3]+20][i])<=1));
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).fontSize),'20px');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await field(page,'textBoxWidth').fill('240');
+  await click(page,'textBoxApply');
+  await history(page,2,0);
+  assert.equal((await moveBounds(box))[2],240);
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await click(page,'textBoxFit');
+  await history(page,3,0);
+  assert.ok((await moveBounds(box))[3]<resized[3]);
+  assert.equal(await box.textContent(),'テキストボックス');
+  assert.deepEqual(await moveBounds(preview(page).locator('#keep')),keep);
+  const fitted=await source(page);
+  await click(page,'undo');await history(page,2,1);
+  assert.equal((await moveBounds(box))[3],resized[3]);
+  await click(page,'redo');await history(page,3,0);
+  assert.equal(await source(page),fitted);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
   const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180']);
