@@ -38,9 +38,11 @@ async function click(page, id) {
     };
     const button = rect(el), x = button[0] + button[2] / 2, y = button[1] + button[3] / 2;
     const hit = document.elementFromPoint(x, y);
+    const blocker=hit?.closest('#slideRail,#inspector,#stage,#codePanel,#slideFoldRail')||hit;
     return { button, stage: rect(document.getElementById('stage')),
       preview: rect(document.getElementById('preview')),
-      enabled: !el.disabled, hit: hit === el || el.contains(hit), hovered: el.matches(':hover'), x, y };
+      enabled: !el.disabled, hit: hit === el || el.contains(hit), hovered: el.matches(':hover'),
+      hitTarget: blocker ? blocker.localName+(blocker.id?'#'+blocker.id:'') : null, x, y };
   });
   const paint = () => page.evaluate(() => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -8696,7 +8698,19 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   assert.equal(await field(page,'save').isEnabled(),true);
   assert.equal(await field(page,'helpOpen').isEnabled(),true);await history(page,0,0);
   await staticPage(page,1,3);
+  // The viewport was narrowed after startup; the existing slide-list
+  // preference is expanded. Verify the overlap instead of closing the list
+  // to make the page-control test pass.
+  assert.equal(await field(page,'slideRail').isVisible(),true);
+  const reachableBesideRail=async(id)=>until(async()=>{
+    const button=await boxOf(page,id),rail=await boxOf(page,'slideRail');
+    assert.ok(button.x>=rail.right-0.5,'Page button overlaps slide rail: '+JSON.stringify({button,rail}));
+    assert.ok(button.right<=page.viewportSize().width+0.5,'Page button extends outside viewport');
+    assert.equal(await reachable(page,id),true,id+' is covered');
+  });
+  await reachableBesideRail('pageNext');
   await click(page,'pageNext');await staticPage(page,2,3);
+  await reachableBesideRail('pagePrev');
   await click(page,'pagePrev');await staticPage(page,1,3);
   await page.reload();await checkEmpty();
   // A failure after revealing the editor must return to the empty view.

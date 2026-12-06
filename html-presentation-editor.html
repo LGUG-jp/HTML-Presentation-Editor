@@ -420,9 +420,22 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 @media (max-width:600px){
  main[data-slides-open]{--slide-column:var(--folded-panel)}
  #slideRail{position:relative;z-index:5;width:var(--slides);box-shadow:var(--shadow-pop)}
+ /* The open slide rail overlays the left side of the preview at this
+    breakpoint. Keep the host page controls entirely to its right. */
+ main[data-slides-open] #stageWrap:not(:fullscreen) .pageChoice{
+  padding-inline-start:calc(var(--slides) - var(--folded-panel) + 4px);
+  padding-inline-end:4px
+ }
  .editorToolbar{gap:4px}
  .insertTools{padding-left:4px;gap:4px}
  .editorToolbar button{font-size:12px;padding-inline:6px}
+}
+@media (max-width:380px){
+ /* Compact only the page controls beside the open overlay. Keep both
+    text labels and the page number, including the 200-page limit. */
+ main[data-slides-open] #stageWrap:not(:fullscreen) .pageChoice button{padding-inline:5px;gap:0}
+ main[data-slides-open] #stageWrap:not(:fullscreen) .pageChoice button .ic{display:none}
+ main[data-slides-open] #stageWrap:not(:fullscreen) #pageNumber{min-width:62px}
 }
 @media (max-width:480px){
  .editorToolbar .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
