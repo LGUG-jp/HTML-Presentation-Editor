@@ -99,6 +99,22 @@ async function screenshot(page, name) {
   }
 }
 
+// A ready message comes from the document bridge, not the browser compositor.
+ // For successful loads, also wait for the host viewport and zoom to settle.
+async function settledLoad(page) {
+  await ready(page);
+  const snapshot=()=>page.evaluate(()=>{
+    const frame=document.getElementById('preview'),stage=document.getElementById('stage');
+    const rect=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
+    return {session,ready:ready&&!pageRequest&&!pending,frame:rect(frame),stage:rect(stage),zoom};
+  });
+  await until(async()=>{
+    const before=await snapshot();
+    assert.ok(before.ready&&before.session&&before.frame[2]>0&&before.frame[3]>0,JSON.stringify(before));
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.deepEqual(await snapshot(),before,'Preview layout changed after ready');
+  });
+}
 async function openFile(page, file = fixture, expectOpen = true) {
   const chooser = page.waitForEvent('filechooser');
   await click(page, await field(page,'startup').isVisible() ? 'startupChoose' : 'open');
@@ -106,7 +122,7 @@ async function openFile(page, file = fixture, expectOpen = true) {
   if (expectOpen) {
     const name = typeof file === 'string' ? path.basename(file) : file.name;
     await until(async () => assert.equal(await field(page, 'fileName').innerText(), name));
-    await ready(page);
+    await settledLoad(page);
   }
 }
 
@@ -127,7 +143,7 @@ async function paste(page, content) {
   await field(page, 'pasteSource').fill(content);
   await click(page, 'pasteLoad');
   assert.equal(await field(page, 'pasteDialog').isVisible(), false);
-  await ready(page);
+  await settledLoad(page);
 }
 
 async function pick(page, selector, expected) {
@@ -1306,7 +1322,8 @@ test('31 画像の差し替え・比率を維持した幅と高さ・保存と�
     tag + '</figure><div class=tall><img alt="隣" src="' + originalImage + '"></div>').replace(/\n/g, '\r\n');
   await loadPayload(page, 'images.html', Buffer.from(raw));
   const target = preview(page).locator('#mainImage');
-  await target.click();
+  await target.evaluate(el=>el.decode());
+  await clickPreviewPoint(page, '#mainImage', Number(await field(page,'zoomLevel').inputValue()));
   await status(page, 'selKindText', /画像/);
   await chooseImage(page, replacement, 'replacement.png');
   await field(page, 'imageSize').fill('150');
@@ -2847,15 +2864,37 @@ async function framePoint(page, selector, zoom, scroll = false) {
 async function clickPreviewPoint(page, selector, zoom = 1) {
   const target = preview(page).locator(selector);
   await target.scrollIntoViewIfNeeded();
-  // The iframe can report ready before the browser routes pointer input to
-  // its final position. Check the hit at the actual preview scale before pressing.
-  const point = await until(async () => {
-    const { x, y } = await framePoint(page, selector, zoom);
-    await page.mouse.move(x, y);
-    assert.ok(await target.evaluate(el => el.matches(':hover')), 'Pointer did not reach ' + selector);
-    return { x, y };
+  // Verify both sides of the iframe boundary and wait for stable geometry.
+  // Only pre-click checks are retried; the real click is sent exactly once.
+  const snapshot=async()=>{
+    const inner=await target.evaluate(el=>{
+      const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      const hit=document.elementFromPoint(x,y);
+      return {rect:[r.left,r.top,r.width,r.height],x,y,hit:hit===el||el.contains(hit),
+        hovered:el.matches(':hover'),hitTarget:hit?hit.localName+(hit.id?'#'+hit.id:''):null};
+    });
+    const outer=await field(page,'preview').evaluate((el,{inner,zoom})=>{
+      const r=el.getBoundingClientRect(),x=r.left+inner.x*zoom,y=r.top+inner.y*zoom;
+      const hit=document.elementFromPoint(x,y);
+      return {rect:[r.left,r.top,r.width,r.height],x,y,hit:hit===el,scale:el.clientWidth?r.width/el.clientWidth:0,
+        hitTarget:hit?hit.localName+(hit.id?'#'+hit.id:''):null};
+    },{inner,zoom});
+    return {inner,outer};
+  };
+  await until(async()=>{
+    const before=await snapshot();
+    assert.ok(before.inner.hit&&before.outer.hit&&Math.abs(before.outer.scale-zoom)<.01,
+      'Preview target is not reachable: '+selector+' '+JSON.stringify(before));
+    await page.mouse.move(before.outer.x,before.outer.y);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const after=await snapshot();
+    assert.deepEqual(after.inner.rect,before.inner.rect,'Document target moved: '+selector);
+    assert.deepEqual(after.outer.rect,before.outer.rect,'Preview moved: '+selector);
+    assert.ok(after.inner.hit&&after.outer.hit&&after.inner.hovered&&Math.abs(after.outer.scale-zoom)<.01,
+      'Pointer did not reach '+selector+': '+JSON.stringify(after));
   });
-  await page.mouse.click(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.up();
 }
 
 async function selectResizeTable(page, zoom = 1, cell = '#resizeCell', expected = '表の値') {
@@ -8817,7 +8856,7 @@ async function runCases(queue) {
         await page.goto(pathToFileURL(app).href, { timeout: 15000 });
         if(!/^(01|178) /.test(name)){
           await click(page,'startupSample');
-          await ready(page);
+          await settledLoad(page);
         }
         await run(page, tmp);
         assert.deepEqual(errors, [], 'Uncaught page errors');
