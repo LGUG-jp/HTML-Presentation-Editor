@@ -81,8 +81,12 @@ body[data-panel-closed][data-any-dirty] .pendDot{display:block}
 .insertTools{display:flex;align-items:center;gap:6px;padding-left:12px;border-left:1px solid var(--line-strong)}
 #spacePanel[data-dirty] .actions{position:sticky;bottom:-12px;z-index:3;margin-inline:-12px;padding:8px 12px 12px;background:var(--pending-weak);border-top:1px solid var(--pending-line)}
 .insertTools button,#slidesToggle{font-weight:600}
-.insertTools button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
-.insertTools>span[aria-hidden]{margin-right:4px;color:var(--muted)}
+.insertTools button:is([aria-pressed="true"],[data-placing]){background:var(--accent);color:#fff;border-color:var(--accent)}
+.insertCaret{width:6px;height:6px;margin-inline:2px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}
+.insertOptions{position:fixed;inset:auto;margin:0;width:min(210px,calc(100vw - 16px));padding:4px;overflow-y:auto;border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:var(--surface);color:var(--text);box-shadow:0 8px 20px #1f2a3730}
+.insertOptions:popover-open{display:grid;gap:4px}
+.insertOptions button{justify-content:flex-start}
+.insertOptions .msg{margin:0;padding:4px 6px}
 main{display:grid;grid-template-columns:var(--slide-column,0px) minmax(0,1fr) var(--inspector-column,var(--panel));grid-template-areas:"slides preview inspector";min-height:0;position:relative}
 main[data-slides-open]{--slide-column:var(--slides)}
 main[data-slides-folded]{--slide-column:var(--folded-panel)}
@@ -382,13 +386,11 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  /* Keep room for the zoom controls when the inspector and insertion tools are visible. */
  .editorToolbar{padding-inline:8px;gap:4px 8px}
  .insertTools{padding-left:8px;gap:4px;min-width:0;flex-wrap:wrap}
- .insertTools>span[aria-hidden]{display:none}
- .insertTools button{width:34px;padding:0;flex:none}
- .insertTools .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
 @media (max-width:980px){header nav .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}header nav .seg .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}header nav button:not(.primary){padding:0 7px}.seg .segLabel{display:none}.file{max-width:170px}}
 /* Narrow: the inspector becomes a bottom sheet so the preview and the selection stay visible together. */
 @media (max-width:860px){
+ .editorToolbar .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  header{flex-wrap:wrap;padding:6px 8px}
  header nav{flex-wrap:wrap;width:100%;gap:4px}
  .file{flex:1 1 120px;max-width:none}
@@ -438,7 +440,6 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  main[data-slides-open] #stageWrap:not(:fullscreen) #pageNumber{min-width:62px}
 }
 @media (max-width:480px){
- .editorToolbar .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  .editorToolbar button{min-width:32px}
 }
 /* Startup: PDF editor-inspired drop card, using this editor's existing palette. */
@@ -617,18 +618,26 @@ SOFTWARE.
 <div class="editorToolbar" inert role="group" aria-label="編集と表示の操作">
  <button id="slidesToggle" class="ghost" type="button" aria-expanded="false" aria-controls="slideRail" disabled><svg class="ic" aria-hidden="true"><use href="#i-sidebar"/></svg><span class="toolbarLabel">スライド一覧</span></button>
  <div class="insertTools" role="group" aria-label="挿入">
-  <span aria-hidden="true">挿入</span>
-  <button id="addParagraph" type="button" title="選択した段落の直後に追加" aria-haspopup="dialog" disabled><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg><span class="toolbarLabel">段落を追加</span></button>
-  <button id="imageInsertPick" type="button" title="選択した段落の直後に画像を挿入" aria-describedby="imageInsertHint" disabled><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span class="toolbarLabel">画像を挿入</span></button>
-  <span id="imageInsertHint" class="sr">選択箇所を含む段落の直後に挿入（PNG・JPEG・WebP）</span>
+  <button id="addTextMenuButton" type="button" popovertarget="addTextOptions" disabled><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章を追加<span class="insertCaret" aria-hidden="true"></span></button>
+  <div id="addTextOptions" class="insertOptions" popover aria-label="文章の追加方法" role="group">
+   <button id="addParagraph" type="button" aria-haspopup="dialog" disabled>段落の直後</button>
+   <button id="textPlacementPick" type="button" aria-pressed="false" disabled>範囲を指定して配置</button>
+   <p id="addTextHint" class="msg" hidden>段落の直後に追加するには、対応する段落を選んでください。</p>
+  </div>
+  <button id="addImageMenuButton" type="button" popovertarget="addImageOptions" disabled><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を追加<span class="insertCaret" aria-hidden="true"></span></button>
+  <div id="addImageOptions" class="insertOptions" popover aria-label="画像の追加方法" role="group">
+   <button id="imageInsertPick" type="button" aria-describedby="imageInsertHint" disabled>段落の直後</button>
+   <button id="imagePlacementPick" type="button" aria-describedby="imageFormatHint" aria-pressed="false" disabled>範囲を指定して配置</button>
+   <span id="imageInsertHint" class="sr">選択箇所を含む段落の直後に挿入（PNG・JPEG・WebP）</span>
+   <span id="imageFormatHint" class="sr">対応画像形式はPNG・JPEG・WebPです。</span>
+   <p id="addImageHint" class="msg" hidden>段落の直後に追加するには、対応する段落を選んでください。</p>
+  </div>
   <input id="imageInsertFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
-  <button id="imagePlacementPick" type="button" title="スライド上でドラッグした範囲に画像を挿入" aria-label="画像を範囲指定" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg><span class="toolbarLabel">画像を範囲指定</span></button>
-  <button id="textPlacementPick" type="button" title="スライド上でドラッグした範囲にテキストを追加" aria-label="テキストを範囲指定" aria-pressed="false" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M8 8h8m-4 0v8"/></svg><span class="toolbarLabel">テキストを範囲指定</span></button>
-  <button id="spaceFlowPick" type="button" title="選択した段落の直後に空白を追加（ドラッグで寸法指定）" aria-label="段落の後に空白" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space-flow"/></svg><span class="toolbarLabel">段落の後に空白</span></button>
-  <button id="spaceSelectNext" type="button" title="プレビューに見えているスペースを順番に選択（重複していても選択可能）" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">次のスペース</span></button>
   <input id="imagePlacementFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
+  <button id="spaceFlowPick" type="button" title="選択した段落の直後に空白を追加（ドラッグで寸法指定）" aria-pressed="false" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-space-flow"/></svg>段落の後に空白</button>
  </div>
  <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
+ <button id="spaceSelectNext" type="button" title="プレビューに見えているスペースを順番に選択（重複していても選択可能）" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">次のスペース</span></button>
  <button id="fullscreenOpen" class="ghost" type="button" aria-controls="stageWrap" title="全画面プレビューで資料の見た目を確認（参考表示）"><svg class="ic" aria-hidden="true"><use href="#i-fullscreen"/></svg><span class="toolbarLabel">全画面プレビュー</span></button>
 </div>
 <main inert>
@@ -825,10 +834,10 @@ SOFTWARE.
    <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>右の編集パネルで内容を変更します。文章はリアルタイム更新を利用でき、それ以外の入力は必要に応じて［反映］を押します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>段落を選んで［段落を追加］を押すと、その直後に文章を追加できます。［テキストを範囲指定］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
-   <ul><li>段落を選んで［画像を挿入］を押すと、その直後に画像を挿入できます。［画像を範囲指定］では画像ファイルを選び、ページ上で枠をドラッグします。PNG・JPEG・WebPに対応します。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
+   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
   </section>
   <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
    <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>スライド一覧と編集パネルの矢印ボタンで、それぞれ独立して折りたたみ・展開できます。折りたたんだ側の端に展開ボタンが残り、編集中の選択や未反映の入力は保持されます。狭い画面では編集パネルの操作ボタンは下部に表示されます。</li><li>対応する表ではセルの文章や罫線、行・列、表の大きさを編集できます。編集パネルに表示される操作を利用してください。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
@@ -2740,8 +2749,8 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   $('imageInsertStatus').hidden=!imageInsertScope();
   $('imageInsertPick').disabled=imageInsertBlocked();
   if(imagePlacement&&imagePlacementBlocked())endImagePlacement();
-  syncImagePlacementButton();
   $('addParagraph').disabled=paragraphInsertBlocked();
+  syncImagePlacementButton();
  }
  function clearImageInsert(){imageInsertRequest=null;syncSaveButton();endImagePlacement();$('imageInsertStatus').textContent=''}
  function cancelImageRead(){
@@ -2955,9 +2964,21 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
    ['spaceFlowPick','space','flow']]){
     const button=$(id),active=imagePlacement?.kind===kind&&imagePlacement.space===mode;
     const flow=mode==='flow',scope=!flow||!!selected?.paragraphInsertAllowed;
+    if(flow)button.hidden=(!scope||trusted)&&!active;
     button.disabled=!active&&(!scope||imagePlacementBlocked()||kind!=='image'&&imageReadInProgress());
     button.setAttribute('aria-pressed',String(active));
    }
+   syncInsertMenu('Text','addParagraph','textPlacementPick',selected?.paragraphInsertAllowed,'text');
+   syncInsertMenu('Image','imageInsertPick','imagePlacementPick',imageInsertScope(),'image');
+ }
+ function syncInsertMenu(type,afterId,rangeId,hasParagraph,kind){
+  const trigger=$('add'+type+'MenuButton'), menu=$('add'+type+'Options');
+  const rangeButton=$(rangeId),placing=imagePlacement?.kind===kind;
+  trigger.disabled=$(afterId).disabled&&rangeButton.disabled;
+  trigger.toggleAttribute('data-placing',placing);
+  rangeButton.textContent=placing?'範囲指定を取り消す':'範囲を指定して配置';
+  $('add'+type+'Hint').hidden=!!hasParagraph;
+  if(trigger.disabled)menu.hidePopover();
  }
  function currentImagePlacement(request){
   return imagePlacement===request&&request.before===source&&request.session===session&&request.loadEpoch===loadEpoch&&
@@ -4276,6 +4297,10 @@ let insertionTarget=null,lastGuide='';
      if(mode==='edit'&&e.isTrusted&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&pageKeys.has(e.key))suppress(e);
     },capture);
    }
+   // The parent popover cannot observe pointer events within this document.
+   if(!trustedPreview)window.addEventListener('pointerdown',e=>{
+    if(e.isTrusted&&e.isPrimary&&e.button===0&&!referencePreview)send('preview-pointer');
+   },true);
    document.addEventListener('click',e=>{
     if(!e.isTrusted)return;
     const first=lastDirectClick;lastDirectClick=directDoubleClick=null;
@@ -5474,6 +5499,11 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
  window.addEventListener('message',e=>{
   const d=e.data;
   if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
+  if(d.kind==='preview-pointer'){
+   if(!trusted&&ready&&!editingBlocked()&&d.revision===pageRevision)
+    document.querySelector('.insertOptions:popover-open')?.hidePopover();
+   return;
+  }
   if(d.kind==='page-delete-checked'){
    if(pending?.kind==='page-delete'&&d.seq===pending.seq&&d.revision===pending.revision)pending.checked(d.markup);
    return;
@@ -6809,6 +6839,23 @@ $('panelClose').onclick=()=>setPanel(false,'panelTab');
 $('panelTab').onclick=()=>setPanel(true,'panelClose');
 $('codeToggle').onclick=()=>{$('codePanel').open=!$('codePanel').open};
 $('codePanel').addEventListener('toggle',syncLayout);
+for(const type of ['Text','Image']){
+ const trigger=$('add'+type+'MenuButton'),menu=$('add'+type+'Options');
+ function positionInsertOptions(){
+  const {left,top,bottom}=trigger.getBoundingClientRect();
+  const {clientWidth,clientHeight}=document.documentElement;
+  const menuWidth=Math.min(210,clientWidth-16);
+  const below=clientHeight-bottom-12,above=top-12;
+  const openAbove=menu.scrollHeight+menu.offsetHeight-menu.clientHeight>below&&above>below;
+  menu.style.left=Math.max(8,Math.min(left,clientWidth-menuWidth-8))+'px';
+  menu.style.top=openAbove?'auto':bottom+4+'px';
+  menu.style.bottom=openAbove?clientHeight-top+4+'px':'auto';
+  menu.style.maxHeight=Math.max(0,openAbove?above:below)+'px';
+ }
+ menu.addEventListener('toggle',e=>{if(e.newState==='open')positionInsertOptions()});
+ menu.addEventListener('click',e=>{if(e.target.closest('button'))menu.hidePopover()},true);
+ addEventListener('resize',()=>{if(menu.matches(':popover-open'))positionInsertOptions()});
+}
 const moreButton=$('moreButton'),moreMenu=$('moreMenu');let morePress=false;
 // Keeps the menu inside the window: shifts it left when the button sits near the right edge (narrow layouts).
 function placeMore(){moreMenu.style.left='';const r=moreMenu.getBoundingClientRect(),over=r.right-(document.documentElement.clientWidth-8);if(over>0)moreMenu.style.left=Math.round(-Math.min(over,r.left-8))+'px'}
@@ -6837,7 +6884,7 @@ document.addEventListener('keydown',e=>{
   if(action&&action!=='close')e.preventDefault();
   handleReferenceShortcut(action);return;
  }
- if(e.isTrusted&&e.key==='Escape'&&imagePlacement&&!document.querySelector('dialog[open]')){
+ if(e.isTrusted&&e.key==='Escape'&&imagePlacement&&!document.querySelector('dialog[open],.insertOptions:popover-open')){
   e.preventDefault();endImagePlacement(imagePlacement.label+'の範囲指定を取り消しました。');return;
  }
  if(e.isTrusted&&e.key==='Delete'&&!e.repeat&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&
