@@ -6,7 +6,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-const HTML_LIMIT = 20 * 1024 * 1024;
+const HTML_LIMIT = 30 * 1024 * 1024;
 const root = path.resolve(__dirname, '..');
 const app = process.env.QA_APP || path.join(root, 'html-presentation-editor.html');
 const fixture = path.join(__dirname, 'fixtures', 'ui-regression.html');
@@ -28,18 +28,44 @@ const field = (p, id) => p.locator('#' + id);
 async function click(page, id) {
   const target = field(page, id);
   if (id !== 'pagePrev' && id !== 'pageNext') return target.click();
-  // After the page controls appear, the preview frame's pointer routing can
-  // still reflect the previous layout. Confirm the real pointer reaches the button.
-  const point = await until(async () => {
-    assert.equal(await target.isEnabled(), true);
-    const box = await target.boundingBox();
-    assert.ok(box, id + ' is hidden');
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
-    assert.ok(await target.evaluate(el => el.matches(':hover')), 'Pointer did not reach ' + id);
-    return { x, y };
+  return clickStableNavigation(page,target,id);
+}
+async function clickStableNavigation(page,target,id){
+  await target.scrollIntoViewIfNeeded();
+  // Reopening a document can change the slide rail, auto-fit zoom and stage
+  // geometry asynchronously. A single :hover check can reflect an old frame.
+  // Wait for a stable hit target before a single real mouse press/release.
+  const snapshot = () => target.evaluate(el => {
+    const rect = node => {
+      const r = node.getBoundingClientRect();
+      return [r.x, r.y, r.width, r.height];
+    };
+    const button = rect(el), x = button[0] + button[2] / 2, y = button[1] + button[3] / 2;
+    const hit = document.elementFromPoint(x, y);
+    const blocker=hit?.closest('#slideRail,#inspector,#stage,#codePanel,#slideFoldRail')||hit;
+    return { button, stage: rect(document.getElementById('stage')),
+      preview: rect(document.getElementById('preview')),
+      enabled: !el.disabled && el.getAttribute('aria-disabled')!=='true', hit: hit === el || el.contains(hit), hovered: el.matches(':hover'),
+      hitTarget: blocker ? blocker.localName+(blocker.id?'#'+blocker.id:'') : null, x, y };
   });
-  await page.mouse.click(point.x, point.y);
+  const paint = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await until(async () => {
+    const before = await snapshot();
+    assert.ok(before.enabled && before.hit && before.button[2] > 0 && before.button[3] > 0,
+      id + ' is not a reachable button: ' + JSON.stringify(before));
+    await page.mouse.move(before.x, before.y);
+    await paint();
+    const after = await snapshot();
+    assert.deepEqual(after.button, before.button, id + ' moved during layout');
+    assert.deepEqual(after.stage, before.stage, 'Stage moved during layout');
+    assert.deepEqual(after.preview, before.preview, 'Preview moved during layout');
+    assert.ok(after.enabled && after.hit && after.hovered, 'Pointer did not reach ' + id + ': ' + JSON.stringify(after));
+  });
+  // Do not send a second pointer move with mouse.click: it could target a
+  // different layer. Never retry the actual click or skip the page assertion.
+  await page.mouse.down();
+  await page.mouse.up();
 }
 // Issue #11: "原本に戻す" moved into the toolbar's "その他" menu. Open the menu first, then press it.
 const clickReset = async (p) => { if (await field(p, 'moreMenu').isHidden()) await click(p, 'moreButton'); await click(p, 'reset'); };
@@ -73,14 +99,30 @@ async function screenshot(page, name) {
   }
 }
 
+// A ready message comes from the document bridge, not the browser compositor.
+ // For successful loads, also wait for the host viewport and zoom to settle.
+async function settledLoad(page) {
+  await ready(page);
+  const snapshot=()=>page.evaluate(()=>{
+    const frame=document.getElementById('preview'),stage=document.getElementById('stage');
+    const rect=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
+    return {session,ready:ready&&!pageRequest&&!pending,frame:rect(frame),stage:rect(stage),zoom};
+  });
+  await until(async()=>{
+    const before=await snapshot();
+    assert.ok(before.ready&&before.session&&before.frame[2]>0&&before.frame[3]>0,JSON.stringify(before));
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.deepEqual(await snapshot(),before,'Preview layout changed after ready');
+  });
+}
 async function openFile(page, file = fixture, expectOpen = true) {
   const chooser = page.waitForEvent('filechooser');
-  await click(page, 'open');
+  await click(page, await field(page,'startup').isVisible() ? 'startupChoose' : 'open');
   await (await chooser).setFiles(file);
   if (expectOpen) {
     const name = typeof file === 'string' ? path.basename(file) : file.name;
     await until(async () => assert.equal(await field(page, 'fileName').innerText(), name));
-    await ready(page);
+    await settledLoad(page);
   }
 }
 
@@ -88,7 +130,7 @@ function loadPayload(page, name, buffer, expectOpen = true) {
   return openFile(page, { name, mimeType: 'text/html', buffer: Buffer.from(buffer) }, expectOpen);
 }
 
-// The start-up sample is already named sample.html, so the legacy copy gets its own name: openFile() waits for the
+// The explicitly opened sample is named sample.html, so the legacy copy gets its own name: openFile() waits for the
 // shown file name to change, which would otherwise pass before the legacy sample is loaded.
 async function openLegacySample(page) {
   const text = await fs.readFile(legacySample, 'utf8');
@@ -101,7 +143,7 @@ async function paste(page, content) {
   await field(page, 'pasteSource').fill(content);
   await click(page, 'pasteLoad');
   assert.equal(await field(page, 'pasteDialog').isVisible(), false);
-  await ready(page);
+  await settledLoad(page);
 }
 
 async function pick(page, selector, expected) {
@@ -278,10 +320,28 @@ test('175 オフラインヘルプ・未反映の文章と選択・履歴の維�
 
 test('01 初期画面・ファイル選択・ドラッグ＆ドロップ', async (page) => {
   assert.equal(await field(page, 'preview').getAttribute('sandbox'), 'allow-scripts');
-  assert.equal(await field(page, 'fileName').innerText(), 'sample.html');
-  assert.equal(await field(page, 'live').isChecked(), true);
-  await screenshot(page, '01-initial');
+  assert.equal(await field(page,'startup').isVisible(),true);
+  assert.equal(await field(page,'preview').isVisible(),false);
+  assert.equal(await field(page,'preview').getAttribute('srcdoc'),null);
+  assert.equal(await source(page),'');
+  assert.equal(await field(page,'save').isDisabled(),true);
+  assert.equal(await field(page,'startupLimits').innerText(),'対応形式：HTML（推奨20 MiB以下）');
+  await screenshot(page,'01-initial');
+  const chooser=page.waitForEvent('filechooser');
+  await click(page,'startupChoose');
+  await (await chooser).setFiles([]);
+  assert.equal(await field(page,'startup').isVisible(),true);
+  await loadPayload(page,'wrong.pdf','not HTML',false);
+  await status(page,'status',/HTMLファイルを選択/);
+  await loadPayload(page,'invalid.html',Buffer.from([0xff]),false);
+  await status(page,'status',/読み込みできません/);
+  await loadPayload(page,'external.html',html('<img src="https://example.invalid/a.png">'),false);
+  await status(page,'status',/外部・相対URL/);
+  assert.equal(await field(page,'startup').isVisible(),true);
+  assert.equal(await source(page),'');
   await openFile(page);
+  assert.equal(await field(page,'startup').isVisible(),false);
+  assert.equal(await field(page,'live').isChecked(),true);
   const raw = await fs.readFile(fixture, 'utf8');
   assert.equal(await source(page), raw);
   assert.equal(await preview(page).locator('section.page').count(), 3);
@@ -719,7 +779,7 @@ test('16 無効入力・外部参照拒否・埋め込み画像', async (page) =
   await loadPayload(page, 'invalid.html', Buffer.from([0xff, 0x00]), false);
   await status(page, 'status', /読み込みできません/);
   await loadPayload(page, 'too-large.html', Buffer.alloc(HTML_LIMIT + 1, 65), false);
-  await status(page, 'status', /上限は20MiB/);
+  await status(page, 'status', /上限は30MiB/);
   assert.equal(await source(page), raw);
   const data = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   await loadPayload(page, 'embedded.html', html('<img src="' + data + '" alt="埋め込み画像">'));
@@ -1262,7 +1322,8 @@ test('31 画像の差し替え・比率を維持した幅と高さ・保存と�
     tag + '</figure><div class=tall><img alt="隣" src="' + originalImage + '"></div>').replace(/\n/g, '\r\n');
   await loadPayload(page, 'images.html', Buffer.from(raw));
   const target = preview(page).locator('#mainImage');
-  await target.click();
+  await target.evaluate(el=>el.decode());
+  await clickPreviewPoint(page, '#mainImage', Number(await field(page,'zoomLevel').inputValue()));
   await status(page, 'selKindText', /画像/);
   await chooseImage(page, replacement, 'replacement.png');
   await field(page, 'imageSize').fill('150');
@@ -1306,7 +1367,7 @@ test('32 画像形式・デコード' + (smoke ? '' : '・埋め込み後の容�
     [Buffer.from('<svg/>'), /PNG・JPEG・WebP/],
     [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), /デコードできません/],
   ];
-  if (!smoke) badFiles.push([Buffer.alloc(Math.ceil(HTML_LIMIT * 3 / 4)), /20MiB/]);
+  if (!smoke) badFiles.push([Buffer.alloc(Math.ceil(HTML_LIMIT * 3 / 4)), /30MiB/]);
   for (const [buffer, warning] of badFiles) {
     await field(page, 'imageFile').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer });
     await click(page, 'imageApply');
@@ -1336,7 +1397,7 @@ test('32 画像形式・デコード' + (smoke ? '' : '・埋め込み後の容�
   await status(page, 'selKindText', /画像/);
   await chooseImage(page, await imageData(page, 'image/jpeg', 500, 500), 'large.jpg');
   await click(page, 'imageApply');
-  await status(page, 'imageStatus', /20MiB/);
+  await status(page, 'imageStatus', /30MiB/);
   assert.equal(await source(page), nearLimit);
   assert.equal(await field(page, 'undo').isDisabled(), true);
 });
@@ -2803,15 +2864,37 @@ async function framePoint(page, selector, zoom, scroll = false) {
 async function clickPreviewPoint(page, selector, zoom = 1) {
   const target = preview(page).locator(selector);
   await target.scrollIntoViewIfNeeded();
-  // The iframe can report ready before the browser routes pointer input to
-  // its final position. Check the hit at the actual preview scale before pressing.
-  const point = await until(async () => {
-    const { x, y } = await framePoint(page, selector, zoom);
-    await page.mouse.move(x, y);
-    assert.ok(await target.evaluate(el => el.matches(':hover')), 'Pointer did not reach ' + selector);
-    return { x, y };
+  // Verify both sides of the iframe boundary and wait for stable geometry.
+  // Only pre-click checks are retried; the real click is sent exactly once.
+  const snapshot=async()=>{
+    const inner=await target.evaluate(el=>{
+      const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      const hit=document.elementFromPoint(x,y);
+      return {rect:[r.left,r.top,r.width,r.height],x,y,hit:hit===el||el.contains(hit),
+        hovered:el.matches(':hover'),hitTarget:hit?hit.localName+(hit.id?'#'+hit.id:''):null};
+    });
+    const outer=await field(page,'preview').evaluate((el,{inner,zoom})=>{
+      const r=el.getBoundingClientRect(),x=r.left+inner.x*zoom,y=r.top+inner.y*zoom;
+      const hit=document.elementFromPoint(x,y);
+      return {rect:[r.left,r.top,r.width,r.height],x,y,hit:hit===el,scale:el.clientWidth?r.width/el.clientWidth:0,
+        hitTarget:hit?hit.localName+(hit.id?'#'+hit.id:''):null};
+    },{inner,zoom});
+    return {inner,outer};
+  };
+  await until(async()=>{
+    const before=await snapshot();
+    assert.ok(before.inner.hit&&before.outer.hit&&Math.abs(before.outer.scale-zoom)<.01,
+      'Preview target is not reachable: '+selector+' '+JSON.stringify(before));
+    await page.mouse.move(before.outer.x,before.outer.y);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const after=await snapshot();
+    assert.deepEqual(after.inner.rect,before.inner.rect,'Document target moved: '+selector);
+    assert.deepEqual(after.outer.rect,before.outer.rect,'Preview moved: '+selector);
+    assert.ok(after.inner.hit&&after.outer.hit&&after.inner.hovered&&Math.abs(after.outer.scale-zoom)<.01,
+      'Pointer did not reach '+selector+': '+JSON.stringify(after));
   });
-  await page.mouse.click(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.up();
 }
 
 async function selectResizeTable(page, zoom = 1, cell = '#resizeCell', expected = '表の値') {
@@ -3710,7 +3793,7 @@ test('83 CSS参照の拒否・箇所とファイル／貼り付け／コード�
   await history(page, 1, 0);
 });
 
-test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と履歴', async (page, tmp) => {
+test('84 大容量画像付き資料・30MiB境界・容量超過時の原本と履歴', async (page, tmp) => {
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 800; canvas.height = 800;
@@ -3726,6 +3809,18 @@ test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と
   const deck = html('<style>#photo{width:60px;height:60px;background-image:url(' + png +
     ')}</style><h1 id="heading">編集前</h1><div id="photo"></div><table><tr><td id="cell"></td></tr></table>');
   assert.ok(Buffer.byteLength(deck) > 2 * 1024 * 1024);
+  const recommended=20*1024*1024;
+  const atRecommended=deck+'<!--'+'a'.repeat(recommended-Buffer.byteLength(deck)-7)+'-->';
+  assert.equal(Buffer.byteLength(atRecommended),recommended);
+  for(const [name,raw] of [['recommended.html',atRecommended],['recommended-over.html',atRecommended+' ']]){
+    await loadPayload(page,name,raw);
+    assert.equal((await source(page)).length,raw.length);
+    await history(page,0,0);
+  }
+  // Reset the renderer before measuring the 30MiB case, so the baseline is not a 20MiB document.
+  await page.reload();
+  await click(page,'startupSample');
+  await ready(page);
   const padding = HTML_LIMIT - Buffer.byteLength(deck) - 7;
   const exact = deck + '<!--' + 'あ'.repeat(Math.floor(padding / 3)) + 'a'.repeat(padding % 3) + '-->';
   const over = exact + 'a';
@@ -3749,7 +3844,7 @@ test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と
   await manualMode(page);
   await field(page,'value').fill('編集前超過');
   await click(page,'apply');
-  await status(page,'status', /変更後.*20MiB/);
+  await status(page,'status', /変更後.*30MiB/);
   assert.equal(await field(page,'undo').isDisabled(),true);
   await field(page,'value').fill('済');
   start = Date.now();
@@ -3775,7 +3870,7 @@ test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と
   const historySize = await page.evaluate(() => editHistory.state().bytes);
   assert.ok(historySize > 0 && historySize < 4096);
   await openFile(page,tooLarge,false);
-  await status(page,'status', /上限は20MiB/);
+  await status(page,'status', /上限は30MiB/);
   await history(page,2,0);
   await click(page,'paste');
   // Assign in-page to avoid timing the automation protocol's large synthetic clipboard operation.
@@ -3786,7 +3881,7 @@ test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と
   },{id,value});
   await setTextarea('pasteSource',over);
   await click(page,'pasteLoad');
-  await status(page,'pasteError', /上限は20MiB/);
+  await status(page,'pasteError', /上限は30MiB/);
   await setTextarea('pasteSource','\x60\x60\x60'+'html\n'+exact+'\n'+'\x60\x60\x60');
   await Promise.all([answer(page,true,/破棄/),click(page,'pasteLoad')]);
   await ready(page);
@@ -3795,7 +3890,7 @@ test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と
   await field(page,'codeLive').uncheck();
   await setTextarea('code',over);
   await click(page,'codeApply');
-  await status(page,'codeStatus', /上限は20MiB/);
+  await status(page,'codeStatus', /上限は30MiB/);
   assert.equal(await field(page,'undo').isDisabled(),true);
   const boundaryEdit = exact.replace('編集前','更新済');
   await setTextarea('code',boundaryEdit);
@@ -3803,7 +3898,7 @@ test('84 大容量画像付き資料・20MiB境界・容量超過時の原本と
   await status(page,'codeStatus', /コードを反映しました/);
   await history(page,1,0);
   assert.deepEqual(await download(page,'pasted_編集済.html'),Buffer.from(boundaryEdit));
-  console.log('  20MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
+  console.log('  30MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
 });
 
 // Issue #17: deliberately omit document wrappers; never use an actual business document.
@@ -4003,7 +4098,7 @@ test('88 省略HTMLの安全性・JS切替・境界', async (page) => {
   await loadPayload(page,'optional-limit.html',large);
   assert.equal((await source(page)).length,large.length);
   await loadPayload(page,'optional-over.html',large+'a',false);
-  await status(page,'status',/上限は20MiB/);
+  await status(page,'status',/上限は30MiB/);
   assert.equal(await source(page),large);
   await history(page,0,0);
 });
@@ -4468,7 +4563,7 @@ test(`97 画像挿入のキャンセル・無効画像${smoke ? '' : '・容量�
     await loadPayload(page, 'insert-limit.html', nearLimit);
     await pick(page, '#first', '挿入候補');
     await chooseInsertedImage(page, bytes);
-    await status(page, 'imageInsertStatus', /20MiB/);
+    await status(page, 'imageInsertStatus', /30MiB/);
     assert.equal(await source(page), nearLimit);
     await history(page, 0, 0);
     await paste(page, raw);
@@ -4877,10 +4972,10 @@ test('104 スライド一覧の描画・移動・開閉と未反映入力の保�
   await manualMode(page);
   await pick(page, '#body1', '本文 2');
   await field(page, 'value').fill('未反映');
-  await Promise.all([answer(page, false, /未反映|反映していない/), cards.nth(2).click()]);
+  await Promise.all([answer(page, false, /未反映|反映していない/), clickStableNavigation(page,cards.nth(2),'slide 3')]);
   await staticPage(page, 2, 14);
   assert.equal(await field(page, 'value').inputValue(), '未反映');
-  await Promise.all([answer(page, true, /未反映|反映していない/), cards.nth(2).click()]);
+  await Promise.all([answer(page, true, /未反映|反映していない/), clickStableNavigation(page,cards.nth(2),'slide 3')]);
   await staticPage(page, 3, 14);
   await click(page, 'slidesClose');
   assert.equal(await field(page, 'slideRail').isVisible(), false);
@@ -4931,7 +5026,7 @@ test('105 挿入ガイド・段落の追加・上部からの画像挿入・履�
   await loadPayload(page, 'insert-tools.html', raw);
   await staticPage(page, 1, 3);
   assert.equal(await field(page, 'addParagraph').isDisabled(), true);
-  await page.locator('#slideList button').nth(1).click();
+  await clickStableNavigation(page,page.locator('#slideList button').nth(1),'slide 2');
   await staticPage(page, 2, 3);
   await field(page, 'zoomLevel').selectOption('0.75');
   await clickPreviewPoint(page, '#insertAfter', 0.75);
@@ -5471,7 +5566,7 @@ clipboardTest('119 容量超過で画像を貼り付けられない場合にHTML
   await pick(page, '#anchor', '挿入位置');
   await copyImageToClipboard(page, 40, 20);
   await page.keyboard.press('Control+v');
-  await status(page, 'status', /20MiB/);
+  await status(page, 'status', /30MiB/);
   assert.equal(await source(page), nearLimit);
   assert.equal(await preview(page).locator('img').count(), 0);
   await history(page, 0, 0);
@@ -7990,6 +8085,8 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
   assert.doesNotMatch(saved.toString('utf8'),/data-hpe-|hpe-text-move/);
   await Promise.all([answer(page,true,/破棄/),loadPayload(page,'text-reopened.html',saved)]);
   await staticPage(page,1,3);
+  assert.equal(await source(page),saved.toString('utf8'));
+  await history(page,0,0);
   await click(page,'pageNext');
   await staticPage(page,2,3);
   await assertMoved(box,initial,70,60,0.5);
@@ -8173,7 +8270,7 @@ test('171 静的ページの削除・初期表示・履歴と1枚の再読み込
   const raw=deletionDeck([first,middle,last],'<a href="#first">残すリンク</a>');
   await loadPayload(page,'slide-delete.html',raw);
   await staticPage(page,1,3);
-  await page.locator('#slideList button').nth(1).click();
+  await clickStableNavigation(page,page.locator('#slideList button').nth(1),'slide 2');
   await staticPage(page,2,3);
   const retainedRect=await preview(page).locator('#middle').boundingBox();
   assert.ok(retainedRect?.width);
@@ -8581,9 +8678,107 @@ test('177 左右パネルの独立した折りたたみ・展開と入力保持'
 });
 
 
+test('178 初期画面のドロップ・サンプル・貼付・読み込み中の操作抑止', async page=>{
+  const checkEmpty=async()=>{
+    assert.equal(await field(page,'startup').isVisible(),true);
+    assert.equal(await source(page),'');
+    assert.equal(await field(page,'preview').getAttribute('srcdoc'),null);
+    assert.equal(await field(page,'save').isDisabled(),true);
+    assert.equal(await page.evaluate(()=>document.querySelector('main').inert),true);
+    // Capture the real viewport at srcdoc assignment, not just after ready.
+    // The previous implementation mounted srcdoc into a display:none main.
+    await page.evaluate(()=>{
+      const iframe=document.getElementById('preview');
+      const native=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'srcdoc');
+      window.qaStartupViewport=null;
+      Object.defineProperty(iframe,'srcdoc',{configurable:true,get(){return native.get.call(this)},set(value){
+        window.qaStartupViewport={width:this.clientWidth,height:this.clientHeight,
+          unloaded:document.body.hasAttribute('data-unloaded'),inert:document.querySelector('main').inert};
+        if(window.qaRejectStartup){window.qaRejectStartup=false;throw Error('QA preview failure')}
+        native.set.call(this,value);
+      }});
+    });
+  };
+  const checkViewport=async()=>{
+    const result=await page.evaluate(()=>window.qaStartupViewport);
+    assert.ok(result&&result.width>0&&result.height>0,JSON.stringify(result));
+    assert.equal(result.unloaded,false);
+    assert.equal(result.inert,false);
+  };
+  await checkEmpty();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await reachable(page,'startupChoose'),true);
+  assert.equal(await reachable(page,'startupSample'),true);
+  await click(page,'helpOpen');assert.equal(await field(page,'helpDialog').isVisible(),true);
+  await click(page,'helpClose');await checkEmpty();
+  let downloaded=false;page.on('download',()=>{downloaded=true});
+  await page.keyboard.press('Control+s');await page.keyboard.press('Control+z');
+  assert.equal(downloaded,false);await checkEmpty();
+  const dropFiles=async(names,content)=>{
+    const dt=await page.evaluateHandle(({names,content})=>{
+      const data=new DataTransfer();for(const name of names)data.items.add(new File([content],name));return data;
+    },{names,content});
+    try{
+      await field(page,'startupDrop').dispatchEvent('dragover',{dataTransfer:dt});
+      assert.match(await field(page,'startupDrop').getAttribute('class'),/over/);
+      await field(page,'startupDrop').dispatchEvent('drop',{dataTransfer:dt});
+    }finally{await dt.dispose()}
+  };
+  await dropFiles(['a.html','b.html'],html('<p>複数</p>'));
+  await status(page,'status',/1つ選択/);await checkEmpty();
+  await dropFiles(['wrong.txt'],'abc');await status(page,'status',/HTMLファイルを選択/);await checkEmpty();
+  const raw=staticDeck('<p id="t">ドロップ</p>','<style>.slide{display:none;width:680px;height:430px}.slide.on{display:block}</style>');
+  await page.evaluate(()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){return new Promise(resolve=>{window.qaResumeStartup=()=>resolve(read.call(this))})}});
+  await dropFiles(['dropped.htm'],raw);
+  await until(async()=>assert.equal(await field(page,'startupSample').isDisabled(),true));
+  assert.equal(await field(page,'startupChoose').isDisabled(),true);
+  assert.equal(await field(page,'paste').isDisabled(),true);
+  assert.equal(await field(page,'helpOpen').isDisabled(),true);await checkEmpty();
+  await page.evaluate(()=>window.qaResumeStartup());
+  await until(async()=>assert.equal(await source(page),raw));await ready(page);
+  await checkViewport();
+  assert.equal(await field(page,'startup').isVisible(),false);
+  assert.equal(await field(page,'save').isEnabled(),true);
+  assert.equal(await field(page,'helpOpen').isEnabled(),true);await history(page,0,0);
+  await staticPage(page,1,3);
+  // The viewport was narrowed after startup; the existing slide-list
+  // preference is expanded. Verify the overlap instead of closing the list
+  // to make the page-control test pass.
+  assert.equal(await field(page,'slideRail').isVisible(),true);
+  const reachableBesideRail=async(id)=>until(async()=>{
+    const button=await boxOf(page,id),rail=await boxOf(page,'slideRail');
+    assert.ok(button.x>=rail.right-0.5,'Page button overlaps slide rail: '+JSON.stringify({button,rail}));
+    assert.ok(button.right<=page.viewportSize().width+0.5,'Page button extends outside viewport');
+    assert.equal(await reachable(page,id),true,id+' is covered');
+  });
+  await reachableBesideRail('pageNext');
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await reachableBesideRail('pagePrev');
+  await click(page,'pagePrev');await staticPage(page,1,3);
+  await page.reload();await checkEmpty();
+  // A failure after revealing the editor must return to the empty view.
+  await page.evaluate(()=>{window.qaRejectStartup=true});
+  await click(page,'startupSample');await status(page,'status',/QA preview failure/);
+  await checkEmpty();
+  await click(page,'startupSample');await ready(page);await checkViewport();
+  await staticPage(page,1,4);
+  assert.equal(await field(page,'fileName').innerText(),'sample.html');
+  assert.equal(await field(page,'sampleBadge').isVisible(),true);await history(page,0,0);
+  await page.reload();await checkEmpty();
+  await click(page,'paste');await field(page,'pasteSource').fill('<p>断片</p>');await click(page,'pasteLoad');
+  await status(page,'pasteError',/自己完結したHTML資料/);
+  await click(page,'pasteCancel');await checkEmpty();
+  await paste(page,raw);await checkViewport();await staticPage(page,1,3);
+  assert.equal(await source(page),raw);await history(page,0,0);
+  await page.reload();await page.setViewportSize({width:1366,height:768});await checkEmpty();
+  await loadPayload(page,'first-open.html',raw);await checkViewport();await staticPage(page,1,3);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  assert.equal(await source(page),raw);await history(page,0,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
@@ -8659,7 +8854,10 @@ async function runCases(queue) {
           },true);
         });
         await page.goto(pathToFileURL(app).href, { timeout: 15000 });
-        await ready(page);
+        if(!/^(01|178) /.test(name)){
+          await click(page,'startupSample');
+          await settledLoad(page);
+        }
         await run(page, tmp);
         assert.deepEqual(errors, [], 'Uncaught page errors');
         assert.deepEqual(network, [], 'HTTP(S) requests');
