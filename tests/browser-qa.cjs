@@ -8640,6 +8640,25 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
     assert.equal(await field(page,'preview').getAttribute('srcdoc'),null);
     assert.equal(await field(page,'save').isDisabled(),true);
     assert.equal(await page.evaluate(()=>document.querySelector('main').inert),true);
+    // Capture the real viewport at srcdoc assignment, not just after ready.
+    // The previous implementation mounted srcdoc into a display:none main.
+    await page.evaluate(()=>{
+      const iframe=document.getElementById('preview');
+      const native=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'srcdoc');
+      window.qaStartupViewport=null;
+      Object.defineProperty(iframe,'srcdoc',{configurable:true,get(){return native.get.call(this)},set(value){
+        window.qaStartupViewport={width:this.clientWidth,height:this.clientHeight,
+          unloaded:document.body.hasAttribute('data-unloaded'),inert:document.querySelector('main').inert};
+        if(window.qaRejectStartup){window.qaRejectStartup=false;throw Error('QA preview failure')}
+        native.set.call(this,value);
+      }});
+    });
+  };
+  const checkViewport=async()=>{
+    const result=await page.evaluate(()=>window.qaStartupViewport);
+    assert.ok(result&&result.width>0&&result.height>0,JSON.stringify(result));
+    assert.equal(result.unloaded,false);
+    assert.equal(result.inert,false);
   };
   await checkEmpty();
   await page.setViewportSize({width:390,height:844});
@@ -8672,20 +8691,32 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   assert.equal(await field(page,'helpOpen').isDisabled(),true);await checkEmpty();
   await page.evaluate(()=>window.qaResumeStartup());
   await until(async()=>assert.equal(await source(page),raw));await ready(page);
+  await checkViewport();
   assert.equal(await field(page,'startup').isVisible(),false);
   assert.equal(await field(page,'save').isEnabled(),true);
   assert.equal(await field(page,'helpOpen').isEnabled(),true);await history(page,0,0);
   await staticPage(page,1,3);
   await click(page,'pageNext');await staticPage(page,2,3);
   await click(page,'pagePrev');await staticPage(page,1,3);
-  await page.reload();await checkEmpty();await click(page,'startupSample');await ready(page);
+  await page.reload();await checkEmpty();
+  // A failure after revealing the editor must return to the empty view.
+  await page.evaluate(()=>{window.qaRejectStartup=true});
+  await click(page,'startupSample');await status(page,'status',/QA preview failure/);
+  await checkEmpty();
+  await click(page,'startupSample');await ready(page);await checkViewport();
+  await staticPage(page,1,4);
   assert.equal(await field(page,'fileName').innerText(),'sample.html');
   assert.equal(await field(page,'sampleBadge').isVisible(),true);await history(page,0,0);
   await page.reload();await checkEmpty();
   await click(page,'paste');await field(page,'pasteSource').fill('<p>断片</p>');await click(page,'pasteLoad');
   await status(page,'pasteError',/自己完結したHTML資料/);
   await click(page,'pasteCancel');await checkEmpty();
-  await paste(page,raw);assert.equal(await source(page),raw);await history(page,0,0);
+  await paste(page,raw);await checkViewport();await staticPage(page,1,3);
+  assert.equal(await source(page),raw);await history(page,0,0);
+  await page.reload();await page.setViewportSize({width:1366,height:768});await checkEmpty();
+  await loadPayload(page,'first-open.html',raw);await checkViewport();await staticPage(page,1,3);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  assert.equal(await source(page),raw);await history(page,0,0);
 });
 
 async function main() {

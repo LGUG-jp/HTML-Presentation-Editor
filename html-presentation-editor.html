@@ -5276,7 +5276,17 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   doc.head.prepend(script);doc.head.prepend(meta);
   // A character reference can leave a CR in the parsed DOM. Keep it escaped
   // so reparsing srcdoc preserves the node and attribute values used at verification.
-  frame.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
+  const markup='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
+  // On the first load, the sandbox must have its real viewport before its
+  // DOMContentLoaded handler checks visible slide rectangles and CSS rules.
+  // Keep validation/model building above this transition so invalid input
+  // never opens the editor. A synchronous render failure rolls it back.
+  if(document.body.hasAttribute('data-unloaded')){
+   setStartupView(true);
+   layoutZoom();
+   if(!frame.clientWidth||!frame.clientHeight)throw Error('プレビューの表示領域を確保できません。ウィンドウを広げてください。');
+  }
+  frame.srcdoc=markup;
   return tableMarkup;
  }
 function clearSelection(msg){clearRangeFormat();cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;setMoveStatus();renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
@@ -5790,21 +5800,29 @@ function setStartupReading(reading){
  if(!hasDocument)$('paste').disabled=reading;
  $('helpOpen').disabled=reading&&!hasDocument;
 }
+function setStartupView(editing){
+ $('startup').hidden=editing;
+ document.body.toggleAttribute('data-unloaded',!editing);
+ document.querySelector('main').inert=!editing;
+ document.querySelector('.editorToolbar').inert=!editing;
+ if(editing)document.querySelector('footer').prepend($('status'));
+ else $('startupDrop').append($('status'));
+}
 function acceptInput(s,inputName){
  const first=!hasDocument;
  hasDocument=true;
  editHistory.clear();pageState=null;source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;
- // Reveal the editor only after the validated source has been prepared.
  try{render()}catch(err){
-  if(first){hasDocument=false;source=original=saved=name='';rendered=null;ready=false;session='';pageState=null;frame.removeAttribute('srcdoc');syncCode(true);$('source').textContent='';$('fileName').textContent='';syncSaveButton()}
+  if(first){
+   hasDocument=false;source=original=saved=name='';rendered=null;ready=false;session=attr='';pageState=pagePlan=pageWanted=null;
+   frame.removeAttribute('srcdoc');autoFit=null;docMetrics=null;
+   syncCode(true);$('source').textContent='';$('fileName').textContent='';
+   setStartupView(false);refreshEditState();syncSaveButton();
+   if(!document.querySelector('dialog[open]'))$('startupChoose').focus({preventScroll:true});
+  }
   throw err;
  }
  if(first){
-  document.querySelector('footer').prepend($('status'));
-  $('startup').hidden=true;
-  delete document.body.dataset.unloaded;
-  document.querySelector('main').inert=false;
-  document.querySelector('.editorToolbar').inert=false;
   syncSaveButton();
   if(!document.querySelector('dialog[open]'))$('stage').focus({preventScroll:true});
  }
