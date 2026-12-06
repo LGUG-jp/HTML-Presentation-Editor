@@ -8960,8 +8960,9 @@ test('181 既存の自由配置テキストボックスのリサイズ・数値�
   const raw=html('<style>body,p{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
     '#box{position:absolute;left:100px;top:90px;width:180px;height:110px;box-sizing:border-box;'+
     'font:20px/1.5 sans-serif;padding:6px;border:2px solid navy;overflow:hidden}'+
-    '#keep{position:absolute;left:450px;top:40px}</style><div class="page"><p id="box">テキストボックス</p><p id="keep">別の文章</p></div>');
+    '#keep{position:absolute;left:450px;top:40px}#clipped{position:absolute;left:320px;top:280px;width:180px;height:20px;font:20px/1.5 sans-serif;overflow:hidden}</style><div class="page"><p id="box">テキストボックス</p><p id="keep">別の文章</p><p id="clipped">既存の文章</p></div>');
   await paste(page,raw);
+  await field(page,'zoomLevel').selectOption('1');
   const box=preview(page).locator('#box'),keep=await moveBounds(preview(page).locator('#keep'));
   await clickPreviewPoint(page,'#box');
   await field(page,'textBoxPanel').waitFor({state:'visible'});
@@ -8985,16 +8986,42 @@ test('181 既存の自由配置テキストボックスのリサイズ・数値�
   assert.ok((await moveBounds(box))[3]<resized[3]);
   assert.equal(await box.textContent(),'テキストボックス');
   assert.deepEqual(await moveBounds(preview(page).locator('#keep')),keep);
-  const fitted=await source(page);
-  await click(page,'undo');await history(page,2,1);
-  assert.equal((await moveBounds(box))[3],resized[3]);
-  await click(page,'redo');await history(page,3,0);
+  const fitted=await source(page),fittedHeight=(await moveBounds(box))[3];
+  assert.equal(await box.evaluate(el=>el.computedStyleMap().get('height').toString()),'auto');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await click(page,'textBoxFit');
+  await history(page,3,0);
   assert.equal(await source(page),fitted);
+  // Width-only edits must not turn automatic height back into a fixed height.
+  await field(page,'textBoxWidth').fill('100');
+  await click(page,'textBoxApply');
+  await history(page,4,0);
+  assert.equal(await box.evaluate(el=>el.computedStyleMap().get('height').toString()),'auto');
+  assert.ok((await moveBounds(box))[3]>fittedHeight);
+  const wrapped=await source(page);
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await field(page,'textBoxHeight').fill('20');
+  await click(page,'textBoxApply');
+  await status(page,'status',/テキストボックスの変更を中止しました/);
+  await history(page,4,0);
+  assert.equal(await source(page),wrapped);
+  await click(page,'undo');await history(page,3,1);
+  assert.equal(await source(page),fitted);
+  await click(page,'redo');await history(page,4,0);
+  assert.equal(await source(page),wrapped);
+  // A pre-existing clipped box must still offer a way to repair its height.
+  await clickPreviewPoint(page,'#clipped');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await click(page,'textBoxFit');
+  await history(page,5,0);
+  const clipped=preview(page).locator('#clipped');
+  assert.equal(await clipped.evaluate(el=>el.computedStyleMap().get('height').toString()),'auto');
+  assert.ok((await moveBounds(clipped))[3]>20);
 });
 
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

@@ -682,7 +682,6 @@ SOFTWARE.
    <div class="inspHead"><h2 id="inspectorHeading">編集パネル</h2><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="panelClose" type="button" class="icon" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-controls="inspector" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
    <p id="moveStatus" class="msg" role="status" hidden></p>
-    
    <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><div class="emptyBody"><p id="emptyTitle">プレビューで直したい文字・画像・表をクリック</p><p id="emptyReason" class="msg" hidden></p><div class="row emptyActions"><button id="emptyOpen" type="button" hidden><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg>開く</button><button id="emptyPaste" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>貼り付け</button><button id="emptyOpenCode" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソースを開く</button><button id="emptyStopJs" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>JSを停止</button></div></div>
     <ol class="steps emptyHelp"><li><span>クリックすると、この欄に編集できる項目が出ます。</span></li><li><span>文字や値を入力します。入力中の欄は黄色になります。</span></li><li><span>［反映］を押すと資料が変わります。<small>［保存］で別のファイルをダウンロードできます。</small></span></li></ol>
     <div id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-dropin"/></svg><span>別の資料は、HTMLファイルをこの枠へドロップしても開けます。</span></div>
@@ -2071,7 +2070,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  function validTextBoxMetrics(box){
   return !!box&&['left','top','width','height','insetX','insetY'].every(k=>typeof box[k]==='number'&&Number.isFinite(box[k]))&&
    Math.abs(box.left)<=10000&&Math.abs(box.top)<=10000&&validResizeValue(box.width)&&validResizeValue(box.height)&&
-   box.insetX>=0&&box.insetY>=0&&box.width-box.insetX>=1&&box.height-box.insetY>=1;
+   box.insetX>=0&&box.insetY>=0&&box.width-box.insetX>=1&&box.height-box.insetY>=1&&typeof box.autoHeight==='boolean';
  }
  function displayTextBoxMetrics(box){
   $('textBoxPanel').hidden=!box;
@@ -2079,7 +2078,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   if(!box)return;
   const values=[box.left,box.top,box.width,box.height];
   textBoxFieldIds.forEach((id,i)=>{$(id).value=String(Math.round(values[i]*10000)/10000)});
-  $('textBoxStatus').textContent='ページ内の位置と枠の外寸です。';
+  $('textBoxStatus').textContent='左・上のCSS位置（余白を除く）と枠の外寸です。'+(box.autoHeight?' 高さは文章に合わせて自動調整中です。':'');
  }
  function commitTextBoxMetrics(grant,values){
   if(!grant?.textBox||!textBoxSelection(grant.target)||!validTextBoxMetrics(grant.textBox))throw Error('テキストボックスの寸法を確認できません。');
@@ -2087,13 +2086,18 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   if(![left,top,width].every(n=>typeof n==='number'&&Number.isFinite(n))||
    Math.abs(left)>10000||Math.abs(top)>10000||!validResizeValue(width)||width-before.insetX<1||
    (height!=='auto'&&(!validResizeValue(height)||height-before.insetY<1)))throw Error('位置・サイズの入力範囲を確認してください。');
-  if(['left','top','width','height'].every(k=>typeof values[k]==='number'&&Math.abs(values[k]-before[k])<1/32))return;
-  const change=patchTextBoxResize(source,grant.target,before,values);
+  const same=(a,b)=>typeof a==='number'&&typeof b==='number'&&Math.abs(a-b)<1/32;
+  // Keep automatic height when the user changes only width or position.
+  const after={...values,height:before.autoHeight&&same(height,before.height)?'auto':height};
+  if(['left','top','width'].every(k=>same(after[k],before[k]))&&
+   (after.height==='auto'?before.autoHeight:same(after.height,before.height)))return;
+  const change=patchTextBoxResize(source,grant.target,before,after);
   if(change.next!==source)beginTableChange(change,grant.target,false);
  }
  function applyTextBoxMetrics(auto=false){
   const grant=resizePermit;
   if(!grant?.textBox||grant.target!==selected||grant.operation!==null||!resizeAllowed())return;
+  if(!resizeFrameRect().every((value,i)=>value===grant.rect[i])){cancelResizeForHostAction();return}
   const fields=textBoxFieldIds.map(id=>$(id));
   const raw=fields.map(field=>field.value.trim());
   if(raw.some(v=>v==='')){$('textBoxStatus').textContent='位置とサイズを入力してください。';return}
@@ -2154,6 +2158,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    if(moveSelection())setMoveStatus(d.reason==='flow'?'段落に沿う配置です。自由配置した要素を選ぶと移動できます。':
     d.reason==='pseudo'?'疑似要素の表示範囲を確認できないため、移動できません。':
     d.reason==='layout'?'この要素の配置を確認できないため、移動できません。':'');
+   if(!Object.hasOwn(d,'textBox'))return; // A rejected move reports a reason only.
    const box=textBoxSelection(grant.target)&&validTextBoxMetrics(d.textBox)?d.textBox:null;
    if(JSON.stringify(grant.textBox??null)!==JSON.stringify(box)){
     grant.textBox=box;
@@ -2226,12 +2231,18 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    throw Error('既存のHTML構造を保ったままサイズを変更できません。');
   const range=target.range??locateStartTag(s,doc,target.index,element);
   const px=n=>n.toFixed(4)+'px';
-  const pairs=[['left',px(after.left)],['top',px(after.top)],['width',px(after.width-before.insetX)],
-   ['height',after.height==='auto'?'auto':px(after.height-before.insetY)]];
+  const changed=k=>Math.abs(after[k]-before[k])>=1/32;
+  const pairs=[];
+  if(changed('left'))pairs.push(['left',px(after.left)]);
+  if(changed('top'))pairs.push(['top',px(after.top)]);
+  if(changed('width'))pairs.push(['width',px(after.width-before.insetX)]);
+  if(after.height==='auto'?!before.autoHeight:changed('height'))pairs.push(['height',after.height==='auto'?'auto':px(after.height-before.insetY)]);
+  if(!pairs.length)return {next:s};
+  const properties=new Set(pairs.map(([key])=>key));
   const patch=patchLocatedAttributes(s,{...target,range},base=>{
    const old=base.getAttribute('style')??'';
    designStyle(old,[]);
-   const remainder=old.split(/(?<=;)/).filter(part=>!/^\s*(?:top|left|width|height)\s*:/i.test(part)).join('');
+   const remainder=old.split(/(?<=;)/).filter(part=>!properties.has(part.split(':',1)[0].trim().toLowerCase())).join('');
    const style=designStyle(remainder,pairs);
    verifyInlineStyle(style,pairs);
    return [['style',style]];
@@ -3756,7 +3767,7 @@ let insertionTarget=null,lastGuide='';
  function resizeGeometry(){
   const element=resizePermit&&originals.get(resizePermit.id);
   if(!element||element!==targets.sel||!selectable(element)||element.getAttribute(attribute)!==resizePermit.id)return null;
-  if(resizePermit.move&&['text','block','box'].includes(kinds.get(resizePermit.id)))return textBoxGeometry(element);
+  if(resizePermit.move&&['text','block','box'].includes(kinds.get(resizePermit.id)))return textBoxGeometry(element,true);
    const c=getComputedStyle(element),isImage=element.localName==='img',space=kinds.get(resizePermit.id)==='space';
   if((space?c.visibility!=='hidden'||!pageVisible(element.parentElement):c.visibility!=='visible')||!c.width.endsWith('px')||!c.height.endsWith('px'))return null;
   if(space?!['absolute','static'].includes(c.position)||!verifiedSpaceBox(element,{mode:c.position==='static'?'flow':'absolute',width:parseFloat(element.style.width),height:parseFloat(element.style.height),replacement:spaceProfiles.get(element)}):isImage?(!element.complete||!element.naturalWidth||!element.naturalHeight):!['table','inline-table'].includes(c.display))return null;
@@ -3799,7 +3810,7 @@ let insertionTarget=null,lastGuide='';
   return bounds&&rect.left>=bounds.left-epsilon&&rect.top>=bounds.top-epsilon&&
    rect.right<=bounds.right+epsilon&&rect.bottom<=bounds.bottom+epsilon;
  }
- function objectMoveGeometry(element){
+ function objectMoveGeometry(element,allowTextOverflow=false){
   const css=getComputedStyle(element),isImage=element.localName==='img';
   if(css.position!=='absolute'||(isImage?(!element.complete||!element.naturalWidth):
    (!element.textContent.trim()||element.querySelector(':not(p,div,h1,h2,h3,h4,h5,h6,span,strong,em,b,i,u,s,small,mark,code,sub,sup,br)'))))return null;
@@ -3808,15 +3819,15 @@ let insertionTarget=null,lastGuide='';
   const rect=element.getBoundingClientRect(),canvas=placementCanvas(root),visible=placementCanvas(element,true);
   const marginLeft=parseFloat(css.marginLeft),marginTop=parseFloat(css.marginTop);
   if(!placementContains(canvas,rect)||!placementContains(visible,rect)||!Number.isFinite(marginLeft)||!Number.isFinite(marginTop)||
-   !isImage&&!textBoxFits(element,rect)||placementIsHidden(element,rect,css))return null;
+   !isImage&&!allowTextOverflow&&!textBoxFits(element,rect)||placementIsHidden(element,rect,css))return null;
   const w=document.documentElement.clientWidth,h=document.documentElement.clientHeight;
   const left=rect.left-canvas.x-marginLeft,top=rect.top-canvas.y-marginTop;
   return {element,root,rect,canvas,w,h,left,top,
    signature:[root,rect.left,rect.top,rect.width,rect.height,canvas.x,canvas.y,canvas.left,canvas.top,canvas.right,canvas.bottom,left,top,w,h]};
  }
- function textBoxGeometry(element){
+ function textBoxGeometry(element,allowTextOverflow=false){
   if(!element||!['p','div','span','h1','h2','h3','h4','h5','h6'].includes(element.localName))return null;
-  const g=objectMoveGeometry(element);
+  const g=objectMoveGeometry(element,allowTextOverflow);
   if(!g)return null;
   const css=getComputedStyle(element);
   if(!['block','flow-root','inline-block'].includes(css.display)||css.writingMode!=='horizontal-tb'||
@@ -3827,10 +3838,11 @@ let insertionTarget=null,lastGuide='';
   const {width,height}=g.rect;
   if(![insetX,insetY,width,height,g.left,g.top].every(Number.isFinite)||Math.abs(g.left)>10000||Math.abs(g.top)>10000||
    width>10000||height>10000||width-insetX<1||height-insetY<1)return null;
-  return {...g,width,height,insetX,insetY,textBox:true,signature:[...g.signature,insetX,insetY]};
+  const autoHeight=element.computedStyleMap().get('height')?.toString()==='auto';
+  return {...g,width,height,insetX,insetY,autoHeight,textBox:true,signature:[...g.signature,insetX,insetY,autoHeight]};
  }
  function textBoxMetrics(g){
-  return {left:g.left,top:g.top,width:g.width,height:g.height,insetX:g.insetX,insetY:g.insetY};
+  return {left:g.left,top:g.top,width:g.width,height:g.height,insetX:g.insetX,insetY:g.insetY,autoHeight:g.autoHeight};
  }
  function selectedMoveGeometry(){
   const el=resizePermit?.move?originals.get(resizePermit.id):null;
@@ -4890,9 +4902,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       if(overlapIncreased(before.rect,rect,obstacles.rects))return 'move-overlap';
      }
      if(resizingText){
-       const before=textBoxGeometry(element),obstacles=before&&moveObstacles(root,element);
+       const before=textBoxGeometry(element,true),obstacles=before&&moveObstacles(root,element);
        if(obstacles?.reason==='pseudo')return 'move-pseudo';
-       if(!before||!obstacles.rects||!['left','top','width','height','insetX','insetY'].every(k=>near(before[k],resizingText.before[k]))||
+       if(!before||!obstacles.rects||before.autoHeight!==resizingText.before.autoHeight||!['left','top','width','height','insetX','insetY'].every(k=>near(before[k],resizingText.before[k]))||
         !textElements.every((node,i)=>same(format(node),formatAfter[i])))return 'placement';
        if(overlapIncreased(before.rect,rect,obstacles.rects))return 'move-overlap';
       }
@@ -7416,7 +7428,7 @@ for(const type of ['pointerdown','pointerup','pointercancel','click','input','ch
   // The numerical inspector uses the same selection-bound permit. Retire it
   // for a competing action or an active drag, not for typing/clicking its own controls.
   const insideTextBox=e.target instanceof Node&&$('textBoxPanel').contains(e.target);
-  if(resizePermit?.textBox&&resizePermit.operation===null&&(insideTextBox||e.type==='scroll'&&e.target===$('inspector')))return;
+  if(resizePermit?.textBox&&resizePermit.operation===null&&(insideTextBox||e.type==='scroll'&&e.target===$('inspector')||e.type==='keydown'&&e.key==='Tab'))return;
   if(e.type!=='keydown'||e.key!=='Delete')cancelResizeForHostAction();
  },true);
 // Chromium can route a pointer leaving the frame to the editor despite the frame's capture.
