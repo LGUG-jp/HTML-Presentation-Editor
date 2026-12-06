@@ -434,6 +434,7 @@ body[data-unloaded] > .editorToolbar,body[data-unloaded] > main,body[data-unload
 body[data-unloaded] header .file,body[data-unloaded] header nav > :not(#readGroup):not(#helpOpen),
 body[data-unloaded] #open{display:none!important}
 body[data-unloaded] header nav{justify-content:flex-end}
+body[data-unloaded] header nav .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:nowrap}
 body[data-unloaded] .brand{min-width:0;flex-shrink:1}
 body[data-unloaded] .brand h1{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}
 #startup{min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:16px 24px 32px}
@@ -5787,6 +5788,7 @@ function setStartupReading(reading){
  $('startup').toggleAttribute('data-reading',reading);
  $('startupChoose').disabled=$('startupSample').disabled=reading;
  if(!hasDocument)$('paste').disabled=reading;
+ $('helpOpen').disabled=reading&&!hasDocument;
 }
 function acceptInput(s,inputName){
  const first=!hasDocument;
@@ -5854,7 +5856,7 @@ startupDrop.addEventListener('dragover',e=>{
 startupDrop.addEventListener('dragleave',e=>{if(!startupDrop.contains(e.relatedTarget))startupDrop.classList.remove('over')});
 startupDrop.addEventListener('drop',e=>{
  e.preventDefault();startupDrop.classList.remove('over');
- if(hasDocument||resizeLoading)return;
+ if(hasDocument||resizeLoading||document.querySelector('dialog[open]'))return;
  const files=e.dataTransfer?.files;
  if(!files?.length)return;
  if(files.length!==1){$('status').textContent='HTMLファイルを1つ選択してください。';return}

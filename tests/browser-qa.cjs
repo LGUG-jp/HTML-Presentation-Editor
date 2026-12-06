@@ -28,18 +28,38 @@ const field = (p, id) => p.locator('#' + id);
 async function click(page, id) {
   const target = field(page, id);
   if (id !== 'pagePrev' && id !== 'pageNext') return target.click();
-  // After the page controls appear, the preview frame's pointer routing can
-  // still reflect the previous layout. Confirm the real pointer reaches the button.
-  const point = await until(async () => {
-    assert.equal(await target.isEnabled(), true);
-    const box = await target.boundingBox();
-    assert.ok(box, id + ' is hidden');
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
-    assert.ok(await target.evaluate(el => el.matches(':hover')), 'Pointer did not reach ' + id);
-    return { x, y };
+  // Reopening a document can change the slide rail, auto-fit zoom and stage
+  // geometry asynchronously. A single :hover check can reflect an old frame.
+  // Wait for a stable hit target before a single real mouse press/release.
+  const snapshot = () => target.evaluate(el => {
+    const rect = node => {
+      const r = node.getBoundingClientRect();
+      return [r.x, r.y, r.width, r.height];
+    };
+    const button = rect(el), x = button[0] + button[2] / 2, y = button[1] + button[3] / 2;
+    const hit = document.elementFromPoint(x, y);
+    return { button, stage: rect(document.getElementById('stage')),
+      preview: rect(document.getElementById('preview')),
+      enabled: !el.disabled, hit: hit === el || el.contains(hit), hovered: el.matches(':hover'), x, y };
   });
-  await page.mouse.click(point.x, point.y);
+  const paint = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await until(async () => {
+    const before = await snapshot();
+    assert.ok(before.enabled && before.hit && before.button[2] > 0 && before.button[3] > 0,
+      id + ' is not a reachable button: ' + JSON.stringify(before));
+    await page.mouse.move(before.x, before.y);
+    await paint();
+    const after = await snapshot();
+    assert.deepEqual(after.button, before.button, id + ' moved during layout');
+    assert.deepEqual(after.stage, before.stage, 'Stage moved during layout');
+    assert.deepEqual(after.preview, before.preview, 'Preview moved during layout');
+    assert.ok(after.enabled && after.hit && after.hovered, 'Pointer did not reach ' + id + ': ' + JSON.stringify(after));
+  });
+  // Do not send a second pointer move with mouse.click: it could target a
+  // different layer. Never retry the actual click or skip the page assertion.
+  await page.mouse.down();
+  await page.mouse.up();
 }
 // Issue #11: "原本に戻す" moved into the toolbar's "その他" menu. Open the menu first, then press it.
 const clickReset = async (p) => { if (await field(p, 'moreMenu').isHidden()) await click(p, 'moreButton'); await click(p, 'reset'); };
@@ -8020,6 +8040,8 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
   assert.doesNotMatch(saved.toString('utf8'),/data-hpe-|hpe-text-move/);
   await Promise.all([answer(page,true,/破棄/),loadPayload(page,'text-reopened.html',saved)]);
   await staticPage(page,1,3);
+  assert.equal(await source(page),saved.toString('utf8'));
+  await history(page,0,0);
   await click(page,'pageNext');
   await staticPage(page,2,3);
   await assertMoved(box,initial,70,60,0.5);
@@ -8641,16 +8663,21 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   await dropFiles(['a.html','b.html'],html('<p>複数</p>'));
   await status(page,'status',/1つ選択/);await checkEmpty();
   await dropFiles(['wrong.txt'],'abc');await status(page,'status',/HTMLファイルを選択/);await checkEmpty();
-  const raw=html('<p id="t">ドロップ</p>');
+  const raw=staticDeck('<p id="t">ドロップ</p>','<style>.slide{display:none;width:680px;height:430px}.slide.on{display:block}</style>');
   await page.evaluate(()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){return new Promise(resolve=>{window.qaResumeStartup=()=>resolve(read.call(this))})}});
   await dropFiles(['dropped.htm'],raw);
   await until(async()=>assert.equal(await field(page,'startupSample').isDisabled(),true));
   assert.equal(await field(page,'startupChoose').isDisabled(),true);
-  assert.equal(await field(page,'paste').isDisabled(),true);await checkEmpty();
+  assert.equal(await field(page,'paste').isDisabled(),true);
+  assert.equal(await field(page,'helpOpen').isDisabled(),true);await checkEmpty();
   await page.evaluate(()=>window.qaResumeStartup());
   await until(async()=>assert.equal(await source(page),raw));await ready(page);
   assert.equal(await field(page,'startup').isVisible(),false);
-  assert.equal(await field(page,'save').isEnabled(),true);await history(page,0,0);
+  assert.equal(await field(page,'save').isEnabled(),true);
+  assert.equal(await field(page,'helpOpen').isEnabled(),true);await history(page,0,0);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await click(page,'pagePrev');await staticPage(page,1,3);
   await page.reload();await checkEmpty();await click(page,'startupSample');await ready(page);
   assert.equal(await field(page,'fileName').innerText(),'sample.html');
   assert.equal(await field(page,'sampleBadge').isVisible(),true);await history(page,0,0);
