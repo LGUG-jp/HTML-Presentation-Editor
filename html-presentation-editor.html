@@ -6215,7 +6215,7 @@ function setInteractionMode(mode){
   slidesToggle.setAttribute('aria-expanded',String(open));
   slidesToggle.disabled=locked;
   slidesToggle.title=available?(open?'スライド一覧を折りたたむ':'スライド一覧を展開'):'対応する静的スライドを開くと使えます';
-  slidesToggle.setAttribute('aria-label',slidesToggle.title);
+  slidesToggle.setAttribute('aria-label',available?slidesToggle.title:'スライド一覧（対応する静的スライドを開くと使えます）');
   $('slidesClose').disabled=tab.disabled=locked;
   if(restoreFocus)$('stage').focus({preventScroll:true});
   const signature=available?pageState.signature:null;
@@ -6373,6 +6373,8 @@ function setInteractionMode(mode){
  }).observe(slideRail);
  function setSlides(open,edge=false){
   if(slidesToggle.disabled)return;
+  // Explicit layout changes preserve the current zoom, even just after loading.
+  autoFit=null;
   slidesExpanded=open;
   syncSlideList(false);
   (edge?$(open?'slidesClose':'slidesTab'):slidesToggle).focus({preventScroll:true});
@@ -6669,6 +6671,8 @@ function syncLayout(){const b=document.body.dataset,open=!('panelClosed' in b);
 let foldedPanelScroll=null;
 function setPanel(open,focus){
  if(panelLayoutLocked())return;
+ // Reopening a panel narrows the viewport; do not restart automatic zoom adjustment.
+ autoFit=null;
  const inspector=$('inspector');
  if(open){
   delete document.body.dataset.panelClosed;

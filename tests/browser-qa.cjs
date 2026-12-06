@@ -8489,6 +8489,14 @@ test('177 左右パネルの独立した折りたたみ・展開と入力保持'
   const raw=staticDeck('<p id="anchor">編集対象の文章</p>');
   await paste(page,raw);
   await staticPage(page,1,3);
+  // An explicit panel operation must end the load-time auto-fit before a
+  // responsive layout or a delayed metrics message can change the zoom.
+  assert.equal(await page.evaluate(()=>autoFit!==null),true);
+  const initialZoom=await field(page,'zoomLevel').inputValue();
+  await click(page,'slidesClose');
+  assert.equal(await page.evaluate(()=>autoFit===null),true);
+  await click(page,'slidesTab');
+  assert.equal(await field(page,'zoomLevel').inputValue(),initialZoom);
   await click(page,'pageNext');
   await staticPage(page,2,3);
   await field(page,'zoomLevel').selectOption('1');
@@ -8538,8 +8546,9 @@ test('177 左右パネルの独立した折りたたみ・展開と入力保持'
     const before=(await boxOf(page,'stage')).h;
     await click(page,'panelClose');
     await until(async()=>{
-      const stage=await boxOf(page,'stage'), rail=await boxOf(page,'inspectorFoldRail');
+      const stage=await boxOf(page,'stage'), rail=await boxOf(page,'inspectorFoldRail'), tab=await boxOf(page,'panelTab');
       assert.equal(rail.h,36);
+      assert.ok(tab.y>=rail.y&&tab.bottom<=rail.bottom,'reopen button must fit inside the bottom rail');
       assert.ok(rail.y>=stage.bottom-1);
       assert.ok(stage.h>before);
       assert.equal(await reachable(page,'panelTab'),true);
@@ -8562,6 +8571,13 @@ test('177 左右パネルの独立した折りたたみ・展開と入力保持'
   assert.equal(await field(page,'slideFoldRail').isVisible(),false);
   assert.equal(await field(page,'slideRail').isVisible(),false);
   assert.equal(await field(page,'slidesToggle').isDisabled(),true);
+  assert.match(await field(page,'slidesToggle').getAttribute('aria-label'),/スライド一覧/);
+  assert.equal(await page.evaluate(()=>autoFit!==null),true);
+  const freshZoom=await field(page,'zoomLevel').inputValue();
+  await click(page,'panelClose');
+  assert.equal(await page.evaluate(()=>autoFit===null),true);
+  await click(page,'panelTab');
+  assert.equal(await field(page,'zoomLevel').inputValue(),freshZoom);
 });
 
 
