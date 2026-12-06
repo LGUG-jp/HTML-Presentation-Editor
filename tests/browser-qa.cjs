@@ -9053,7 +9053,10 @@ test('181 既存の自由配置テキストボックスのリサイズ・数値�
 test('182 子要素の文字欠け・ページ境界・重なりを拒否し数値入力を保持する',async page=>{
   const raw=html('<style>body{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
     '#nested{position:absolute;left:50px;top:50px;width:400px;height:120px;font:20px/24px monospace;padding:4px;border:2px solid navy;box-sizing:content-box}'+
-    '#nested span{display:block;height:24px;overflow:hidden}#other{position:absolute;left:510px;top:70px;width:80px;height:50px;margin:0}</style>'+
+    '#nested span{display:block;height:24px;overflow:hidden}'+
+    '#nested[style*="width: 350"] span{text-transform:lowercase}'+
+    '#nested[style*="width: 360"] span{content-visibility:hidden}'+
+    '#other{position:absolute;left:510px;top:70px;width:80px;height:50px;margin:0}</style>'+
     '<div class="page"><div id="nested"><span>ABCDEFGHIJ KLMNOPQRST UVWXYZ</span></div><p id="other">別の文章</p></div>');
   await paste(page,raw);
   await field(page,'zoomLevel').selectOption('1');
@@ -9074,6 +9077,10 @@ test('182 子要素の文字欠け・ページ境界・重なりを拒否し数�
     assert.deepEqual(await moveBounds(box),before);
   };
   await reject('textBoxWidth','150');
+  // Both widths fit the text in the outer box, but author CSS keyed to
+  // the changed inline declaration would alter or hide the existing text.
+  await reject('textBoxWidth',String(before[2]-50));
+  await reject('textBoxWidth',String(before[2]-40));
   await reject('textBoxX','500');
   await reject('textBoxX','110');
   await field(page,'textBoxX').fill('60');

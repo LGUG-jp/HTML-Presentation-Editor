@@ -4846,15 +4846,15 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     range.selectNodeContents(element);
     return Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0);
    }
-   function textBoxGlyphs(element){
+   function textBoxGlyphs(element,budget={nodes:4000,rects:4000}){
     const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT),range=document.createRange(),rects=[];
-    let count=0;
     for(let node=walker.nextNode();node;node=walker.nextNode()){
-     if(++count>4000)return null;
+     if(--budget.nodes<0)return null;
      if(!node.data.trim())continue;
      range.selectNodeContents(node);
      for(const r of range.getClientRects())if(r.width>0&&r.height>0){
-      rects.push(r);if(rects.length>4000)return null;
+      if(--budget.rects<0)return null;
+      rects.push(r);
      }
     }
     return rects;
@@ -4862,7 +4862,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    function descendantTextFits(element){
     const descendants=element.querySelectorAll('*');
     if(descendants.length>4000)return false;
-    const epsilon=1/32;
+    const epsilon=1/32,budget={nodes:4000,rects:4000};
+    // Share the budget across nested clipping regions: the same text can be
+    // visited for every ancestor, so per-child caps are not enough.
     for(const child of descendants){
      const css=getComputedStyle(child);
      if(!child.textContent.trim()||css.display==='none')continue;
@@ -4876,7 +4878,14 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      if(child.getClientRects().length!==1||child.scrollLeft||child.scrollTop||
       clipX&&child.scrollWidth>child.clientWidth||clipY&&child.scrollHeight>child.clientHeight)return false;
      const r=child.getBoundingClientRect(),left=r.left+child.clientLeft,top=r.top+child.clientTop;
-     const lines=textBoxGlyphs(child);
+     // Client dimensions are in layout pixels, whereas the rectangles
+     // are in rendered pixels. Do not compare them across transformations.
+     for(let parent=child;parent!==element;parent=parent.parentElement){
+      const style=getComputedStyle(parent);
+      if([style.transform,style.scale,style.rotate,style.translate,style.perspective,style.offsetPath].some(v=>v&&v!=='none')||
+       style.zoom&&style.zoom!=='normal'&&Number(style.zoom)!==1)return false;
+     }
+     const lines=textBoxGlyphs(child,budget);
      if(!lines||lines.some(line=>clipX&&(line.left<left-epsilon||line.right>left+child.clientWidth+epsilon)||
       clipY&&(line.top<top-epsilon||line.bottom>top+child.clientHeight+epsilon)))return false;
     }
@@ -4962,7 +4971,13 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     const contentAfter=moving?contents.map(node=>geometry(node,rect)):null;
      const format=node=>{
       const css=getComputedStyle(node);
-      return [...spaceAppearance(node),css.fontFamily,css.fontSize,css.fontWeight,css.fontStyle,css.lineHeight,css.letterSpacing,css.wordSpacing,css.whiteSpace,css.overflowWrap,css.wordBreak,css.textAlign,css.writingMode];
+      // Reuse the partial-formatting verifier's typography properties: a
+      // width-dependent rule or a selector matching the new style attribute
+      // must not silently change the actual text or hide a child.
+      return [...spaceAppearance(node),...typography.map(p=>formatStyleValue(css,p)),
+       css.overflowWrap,css.wordBreak,css.textAlign,css.textAlignLast,css.textIndent,css.textJustify,
+       css.textDecorationColor,css.textDecorationStyle,css.textDecorationThickness,css.textUnderlineOffset,
+       css.webkitTextFillColor,css.contentVisibility,css.overflowX,css.overflowY,css.textOverflow,css.webkitLineClamp];
      };
      const textElements=resizingText?contents.filter(node=>node.nodeType===Node.ELEMENT_NODE):[];
      if(textElements.length>4000)return 'placement';
