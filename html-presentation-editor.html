@@ -213,7 +213,8 @@ body[data-box-selected] #appearanceTitle{margin-top:0}
 #imageInsertStatus:empty{display:none}
 .pickRow{display:flex;align-items:center;gap:8px;min-width:0}
 #imageFileName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
-body[data-image-dirty] .badge[data-for=image]{display:inline-flex}
+body[data-image-dirty] .badge[data-for=image],body[data-text-box-dirty] .badge[data-for=textBox]{display:inline-flex}
+ #textBoxPanel input.textBoxPending{border-color:var(--pending-fill);background:var(--pending-weak)}
 .empty{display:grid;gap:14px;padding:14px 0;color:var(--text-2);font-size:13px}
 .empty>.ic{display:none}
 .emptyBody{display:grid;gap:10px;min-width:0}
@@ -261,6 +262,7 @@ body[data-text-dirty] #value,body[data-table-input-dirty] #tableValue{border-col
 .grpTitle{font-size:12px;font-weight:700;color:var(--muted);margin:12px 0 6px}
 .grpTitle:first-child{margin-top:0}
 #boxLayout{margin-top:6px}
+aside:has(#textBoxPanel:not([hidden])) #boxLayout{display:none}
 .styleGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 10px}
 .fld{display:grid;gap:4px;min-width:0}
 .fld>.lab{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-2)}
@@ -690,7 +692,20 @@ SOFTWARE.
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
    <div class="row actions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="textDelete" type="button" class="danger" hidden>文章を削除</button><button id="apply" title="文章の変更を反映" disabled>反映</button></div>
   </section>
-  <p id="imageInsertStatus" class="msg" role="status" hidden></p>
+  <section id="textBoxPanel" class="card" aria-labelledby="textBoxHead" hidden>
+     <div class="cardHead" id="textBoxHead">テキストボックスの位置・サイズ<span class="badge" data-for="textBox">未反映</span></div>
+     <fieldset id="textBoxFields" style="border:0;padding:0;margin:0;min-width:0" disabled>
+      <div class="styleGrid">
+       <label class="fld"><span class="lab">横位置</span><span class="ctl"><input id="textBoxX" type="number" step="any" aria-label="横位置（px）"><span class="unit" aria-hidden="true">px</span></span></label>
+       <label class="fld"><span class="lab">縦位置</span><span class="ctl"><input id="textBoxY" type="number" step="any" aria-label="縦位置（px）"><span class="unit" aria-hidden="true">px</span></span></label>
+       <label class="fld"><span class="lab">幅</span><span class="ctl"><input id="textBoxWidth" type="number" min="1" max="10000" step="any" aria-label="テキストボックスの幅（px）"><span class="unit" aria-hidden="true">px</span></span></label>
+       <label class="fld"><span class="lab">高さ</span><span class="ctl"><input id="textBoxHeight" type="number" min="1" max="10000" step="any" aria-label="テキストボックスの高さ（px）"><span class="unit" aria-hidden="true">px</span></span></label>
+      </div>
+      <div class="row actions" style="flex-wrap:wrap"><button id="textBoxFit" type="button">高さを文章に合わせる</button><span class="grow"></span><button id="textBoxClear" type="button" class="ghost">クリア</button><button id="textBoxApply" type="button" class="primary">反映</button></div>
+     </fieldset>
+     <p id="textBoxStatus" class="msg" role="status">ページ内の位置と枠の外寸です。</p>
+    </section>
+   <p id="imageInsertStatus" class="msg" role="status" hidden></p>
   <section id="tablePanel" class="card" aria-labelledby="tableHead" hidden>
    <div class="cardHead" id="tableHead"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>表</div>
    <p id="tablePosition" class="msg"></p>
@@ -849,7 +864,7 @@ SOFTWARE.
    <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
-   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
+   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の位置・サイズ欄で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
   </section>
   <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
    <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>スライド一覧と編集パネルの矢印ボタンで、それぞれ独立して折りたたみ・展開できます。折りたたんだ側の端に展開ボタンが残り、編集中の選択や未反映の入力は保持されます。狭い画面では編集パネルの操作ボタンは下部に表示されます。</li><li>対応する表ではセルの文章や罫線、行・列、表の大きさを編集できます。編集パネルに表示される操作を利用してください。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
@@ -981,17 +996,18 @@ let textTimer=null,codeTimer=null,textComposing=false,codeComposing=false,tableC
  function textDirty(){return textSelection()&&$('value').value!==normalizeText(selected.old)}
 function codeDirty(){return codeBase!==null&&$('code').value!==normalizeText(codeBase)}
 function tableDirty(){return tableSizeDirty()||tableBorderDirty()||!!selected?.table?.empty&&$('tableValue').value!==''}
-function draftDirty(){return textDirty()||codeDirty()||designDirty()||tableDirty()||tableComposing}
+function otherDraftDirty(){return textDirty()||codeDirty()||designDirty()||tableDirty()||tableComposing}
+function draftDirty(){return otherDraftDirty()||textBoxDirty()}
 function cancelText(){clearTimeout(textTimer);textTimer=null}
 function cancelCode(){clearTimeout(codeTimer);codeTimer=null}
 function nextGroup(kind){const now=Date.now();if(kind==='text'){if(textGroup===null||now-lastTextInput>1500)textGroup='text-'+(++groupCounter);lastTextInput=now;return textGroup}if(codeGroup===null||now-lastCodeInput>1500)codeGroup='code-'+(++groupCounter);lastCodeInput=now;return codeGroup}
 function syncCode(force=false){if(!force&&codeBase===source)return;const box=$('code'),next=normalizeText(source);if(box.value!==next){const a=box.selectionStart,b=box.selectionEnd;box.value=next;box.setSelectionRange(Math.min(a,next.length),Math.min(b,next.length))}codeBase=source}
-function scheduleText(){cancelText();if(editingBlocked()||pasteDialog.open||$('helpDialog').open||tableDirty()||tableComposing||designDirty()||!$('live').checked||!selected||!ready||pending||textComposing||codeDirty()||!textDirty())return;const target=selected,epoch=session,group=textGroup??nextGroup('text');textTimer=setTimeout(()=>{textTimer=null;if(selected===target&&session===epoch&&!textComposing&&$('live').checked)applyText(group)},400)}
-function scheduleCode(){cancelCode();if(editingBlocked()||pasteDialog.open||$('helpDialog').open||designDirty()||tableDirty()||tableComposing||!$('codeLive').checked||pending||codeComposing||textDirty()||!codeDirty())return;const base=source,group=codeGroup??nextGroup('code');codeTimer=setTimeout(()=>{codeTimer=null;if(source===base&&!codeComposing&&$('codeLive').checked)applyCode(group)},500)}
+function scheduleText(){cancelText();if(textBoxDirty()||editingBlocked()||pasteDialog.open||$('helpDialog').open||tableDirty()||tableComposing||designDirty()||!$('live').checked||!selected||!ready||pending||textComposing||codeDirty()||!textDirty())return;const target=selected,epoch=session,group=textGroup??nextGroup('text');textTimer=setTimeout(()=>{textTimer=null;if(selected===target&&session===epoch&&!textComposing&&$('live').checked)applyText(group)},400)}
+function scheduleCode(){cancelCode();if(textBoxDirty()||editingBlocked()||pasteDialog.open||$('helpDialog').open||designDirty()||tableDirty()||tableComposing||!$('codeLive').checked||pending||codeComposing||textDirty()||!codeDirty())return;const base=source,group=codeGroup??nextGroup('code');codeTimer=setTimeout(()=>{codeTimer=null;if(source===base&&!codeComposing&&$('codeLive').checked)applyCode(group)},500)}
 // Convert a normalized textarea position back to the original raw string. Preserve unchanged bytes/line endings.
 function rawOffset(raw,offset){let i=0,n=0;while(i<raw.length&&n<offset){if(raw[i]==='\r'&&raw[i+1]==='\n')i++;i++;n++}return i}
 function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';return raw.slice(0,a)+edited.slice(d.start,d.endB).replace(/\n/g,lineBreak)+raw.slice(b)}
-function applyCode(group=null){cancelCode();if(editingBlocked()||designDirty()||pending||codeComposing||textDirty()||tableDirty()||tableComposing)return;if(!codeDirty())return;if(codeBase!==source){$('codeStatus').textContent='元のソースが変わりました。コード入力をクリアしてから再編集してください。';return}try{const next=codeCandidate(source,$('code').value);validateInput(next);commitChange(next,group,null,true);pageState=null;trusted=false;render('コードを反映しました。プレビューを再読み込みし、資料のJSを停止しました。',true);$('codeStatus').textContent='コードを反映しました（資料のJSは停止）。'}catch(err){$('codeStatus').textContent='反映できません：'+err.message;refreshEditState()}}
+function applyCode(group=null){cancelCode();if(textBoxDirty()||editingBlocked()||designDirty()||pending||codeComposing||textDirty()||tableDirty()||tableComposing)return;if(!codeDirty())return;if(codeBase!==source){$('codeStatus').textContent='元のソースが変わりました。コード入力をクリアしてから再編集してください。';return}try{const next=codeCandidate(source,$('code').value);validateInput(next);commitChange(next,group,null,true);pageState=null;trusted=false;render('コードを反映しました。プレビューを再読み込みし、資料のJSを停止しました。',true);$('codeStatus').textContent='コードを反映しました（資料のJSは停止）。'}catch(err){$('codeStatus').textContent='反映できません：'+err.message;refreshEditState()}}
 function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){$('codeStatus').textContent='検索する文字列を入力してください。';return}const v=box.value;let at=direction>0?v.indexOf(q,box.selectionEnd):box.selectionStart>0?v.lastIndexOf(q,box.selectionStart-1):-1;if(at<0)at=direction>0?v.indexOf(q):v.lastIndexOf(q);if(at<0){$('codeStatus').textContent='一致する文字列がありません。';return}box.focus();box.setSelectionRange(at,at+q.length);const line=v.slice(0,at).split('\n').length;box.scrollTop=Math.max(0,(line-3)*parseFloat(getComputedStyle(box).lineHeight||'16')||0);$('codeStatus').textContent=line+'行目に一致（文字列の完全一致）。'}
  function showSelectedCode(){
   if(!selected||pending||draftDirty())return;
@@ -1035,10 +1051,10 @@ function discardImageReadOK(){return !imageReadInProgress()||confirm('処理中�
 function syncSaveButton(){$('save').disabled=!hasDocument||!!(pending||pageRequest||directEdit)||imageSaveBlocked()}
 function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,td=textDirty(),cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
- const tableDraft=tableDirty()||tableComposing;
- $('styleFields').disabled=rangeFormat?!rangeFormatAvailable():busy||!designableSelection()||!ready||td||cd||tableDraft;
+ const boxDraft=textBoxDirty(),tableDraft=tableDirty()||tableComposing;
+  $('styleFields').disabled=rangeFormat?!rangeFormatAvailable():busy||!designableSelection()||!ready||td||cd||tableDraft||boxDraft;
  $('styleApply').disabled=$('styleClear').disabled=!sd||rangeColorComposing;
- $('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft;$('value').readOnly=cd||sd||tableDraft;$('codeApply').disabled=busy||td||sd||tableDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft;$('live').disabled=cd;$('codeLive').disabled=td||tableDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing||rangeColorComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
+ $('apply').disabled=busy||!textSelection()||!ready||textComposing||cd||sd||boxDraft||!td;$('showCode').disabled=busy||!selected||td||cd||sd||tableDraft||boxDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||td||sd||tableDraft||boxDraft;$('value').readOnly=cd||sd||tableDraft||boxDraft;$('codeApply').disabled=busy||td||sd||tableDraft||boxDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||td||cd||sd||tableDraft||boxDraft;$('live').disabled=cd||boxDraft;$('codeLive').disabled=td||tableDraft||boxDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||textComposing||codeComposing||tableComposing||rangeColorComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['apply','styleApply','imageApply','codeApply','codeDiscard','live','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('value').disabled=true;$('selectionPath').inert=true;}
   if(pending?.insertion)$('value').readOnly=true;
   const switching=!!modeRequest&&modeRequest.timer!==null,modeLocked=!ready||busy||textComposing||codeComposing||tableComposing||!!imageReading||switching;
   for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){$(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);$(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode))}
@@ -2046,8 +2062,88 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  $('tableSizeApply').onclick=()=>{if(validFields($('tableSizePanel'),'tableStatus'))applyTableSize()};
  // A permit belongs to one selection and one preview. Retire it before any competing host action.
  let resizePermit=null, resizeLoading=null;
+ let textBoxBase=null;
  function moveSelection(target=selected){
   return target?.kind==='image'||['text','block','box'].includes(target?.kind)&&/^(?:p|div|span|h[1-6])$/.test(target.tag);
+ }
+ function textBoxSelection(target=selected){
+  return !!target&&target.kind!=='image'&&!target.pageBox&&moveSelection(target);
+ }
+ const textBoxFieldIds=['textBoxX','textBoxY','textBoxWidth','textBoxHeight'];
+ function validTextBoxMetrics(box){
+  return !!box&&['left','top','width','height','insetX','insetY'].every(k=>typeof box[k]==='number'&&Number.isFinite(box[k]))&&
+   Math.abs(box.left)<=10000&&Math.abs(box.top)<=10000&&validResizeValue(box.width)&&validResizeValue(box.height)&&
+   box.insetX>=0&&box.insetY>=0&&box.width-box.insetX>=1&&box.height-box.insetY>=1&&typeof box.autoHeight==='boolean';
+ }
+ function textBoxInputChanged(id,i){
+  return $(id).validity.badInput||$(id).value!==textBoxBase.values[i];
+ }
+ function textBoxDirty(){
+  return !!textBoxBase&&textBoxBase.target===selected&&textBoxFieldIds.some(textBoxInputChanged);
+ }
+ function clearTextBoxDraft(){
+  textBoxBase=null;
+  $('textBoxPanel').hidden=true;
+  textBoxFieldIds.forEach(id=>{$(id).value='';$(id).classList.remove('textBoxPending')});
+ }
+ function refreshTextBoxControls(){
+  const dirty=textBoxDirty(),available=!!resizePermit?.textBox&&resizePermit.target===selected&&
+   resizePermit.operation===null&&resizeAllowed();
+  $('textBoxPanel').hidden=!available&&!dirty&&!resizePermit?.textBox;
+  $('textBoxFields').disabled=!!pending||!!pageRequest||otherDraftDirty()||editingBlocked()||
+   (!available&&!dirty)||resizePermit?.operation!=null;
+  $('textBoxApply').disabled=!available||!dirty;
+  $('textBoxFit').disabled=!available||dirty;
+  $('textBoxClear').disabled=!dirty;
+  textBoxFieldIds.forEach((id,i)=>$(id).classList.toggle('textBoxPending',dirty&&textBoxInputChanged(id,i)));
+  if(dirty&&!available)$('textBoxStatus').textContent='入力を保持しています。寸法を確認できる状態に戻すか、クリアしてください。';
+ }
+ function displayTextBoxMetrics(box){
+  if(!box){
+   // The draft belongs to the selection, not the temporary drag permit.
+   if(!textBoxDirty())clearTextBoxDraft();
+   refreshTextBoxControls();
+   return;
+  }
+  const values=[box.left,box.top,box.width,box.height].map(n=>String(Math.round(n*10000)/10000));
+  const keep=textBoxDirty()?textBoxFieldIds.map(textBoxInputChanged):[];
+  textBoxFieldIds.forEach((id,i)=>{if(!keep[i])$(id).value=values[i]});
+  textBoxBase={target:selected,values};
+  $('textBoxStatus').textContent='左・上のCSS位置（余白を除く）と枠の外寸です。'+(box.autoHeight?' 高さは文章に合わせて自動調整中です。':'');
+  refreshTextBoxControls();
+ }
+ function commitTextBoxMetrics(grant,values){
+  if(!grant?.textBox||!textBoxSelection(grant.target)||!validTextBoxMetrics(grant.textBox))throw Error('テキストボックスの寸法を確認できません。');
+  const before=grant.textBox,{left,top,width,height}=values;
+  if(![left,top,width].every(n=>typeof n==='number'&&Number.isFinite(n))||
+   Math.abs(left)>10000||Math.abs(top)>10000||!validResizeValue(width)||width-before.insetX<1||
+   (height!=='auto'&&(!validResizeValue(height)||height-before.insetY<1)))throw Error('位置・サイズの入力範囲を確認してください。');
+  const same=(a,b)=>typeof a==='number'&&typeof b==='number'&&Math.abs(a-b)<1/32;
+  // Keep automatic height when the user changes only width or position.
+  const after={...values,height:before.autoHeight&&same(height,before.height)?'auto':height};
+  if(['left','top','width'].every(k=>same(after[k],before[k]))&&
+   (after.height==='auto'?before.autoHeight:same(after.height,before.height)))return;
+  const change=patchTextBoxResize(source,grant.target,before,after);
+  if(change.next!==source)beginTableChange(change,grant.target,false);
+ }
+ function applyTextBoxMetrics(auto=false){
+  const grant=resizePermit;
+  if(!grant?.textBox||grant.target!==selected||grant.operation!==null||!resizeAllowed())return;
+  if(!resizeFrameRect().every((value,i)=>value===grant.rect[i])){cancelResizeForHostAction();return}
+  const fields=textBoxFieldIds.map(id=>$(id));
+  const raw=fields.map(field=>field.value.trim());
+  if(raw.some(v=>v==='')||fields.some(field=>!field.validity.valid)){$('textBoxStatus').textContent='位置とサイズの入力範囲を確認してください。';return}
+  if(auto&&raw.map(Number).some((n,i)=>!Number.isFinite(n)||Math.abs(n-[grant.textBox.left,grant.textBox.top,grant.textBox.width,grant.textBox.height][i])>=1/32)){
+   $('textBoxStatus').textContent='数値の変更を反映してから高さを自動調整してください。';return;
+  }
+  const [left,top,width,height]=raw.map(Number);
+  // Fit only the existing box: uncommitted numerical changes are not included.
+  const values=auto?{left:grant.textBox.left,top:grant.textBox.top,width:grant.textBox.width,height:'auto'}:{left,top,width,height};
+  try{
+   commitTextBoxMetrics(grant,values);
+   if(pending)cancelResize();
+   else {displayTextBoxMetrics(grant.textBox);if(textBoxBase)textBoxFieldIds.forEach((id,i)=>{$(id).value=textBoxBase.values[i]});refreshEditState();}
+  }catch(err){$('textBoxStatus').textContent=err.message}
  }
  function setMoveStatus(message=''){
   const hint=$('moveStatus');
@@ -2058,21 +2154,31 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   if(trusted||imageReading||imagePlacement||resizeLoading||document.hidden||document.querySelector('dialog[open]'))return false;
   if(selected?.kind==='space')return !spaceBlocked()&&!draftDirty();
   if(moveSelection())return ready&&!pending&&!editingBlocked()&&rendered===source&&
-   !draftDirty()&&!imageDirty()&&!rangeFormat&&!rangeColorComposing&&!textComposing&&!codeComposing&&!tableComposing;
+   !otherDraftDirty()&&!imageDirty()&&!rangeFormat&&!rangeColorComposing&&!textComposing&&!codeComposing&&!tableComposing;
   return !tableSizeBlocked()&&!tableSizeDirty();
  }
  function cancelResize(){
   if(!resizePermit)return;
   resizePermit=null;
+  displayTextBoxMetrics(null);
   frame.contentWindow.postMessage({key:session,kind:'resize-config',permit:null},'*');
  }
  function syncResize(){
-  if(!resizeAllowed()){cancelResize();return}
-  if(resizePermit?.target===selected)return;
+  if(!resizeAllowed()){cancelResize();refreshTextBoxControls();return}
+  const numericOnly=textBoxDirty();
+  if(resizePermit?.target===selected){
+   if(resizePermit.numericOnly!==numericOnly){
+    resizePermit.numericOnly=numericOnly;
+    frame.contentWindow.postMessage({key:session,kind:'resize-draft',permit:resizePermit.permit,numericOnly},'*');
+   }
+   refreshTextBoxControls();
+   return;
+  }
   cancelResize();
   const permit=crypto.getRandomValues(new Uint32Array(4)).join('-');
-  resizePermit={permit,target:selected,session,operation:null,rect:resizeFrameRect()};
-  frame.contentWindow.postMessage({key:session,kind:'resize-config',permit,id:selected.id,zoom,move:moveSelection()},'*');
+  resizePermit={permit,target:selected,session,operation:null,rect:resizeFrameRect(),numericOnly};
+  frame.contentWindow.postMessage({key:session,kind:'resize-config',permit,id:selected.id,zoom,move:moveSelection(),numericOnly},'*');
+  refreshTextBoxControls();
  }
  function cancelResizeForHostAction(){
   if(!resizePermit)return;
@@ -2091,12 +2197,20 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    if(moveSelection())setMoveStatus(d.reason==='flow'?'段落に沿う配置です。自由配置した要素を選ぶと移動できます。':
     d.reason==='pseudo'?'疑似要素の表示範囲を確認できないため、移動できません。':
     d.reason==='layout'?'この要素の配置を確認できないため、移動できません。':'');
+   if(!Object.hasOwn(d,'textBox'))return; // A rejected move reports a reason only.
+   const box=textBoxSelection(grant.target)&&validTextBoxMetrics(d.textBox)?d.textBox:null;
+   if(JSON.stringify(grant.textBox??null)!==JSON.stringify(box)){
+    grant.textBox=box;
+    displayTextBoxMetrics(box);
+    refreshEditState();
+   }
    return;
   }
-  const moving=d.axis==='move',kind=grant.target.kind;
+  if(textBoxDirty()){cancelResizeForHostAction();return}
+  const moving=d.axis==='move',kind=grant.target.kind,textBox=textBoxSelection(grant.target);
   const validAxis=moving?moveSelection():kind==='space'?/^(?:n|ne|e|se|s|sw|w|nw)$/.test(d.axis)&&
    (grant.target.space.mode!=='flow'||['e','s','se'].includes(d.axis)):
-   kind==='image'?d.axis==='both':kind==='table'&&['width','height','both'].includes(d.axis);
+   kind==='image'?d.axis==='both':textBox?!!grant.textBox&&/^(?:n|ne|e|se|s|sw|w|nw)$/.test(d.axis):kind==='table'&&['width','height','both'].includes(d.axis);
   if(!validAxis||!Number.isSafeInteger(d.operation)||d.operation<1)return;
   const sameRect=resizeFrameRect().every((value,i)=>value===grant.rect[i]);
   if(d.kind==='resize-start'){
@@ -2104,6 +2218,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    if(!sameRect){cancelResizeForHostAction();return}
    grant.operation=d.operation;
    grant.axis=d.axis;
+   if(textBox){grant.textBoxStart=grant.textBox;$('textBoxFields').disabled=true;}
    refreshDeleteControls();refreshSpaceControls();
    autoFit=null;
    return;
@@ -2122,7 +2237,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    return;
   }
   if(d.kind==='resize-end'){
-   const valid=(n,axis)=>n===null||(grant.target.kind==='space'?(axis==='height'?/[ew]/:/[ns]/).test(grant.axis):grant.axis!==axis)&&validResizeValue(n);
+   const valid=(n,axis)=>n===null||((grant.target.kind==='space'||textBox)?(axis==='height'?/[ew]/:/[ns]/).test(grant.axis):grant.axis!==axis)&&validResizeValue(n);
    if(!valid(d.width,'height')||!valid(d.height,'width')||d.width===null&&d.height===null)return;
    if(grant.target.kind==='image'&&(d.width===null||d.height!==null))return;
    cancelResize();
@@ -2132,6 +2247,15 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     }else if(grant.target.kind==='image'){
      try{commitImage(null,'width',d.width+'px',true)}
      catch(err){$('imageStatus').textContent=err.message}
+    }else if(textBox){
+     try{
+      const box=grant.textBoxStart;
+      if(!validTextBoxMetrics(box))throw Error('テキストボックスの寸法を確認できません。');
+      const width=d.width??box.width,height=d.height??box.height;
+      commitTextBoxMetrics({...grant,textBox:box},{
+       left:box.left+(grant.axis.includes('w')?box.width-width:0),
+       top:box.top+(grant.axis.includes('n')?box.height-height:0),width,height});
+     }catch(err){$('status').textContent=err.message}
     }else{
      const values={};
      if(d.width!==null)values.width=d.width;
@@ -2141,6 +2265,32 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    }
   }else if(d.width===null&&d.height===null)cancelResize();
   refreshDeleteControls();refreshSpaceControls();syncResize();
+ }
+ function patchTextBoxResize(s,target,before,after){
+  const doc=parse(s),element=all(doc)[target.index];
+  if(!textBoxSelection(target)||!previewPreservesMarkup(doc,{allowHiddenScripts:true}))
+   throw Error('既存のHTML構造を保ったままサイズを変更できません。');
+  const range=target.range??locateStartTag(s,doc,target.index,element);
+  const px=n=>n.toFixed(4)+'px';
+  const changed=k=>Math.abs(after[k]-before[k])>=1/32;
+  const pairs=[];
+  if(changed('left'))pairs.push(['left',px(after.left)]);
+  if(changed('top'))pairs.push(['top',px(after.top)]);
+  if(changed('width'))pairs.push(['width',px(after.width-before.insetX)]);
+  if(after.height==='auto'?!before.autoHeight:changed('height'))pairs.push(['height',after.height==='auto'?'auto':px(after.height-before.insetY)]);
+  if(!pairs.length)return {next:s};
+  const properties=new Set(pairs.map(([key])=>key));
+  const patch=patchLocatedAttributes(s,{...target,range},base=>{
+   const old=base.getAttribute('style')??'';
+   designStyle(old,[]);
+   const remainder=old.split(/(?<=;)/).filter(part=>!properties.has(part.split(':',1)[0].trim().toLowerCase())).join('');
+   const style=designStyle(remainder,pairs);
+   verifyInlineStyle(style,pairs);
+   return [['style',style]];
+  });
+  validateInput(patch.next);
+  return {next:patch.next,path:null,index:'body',insertion:{kind:target.kind,index:target.index,value:target.old,
+   placement:{textResize:{before,after,previousStyle:patch.old.style}}}};
  }
  function patchObjectMove(s,target,move){
   const doc=parse(s),element=all(doc)[target.index];
@@ -2181,7 +2331,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
    const label=deletion?objectDeleteLabel(target):insertion?.kind==='space'?'スペース':insertion?.kind==='image'?'画像':
     insertion?.placement?'テキストボックス':insertion?'段落':index==='body'?'区切り線':'表';
-   const statusId=deletion||insertion?.placement?.move||placedTextInsertion(insertion)?'status':
+   const statusId=deletion||insertion?.placement?.move||insertion?.placement?.textResize||placedTextInsertion(insertion)?'status':
     insertion?.kind==='space'?'spaceStatus':insertion?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
    pending={kind:'table',phase:'check',seq,index,next,path,expected,before:source,target,borders,sizePairs,label,statusId,insertion,deletion,removedElement,
     timer:setTimeout(()=>rejectTableChange('プレビューの応答がないため変更を中止しました。'),2500)};
@@ -2195,7 +2345,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   clearTimeout(change.timer);
   pending=null;
    if(change.deletion){$('status').textContent=message;if(change.target.kind==='space')$('spaceStatus').textContent=message;}
-   else if(change.insertion?.placement?.move||placedTextInsertion(change.insertion))$('status').textContent=message;
+   else if(change.insertion?.placement?.move||change.insertion?.placement?.textResize||placedTextInsertion(change.insertion))$('status').textContent=message;
    else if(change.insertion?.kind==='space'){$('spaceStatus').textContent=message;$('status').textContent=message;}
    else if(change.insertion)insertionNotice(message);
    else $(change.statusId).textContent=message;
@@ -2235,6 +2385,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
      change.deletion?(change.insertion?'スペースのサイズを変更しました。':'スペースを削除しました。'):
      change.insertion?.kind==='space'?(change.insertion.space.delete?'スペースを削除しました。':change.insertion.resize?'スペースのサイズを変更しました。':'スペースを挿入しました。右の［スペース］でサイズを調整できます。'):
      change.insertion?.placement?.move?change.label+'を移動しました。':
+      change.insertion?.placement?.textResize?'テキストボックスの位置・サイズを変更しました。':
      placedTextInsertion(change.insertion)?'テキストボックスを配置しました。右の［文章］で編集できます。':
      change.insertion?.kind==='image'?'画像を挿入しました。右の［画像］でサイズを調整できます。':
      change.insertion?'段落を追加しました。右の［文章］で編集できます。':
@@ -2272,9 +2423,10 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    else commitTablePreview(d,change);
   }else if(change.phase==='render'&&change.insertion&&d.kind==='insertion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
    if(d.error){
-    rejectTableChange(d.error==='move-overlap'?'ほかの内容と重なるため、移動を中止しました。':
-     d.error==='move-pseudo'?'疑似要素の表示範囲を確認できないため、移動を中止しました。':
+    rejectTableChange(d.error==='move-overlap'?'ほかの内容と重なるため、'+(change.insertion.placement?.textResize?'テキストボックスの変更':'移動')+'を中止しました。':
+     d.error==='move-pseudo'?'疑似要素の表示範囲を確認できないため、'+(change.insertion.placement?.textResize?'テキストボックスの変更':'移動')+'を中止しました。':
      change.insertion.placement?.move?'ページ内で周囲の表示や対象の寸法を保てないため、移動を中止しました。':
+      change.insertion.placement?.textResize?'文章の収まりや周囲の配置を保てないため、テキストボックスの変更を中止しました。':
      d.error==='placement-text'?'テキストが枠に収まりません。文章を短くするか、広い枠を指定してください。':
      d.error==='placement-hidden'?'資料のCSSにより'+change.label+'が表示されないため、挿入を中止しました。':
      ['placement','placement-root','placement-box'].includes(d.error)?'スライドや既存要素の配置を保ったまま'+change.label+(change.insertion.kind==='image'?'を挿入できません。':'を変更できません。')+
@@ -3157,6 +3309,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   }
  }
 function applyDesign(){
+  if(textBoxDirty())return;
   if(rangeFormat){
    try{
     const pairs=[];
@@ -3625,8 +3778,9 @@ let insertionTarget=null,lastGuide='';
   resizeLabel.style.cssText='display:none;position:absolute;transform-origin:top left;white-space:nowrap;font:600 12px system-ui,sans-serif;padding:4px 6px;border-radius:4px;background:#174a96;color:white';
   root.append(resizeGhost,resizeLabel);
   const moveHandle=['move',image?'画像を移動':'テキストボックスを移動','move'];
-  const handles=space?['nw','n','ne','e','se','s','sw','w'].map(axis=>[axis,'スペースのサイズ（'+axis+'）',axis==='n'||axis==='s'?'ns-resize':axis==='e'||axis==='w'?'ew-resize':axis==='nw'||axis==='se'?'nwse-resize':'nesw-resize']):
-   image?[['both','画像のサイズ','nwse-resize'],moveHandle]:tag==='text'?[moveHandle]:
+  const directions=['nw','n','ne','e','se','s','sw','w'].map(axis=>[axis,(space?'スペース':'テキストボックス')+'のサイズ（'+axis+'）',axis==='n'||axis==='s'?'ns-resize':axis==='e'||axis==='w'?'ew-resize':axis==='nw'||axis==='se'?'nwse-resize':'nesw-resize']);
+  const handles=space?directions:
+   image?[['both','画像のサイズ','nwse-resize'],moveHandle]:tag==='text'?[...directions,moveHandle]:
     [['width','表の横幅','ew-resize'],['height','表の高さ','ns-resize'],['both','表の横幅と高さ','nwse-resize']];
   for(const [axis,label,cursor] of handles){
    const handle=document.createElement('button');
@@ -3655,7 +3809,8 @@ let insertionTarget=null,lastGuide='';
  function resizeGeometry(){
   const element=resizePermit&&originals.get(resizePermit.id);
   if(!element||element!==targets.sel||!selectable(element)||element.getAttribute(attribute)!==resizePermit.id)return null;
-  const c=getComputedStyle(element),isImage=element.localName==='img',space=kinds.get(resizePermit.id)==='space';
+  if(resizePermit.move&&['text','block','box'].includes(kinds.get(resizePermit.id)))return textBoxGeometry(element,true);
+   const c=getComputedStyle(element),isImage=element.localName==='img',space=kinds.get(resizePermit.id)==='space';
   if((space?c.visibility!=='hidden'||!pageVisible(element.parentElement):c.visibility!=='visible')||!c.width.endsWith('px')||!c.height.endsWith('px'))return null;
   if(space?!['absolute','static'].includes(c.position)||!verifiedSpaceBox(element,{mode:c.position==='static'?'flow':'absolute',width:parseFloat(element.style.width),height:parseFloat(element.style.height),replacement:spaceProfiles.get(element)}):isImage?(!element.complete||!element.naturalWidth||!element.naturalHeight):!['table','inline-table'].includes(c.display))return null;
   const scroll=[];
@@ -3697,7 +3852,7 @@ let insertionTarget=null,lastGuide='';
   return bounds&&rect.left>=bounds.left-epsilon&&rect.top>=bounds.top-epsilon&&
    rect.right<=bounds.right+epsilon&&rect.bottom<=bounds.bottom+epsilon;
  }
- function objectMoveGeometry(element){
+ function objectMoveGeometry(element,allowTextOverflow=false){
   const css=getComputedStyle(element),isImage=element.localName==='img';
   if(css.position!=='absolute'||(isImage?(!element.complete||!element.naturalWidth):
    (!element.textContent.trim()||element.querySelector(':not(p,div,h1,h2,h3,h4,h5,h6,span,strong,em,b,i,u,s,small,mark,code,sub,sup,br)'))))return null;
@@ -3706,11 +3861,31 @@ let insertionTarget=null,lastGuide='';
   const rect=element.getBoundingClientRect(),canvas=placementCanvas(root),visible=placementCanvas(element,true);
   const marginLeft=parseFloat(css.marginLeft),marginTop=parseFloat(css.marginTop);
   if(!placementContains(canvas,rect)||!placementContains(visible,rect)||!Number.isFinite(marginLeft)||!Number.isFinite(marginTop)||
-   !isImage&&!textBoxFits(element,rect)||placementIsHidden(element,rect,css))return null;
+   !isImage&&!allowTextOverflow&&!textBoxFits(element,rect)||placementIsHidden(element,rect,css))return null;
   const w=document.documentElement.clientWidth,h=document.documentElement.clientHeight;
   const left=rect.left-canvas.x-marginLeft,top=rect.top-canvas.y-marginTop;
   return {element,root,rect,canvas,w,h,left,top,
    signature:[root,rect.left,rect.top,rect.width,rect.height,canvas.x,canvas.y,canvas.left,canvas.top,canvas.right,canvas.bottom,left,top,w,h]};
+ }
+ function textBoxGeometry(element,allowTextOverflow=false){
+  if(!element||!['p','div','span','h1','h2','h3','h4','h5','h6'].includes(element.localName))return null;
+  const g=objectMoveGeometry(element,allowTextOverflow);
+  if(!g)return null;
+  const css=getComputedStyle(element);
+  if(!['block','flow-root','inline-block'].includes(css.display)||css.writingMode!=='horizontal-tb'||
+   !css.width.endsWith('px')||!css.height.endsWith('px')||css.cssFloat!=='none'||
+   document.getAnimations().some(a=>a.playState==='running'||a.pending))return null;
+  const insetX=css.boxSizing==='border-box'?0:Math.max(0,g.rect.width-parseFloat(css.width));
+  const insetY=css.boxSizing==='border-box'?0:Math.max(0,g.rect.height-parseFloat(css.height));
+  const {width,height}=g.rect;
+  if(![insetX,insetY,width,height,g.left,g.top].every(Number.isFinite)||Math.abs(g.left)>10000||Math.abs(g.top)>10000||
+   width>10000||height>10000||width-insetX<1||height-insetY<1)return null;
+  const autoHeight=element.computedStyleMap().get('height')?.toString()==='auto',glyphs=textBoxGlyphs(element);
+  if(!glyphs)return null;
+  return {...g,width,height,insetX,insetY,autoHeight,glyphs,textBox:true,signature:[...g.signature,insetX,insetY,autoHeight]};
+ }
+ function textBoxMetrics(g){
+  return {left:g.left,top:g.top,width:g.width,height:g.height,insetX:g.insetX,insetY:g.insetY,autoHeight:g.autoHeight};
  }
  function selectedMoveGeometry(){
   const el=resizePermit?.move?originals.get(resizePermit.id):null;
@@ -3726,7 +3901,7 @@ let insertionTarget=null,lastGuide='';
   if(element.localName==='img')return {x:hit[0],y:hit[1]};
   // Keep the move control off the text so selection and double-clicks
   // keep reaching the actual characters, including short boxes.
-  const gap=padding+2/resizePermit.zoom;
+  const gap=padding+9/resizePermit.zoom;
   const insideViewport=([x,y])=>x>=padding&&x<=w-padding&&y>=padding&&y<=h-padding;
   const outside=[[left,r.top-gap],[r.right+gap,top],[r.left-gap,top],[left,r.bottom+gap]].find(insideViewport);
   if(outside)return {x:outside[0],y:outside[1]};
@@ -3774,12 +3949,26 @@ let insertionTarget=null,lastGuide='';
    Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
   return obstacles.some(box=>area(after,box)>area(before,box)+1/32);
  }
- function resizeAnchor({rect:r,w,h,element,image,space,flow},axis){
-  if(space){
+ function resizeAnchor({rect:r,w,h,element,image,space,flow,textBox,glyphs,canvas:textCanvas},axis){
+  if(space||textBox){
    if(flow&&!['e','s','se'].includes(axis))return null;
    const x=axis.includes('w')?r.left:axis.includes('e')?r.right:r.left+r.width/2,y=axis.includes('n')?r.top:axis.includes('s')?r.bottom:r.top+r.height/2;
-   const canvas=placementCanvas(placementRootOf(element.parentElement));
-   return canvas&&x>=canvas.left&&x<=canvas.right&&y>=canvas.top&&y<=canvas.bottom&&x>0&&y>0&&x<w&&y<h?{x,y}:null;
+   const canvas=textBox?textCanvas:placementCanvas(placementRootOf(element.parentElement));
+    if(!(canvas&&x>=canvas.left&&x<=canvas.right&&y>=canvas.top&&y<=canvas.bottom&&x>0&&y>0&&x<w&&y<h))return null;
+    if(textBox){
+     const ix=Math.max(r.left+Math.min(.5,r.width/2),Math.min(r.right-Math.min(.5,r.width/2),x));
+     const iy=Math.max(r.top+Math.min(.5,r.height/2),Math.min(r.bottom-Math.min(.5,r.height/2),y));
+     if(!element.contains(document.elementsFromPoint(ix,iy).find(el=>el!==resizeOverlay)??null))return null;
+     // Keep the 14-screen-pixel control off actual glyphs at every zoom.
+     const radius=7/resizePermit.zoom,gap=radius+1/resizePermit.zoom;
+     const safe=(px,py)=>px>=radius&&px<=w-radius&&py>=radius&&py<=h-radius&&
+      !glyphs.some(line=>formatRectsOverlap(line,new DOMRect(px-radius,py-radius,2*radius,2*radius)));
+     if(safe(x,y))return {x,y};
+     const px=x+(axis.includes('w')?-gap:axis.includes('e')?gap:0);
+     const py=y+(axis.includes('n')?-gap:axis.includes('s')?gap:0);
+     return safe(px,py)?{x:px,y:py}:null;
+    }
+    return {x,y};
   }
   const right=axis!=='height',bottom=axis!=='width';
   const x=right?r.right:r.left+r.width/2,y=bottom?r.bottom:r.top+r.height/2;
@@ -3812,13 +4001,15 @@ let insertionTarget=null,lastGuide='';
   if(resizePermit.move&&el&&el===targets.sel){
    const position=getComputedStyle(el).position;
    const reason=moveGrip?'':['static','relative','sticky'].includes(position)?'flow':'layout';
-   if(lastMoveAvailability!==reason){
-    lastMoveAvailability=reason;
-    send('move-availability',{permit:resizePermit.permit,id:resizePermit.id,reason});
-   }
+   const textBox=g?.textBox?textBoxMetrics(g):null;
+    const availability=JSON.stringify({reason,textBox});
+    if(lastMoveAvailability!==availability){
+     lastMoveAvailability=availability;
+     send('move-availability',{permit:resizePermit.permit,id:resizePermit.id,reason,textBox});
+    }
   }
   for(const [axis,handle] of resizeHandles){
-   const anchor=axis==='move'?moveGrip:g&&resizeAnchor(g,axis);
+   const anchor=resizePermit.numericOnly?null:axis==='move'?moveGrip:g&&resizeAnchor(g,axis);
    if(anchor){
     handle.style.left=anchor.x+'px';
     handle.style.top=anchor.y+'px';
@@ -3828,7 +4019,7 @@ let insertionTarget=null,lastGuide='';
   }
  }
  function startResize(e,handle,axis){
-  if(!e.isTrusted||!e.isPrimary||e.button!==0||resizeDrag||!resizePermit)return;
+  if(!e.isTrusted||!e.isPrimary||e.button!==0||resizeDrag||!resizePermit||resizePermit.numericOnly)return;
   const moving=axis==='move',geometry=moving?selectedMoveGeometry():resizeGeometry();
   if(!geometry||!(moving?moveAnchor(geometry):resizeAnchor(geometry,axis))||unique(resizePermit.id)!==geometry.element)return;
   const obstacles=moving?moveObstacles(geometry.root,geometry.element):null;
@@ -3848,13 +4039,50 @@ let insertionTarget=null,lastGuide='';
   handle.focus({preventScroll:true});
   send('resize-start',resizeDrag.message);
  }
+ /* Geometry adapted from PDFかんたん編集 editor-core.mjs resizeTextBox:
+ https://github.com/LGUG-jp/appbox/blob/HEAD/apps/pdfeditor/editor-core.mjs
+
+MIT License
+
+Copyright (c) 2026 PDFかんたん編集 contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ */
+ function textBoxDragSize(g,axis,dx,dy){
+  const {rect,canvas,width,height,insetX,insetY}=g;
+  const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+  const fromLeft=axis.includes('w'),fromTop=axis.includes('n');
+  const minWidth=Math.max(insetX+1,Math.min(width,70)),minHeight=Math.max(insetY+1,Math.min(height,30));
+  const maxWidth=Math.min(10000,fromLeft?rect.right-canvas.left:canvas.right-rect.left);
+  const maxHeight=Math.min(10000,fromTop?rect.bottom-canvas.top:canvas.bottom-rect.top);
+  const next=(base,delta,min,max)=>Math.round(delta)===0?null:clamp(base+Math.round(delta),min,max);
+  const x=/[ew]/.test(axis)?next(width,fromLeft?-dx:dx,minWidth,maxWidth):null;
+  const y=/[ns]/.test(axis)?next(height,fromTop?-dy:dy,minHeight,maxHeight):null;
+  return {width:x!==null&&Math.abs(x-width)>=1/32?x:null,height:y!==null&&Math.abs(y-height)>=1/32?y:null};
+ }
  function moveResize(e,end=false){
   const d=resizeDrag;
   if(!e.isTrusted||!d||d.pointer!==e.pointerId)return;
   if(d.message.axis==='move'){moveSelectedObject(e,d,end);return}
   const now=resizeGeometry();
   if(!sameResizeGeometry(d.geometry,now)||!resizeAnchor(now,d.message.axis)){finishResize();return}
-  const {rect,width,height,w,h,image,space}=d.geometry;
+  const {rect,width,height,w,h,image,space,textBox}=d.geometry;
   if(e.clientX<0||e.clientY<0||e.clientX>=w||e.clientY>=h){finishResize();return}
   const candidate=(base,delta,min=1)=>{
    if(!Math.round(delta))return null;
@@ -3863,13 +4091,14 @@ let insertionTarget=null,lastGuide='';
   };
   const dx=e.clientX-d.x,dy=e.clientY-d.y,axis=d.message.axis;
   // Project the pointer movement onto the image diagonal at its intrinsic ratio.
-  const nextWidth=image?candidate(width,(dx+dy/image.ratio)/(1+1/image.ratio**2),image.inset+1):
+  const textSize=textBox?textBoxDragSize(d.geometry,axis,dx,dy):null;
+   const nextWidth=textBox?textSize.width:image?candidate(width,(dx+dy/image.ratio)/(1+1/image.ratio**2),image.inset+1):
    space?(/[ew]/.test(axis)?candidate(width,axis.includes('w')?-dx:dx):null):axis==='height'?null:candidate(width,dx);
-  const nextHeight=image?null:space?(/[ns]/.test(axis)?candidate(height,axis.includes('n')?-dy:dy):null):axis==='width'?null:candidate(height,dy);
+  const nextHeight=textBox?textSize.height:image?null:space?(/[ns]/.test(axis)?candidate(height,axis.includes('n')?-dy:dy):null):axis==='width'?null:candidate(height,dy);
   if(end){finishResize(nextWidth,nextHeight);return}
   const ghostWidth=image&&nextWidth!==null?nextWidth-image.inset+image.horizontal:Math.max(1,rect.width+(nextWidth??width)-width);
   const ghostHeight=image&&nextWidth!==null?(nextWidth-image.inset)/image.ratio+image.vertical:Math.max(1,rect.height+(nextHeight??height)-height);
-  Object.assign(resizeGhost.style,{display:'block',left:(rect.left+(space&&axis.includes('w')?rect.width-ghostWidth:0))+'px',top:(rect.top+(space&&axis.includes('n')?rect.height-ghostHeight:0))+'px',width:ghostWidth+'px',height:ghostHeight+'px',borderWidth:1/d.zoom+'px'});
+  Object.assign(resizeGhost.style,{display:'block',left:(rect.left+((space||textBox)&&axis.includes('w')?rect.width-ghostWidth:0))+'px',top:(rect.top+((space||textBox)&&axis.includes('n')?rect.height-ghostHeight:0))+'px',width:ghostWidth+'px',height:ghostHeight+'px',borderWidth:1/d.zoom+'px'});
   const format=n=>Math.round(n*100)/100;
   resizeLabel.textContent=image?format(ghostWidth)+' × '+format(ghostHeight)+' px':
    format(nextWidth??width)+' × '+format(nextHeight??height)+' px';
@@ -3918,7 +4147,7 @@ let insertionTarget=null,lastGuide='';
     typeof d.id!=='string'||!['table','img','space','text'].includes(tag)||
     typeof d.zoom!=='number'||!Number.isFinite(d.zoom)||d.zoom<.25||d.zoom>2))return;
   finishResize(null,null,false);
-  resizePermit=d.permit===null?null:{permit:d.permit,id:d.id,zoom:d.zoom,move:d.move===true};
+  resizePermit=d.permit===null?null:{permit:d.permit,id:d.id,zoom:d.zoom,move:d.move===true,numericOnly:d.numericOnly===true};
   lastMoveAvailability=null;
   if(!resizePermit)for(const handle of resizeHandles.values())handle.style.display='none';
   if(resizePermit&&resizeOverlay?.localName!==resizeOverlayTag(tag)){
@@ -4617,10 +4846,55 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     range.selectNodeContents(element);
     return Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0);
    }
+   function textBoxGlyphs(element,budget={nodes:4000,rects:4000}){
+    const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT),range=document.createRange(),rects=[];
+    for(let node=walker.nextNode();node;node=walker.nextNode()){
+     if(--budget.nodes<0)return null;
+     if(!node.data.trim())continue;
+     range.selectNodeContents(node);
+     for(const r of range.getClientRects())if(r.width>0&&r.height>0){
+      if(--budget.rects<0)return null;
+      rects.push(r);
+     }
+    }
+    return rects;
+   }
+   function descendantTextFits(element){
+    const descendants=element.querySelectorAll('*');
+    if(descendants.length>4000)return false;
+    const epsilon=1/32,budget={nodes:4000,rects:4000};
+    // Share the budget across nested clipping regions: the same text can be
+    // visited for every ancestor, so per-child caps are not enough.
+    for(const child of descendants){
+     const css=getComputedStyle(child);
+     if(!child.textContent.trim()||css.display==='none')continue;
+     // Complex clips do not expose a reliable rectangular text area.
+     if((css.clipPath&&css.clipPath!=='none')||(css.maskImage&&css.maskImage!=='none')||
+      css.clip!=='auto'||(css.webkitLineClamp&&css.webkitLineClamp!=='none')||
+      /(?:^|\s)(?:paint|strict|content)(?:\s|$)/.test(css.contain))return false;
+     if(['inline','contents'].includes(css.display))continue;
+     const clipX=css.overflowX!=='visible',clipY=css.overflowY!=='visible';
+     if(!clipX&&!clipY)continue;
+     if(child.getClientRects().length!==1||child.scrollLeft||child.scrollTop||
+      clipX&&child.scrollWidth>child.clientWidth||clipY&&child.scrollHeight>child.clientHeight)return false;
+     const r=child.getBoundingClientRect(),left=r.left+child.clientLeft,top=r.top+child.clientTop;
+     // Client dimensions are in layout pixels, whereas the rectangles
+     // are in rendered pixels. Do not compare them across transformations.
+     for(let parent=child;parent!==element;parent=parent.parentElement){
+      const style=getComputedStyle(parent);
+      if([style.transform,style.scale,style.rotate,style.translate,style.perspective,style.offsetPath].some(v=>v&&v!=='none')||
+       style.zoom&&style.zoom!=='normal'&&Number(style.zoom)!==1)return false;
+     }
+     const lines=textBoxGlyphs(child,budget);
+     if(!lines||lines.some(line=>clipX&&(line.left<left-epsilon||line.right>left+child.clientWidth+epsilon)||
+      clipY&&(line.top<top-epsilon||line.bottom>top+child.clientHeight+epsilon)))return false;
+    }
+    return true;
+   }
    function textBoxFits(element,rect){
     const lines=textBoxLines(element);
     return lines.length>0&&lines.every(line=>placementContains(rect,line))&&
-     element.scrollWidth<=element.clientWidth&&element.scrollHeight<=element.clientHeight;
+     element.scrollWidth<=element.clientWidth&&element.scrollHeight<=element.clientHeight&&descendantTextFits(element);
    }
    function placedTextBoxFor(element){
     const box=element.closest('p[style]');
@@ -4640,14 +4914,14 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     };
    }
    function absolutePlacementError(element,spec,space=null){
-    const moving=spec.move,root=moving?placementRootOf(element):element.parentElement;
+    const moving=spec.move,resizingText=spec.textResize,changing=moving||resizingText,root=changing?placementRootOf(element):element.parentElement;
     if(!root||root!==placementRootOf(root))return space?'placement-root':'placement';
-    if(!moving&&!space&&!spec.text)finishImageSizeTransitions(element);
+    if(!changing&&!space&&!spec.text)finishImageSizeTransitions(element);
     const canvas=placementCanvas(root),rect=element.getBoundingClientRect(),css=getComputedStyle(element),epsilon=1/32;
     const near=(a,b)=>Math.abs(a-b)<=epsilon;
     if(!canvas||element.offsetParent!==root||css.position!=='absolute'||!placementContains(canvas,rect))return space?'placement-box':'placement';
-    if(!moving){
-     // Check both the frame and the content. Author CSS can override either.
+    if(!changing){
+      // Check both the frame and the content. Author CSS can override either.
      if(!near(rect.left-canvas.x,spec.left)||!near(rect.top-canvas.y,spec.top)||
       !near(rect.width,spec.width)||!near(rect.height,spec.height))return space?'placement-box':'placement';
      if(space&&!verifiedSpaceBox(element,space))return 'placement-box';
@@ -4657,6 +4931,12 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      }else if(!space&&(css.objectFit!=='contain'||css.objectPosition!=='50% 50%'||css.borderRadius!=='0px'||css.content!=='normal'||
       ['Top','Right','Bottom','Left'].some(side=>parseFloat(css['padding'+side])!==0||parseFloat(css['border'+side+'Width'])!==0)))return 'placement';
     }else if(!objectMoveGeometry(element))return 'placement';
+     const resized=resizingText?textBoxGeometry(element):null;
+     if(resizingText){
+      const wanted=resizingText.after;
+      if(!resized||!near(resized.left,wanted.left)||!near(resized.top,wanted.top)||!near(resized.width,wanted.width)||
+       (wanted.height==='auto'?element.computedStyleMap().get('height')?.toString()!=='auto':!near(resized.height,wanted.height)))return 'placement-text';
+     }
 
     // Compare the same preview before and after the edit. The page,
     // scroll ranges and other content must keep their positions.
@@ -4666,8 +4946,8 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       node.nodeType===Node.TEXT_NODE&&!node.data.trim()?NodeFilter.FILTER_SKIP:NodeFilter.FILTER_ACCEPT
     });
     for(let node=walk.nextNode();node;node=walk.nextNode())nodes.push(node);
-    const checkAppearance=!!(space||moving||spec.text);
-    if((moving||spec.text)&&nodes.length>4000)return 'placement';
+    const checkAppearance=!!(space||changing||spec.text);
+     if((changing||spec.text)&&nodes.length>4000)return 'placement';
     const range=document.createRange();
     function geometry(node,origin=null){
      const boxes=rects=>Array.from(rects,r=>[r.x-(origin?.x??0),r.y-(origin?.y??0),r.width,r.height]).flat();
@@ -4684,19 +4964,32 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     const same=(before,after)=>before.length===after.length&&before.every((value,i)=>typeof value==='number'?near(value,after[i]):value===after[i]);
     const position=scrollState(),after=nodes.map(node=>geometry(node)),nextSibling=element.nextSibling;
     const contents=[element];
-    if(moving){
-     const parts=document.createTreeWalker(element,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
+    if(changing){
+      const parts=document.createTreeWalker(element,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
      for(let node=parts.nextNode();node;node=parts.nextNode())contents.push(node);
     }
     const contentAfter=moving?contents.map(node=>geometry(node,rect)):null;
-    if(moving){
+     const format=node=>{
+      const css=getComputedStyle(node);
+      // Reuse the partial-formatting verifier's typography properties: a
+      // width-dependent rule or a selector matching the new style attribute
+      // must not silently change the actual text or hide a child.
+      return [...spaceAppearance(node),...typography.map(p=>formatStyleValue(css,p)),
+       css.overflowWrap,css.wordBreak,css.textAlign,css.textAlignLast,css.textIndent,css.textJustify,
+       css.textDecorationColor,css.textDecorationStyle,css.textDecorationThickness,css.textUnderlineOffset,
+       css.webkitTextFillColor,css.contentVisibility,css.overflowX,css.overflowY,css.textOverflow,css.webkitLineClamp];
+     };
+     const textElements=resizingText?contents.filter(node=>node.nodeType===Node.ELEMENT_NODE):[];
+     if(textElements.length>4000)return 'placement';
+     const formatAfter=textElements.map(format);
+     if(changing){
      const obstacles=moveObstacles(root,element);
      if(obstacles.reason)return obstacles.reason==='pseudo'?'move-pseudo':'placement';
     }
     let restoreElement,restoreRoot;
     try{
-     if(moving||space&&typeof spec.previousStyle==='string'){
-      restoreElement=usePreviousStyle(element,moving?moving.previousStyle:spec.previousStyle);
+     if(changing||space&&typeof spec.previousStyle==='string'){
+       restoreElement=usePreviousStyle(element,changing?changing.previousStyle:spec.previousStyle);
      }else{
       element.remove();
       restoreElement=()=>root.insertBefore(element,nextSibling);
@@ -4710,7 +5003,14 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
        !contents.every((node,i)=>same(geometry(node,before.rect),contentAfter[i])))return 'placement';
       if(overlapIncreased(before.rect,rect,obstacles.rects))return 'move-overlap';
      }
-     const unchanged=nodes.every((node,i)=>same(geometry(node),after[i]));
+     if(resizingText){
+       const before=textBoxGeometry(element,true),obstacles=before&&moveObstacles(root,element);
+       if(obstacles?.reason==='pseudo')return 'move-pseudo';
+       if(!before||!obstacles.rects||before.autoHeight!==resizingText.before.autoHeight||!['left','top','width','height','insetX','insetY'].every(k=>near(before[k],resizingText.before[k]))||
+        !textElements.every((node,i)=>same(format(node),formatAfter[i])))return 'placement';
+       if(overlapIncreased(before.rect,rect,obstacles.rects))return 'move-overlap';
+      }
+      const unchanged=nodes.every((node,i)=>same(geometry(node),after[i]));
      // A transition can temporarily report the previous geometry.
      return unchanged&&!document.getAnimations().some(a=>a instanceof CSSTransition)?null:'placement';
     }finally{
@@ -4929,17 +5229,17 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    async function checkInsertionFit(d){
     const reply=result=>send('insertion-fit',{seq:d.seq,phase:d.phase,...result});
     const placementCheck=d.phase==='placement-base'||d.phase==='placement';
-    const space=d.space,deleted=space?.delete===true,moving=!!d.placement?.move;
-    const element=originals.get(d.id),kind=kinds.get(d.id);
-    const isImage=!space&&(moving?kind==='image':placementCheck&&!d.placement?.text||d.phase==='size'||d.phase==='verify');
-    const supported=moving?['image','text','block','box'].includes(kind):kind===(space?'space':isImage?'image':'text')&&
+    const space=d.space,deleted=space?.delete===true,moving=!!d.placement?.move,resizingText=!!d.placement?.textResize;
+     const element=originals.get(d.id),kind=kinds.get(d.id);
+     const isImage=!space&&(moving?kind==='image':!resizingText&&(placementCheck&&!d.placement?.text||d.phase==='size'||d.phase==='verify'));
+     const supported=resizingText?placementCheck&&['text','block','box'].includes(kind):moving?['image','text','block','box'].includes(kind):kind===(space?'space':isImage?'image':'text')&&
      (space||isImage||element?.localName==='p');
     if(trustedPreview||(!deleted&&(!element||!supported||unique(d.id)!==element)))return reply({error:'layout'});
     if(space&&(!['absolute','flow'].includes(space.mode)||![space.width,space.height].every(n=>Number.isFinite(n)&&n>=1&&n<=10000)||placementCheck!==(space.mode==='absolute')))return reply({error:'layout'});
     try{
      if(!await settledLayoutViewport(d.viewport)){reply({error:'viewport'});return}
      if(isImage&&(!element.complete||!element.naturalWidth||!element.naturalHeight)){reply({error:'layout'});return}
-     if((space||moving||d.placement?.text)&&document.getAnimations().some(a=>a.playState==='running'||a.pending))return reply({error:'layout'});
+     if((space||moving||resizingText||d.placement?.text)&&document.getAnimations().some(a=>a.playState==='running'||a.pending))return reply({error:'layout'});
      if(deleted){
       // Reconstruct the removed empty box only inside the isolated candidate preview.
       // The saved source never contains this probe. Verify both viewports before commit.
@@ -5118,6 +5418,13 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      return;
     }
     if(d.kind==='resize-config'){configureResize(d);return}
+    if(d.kind==='resize-draft'){
+     if(resizePermit&&d.permit===resizePermit.permit&&typeof d.numericOnly==='boolean'){
+      if(resizeDrag){finishResize();return}
+      resizePermit.numericOnly=d.numericOnly;placeMarks();
+     }
+     return;
+    }
     if(d.kind==='placement-config'){configurePlacement(d);placeMarks();return}
     if(d.kind==='insertion-fit'&&typeof d.id==='string'&&typeof d.seq==='string'&&['size','verify','paragraph-base','paragraph','placement-base','placement'].includes(d.phase)){
      void checkInsertionFit(d);return;
@@ -5351,7 +5658,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   frame.srcdoc=markup;
   return tableMarkup;
  }
-function clearSelection(msg){clearRangeFormat();cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;setMoveStatus();renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
+function clearSelection(msg){clearTextBoxDraft();clearRangeFormat();cancelText();textGroup=null;textComposing=false;selected=null;selStyle=null;setMoveStatus();renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';$('value').value='';$('value').disabled=$('apply').disabled=true;if(msg)$('status').textContent=msg;refreshEditState()}
 function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending||!!pageRequest;refreshEditState();}
 function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDeleteFocus=null;emptyNote='';cancelText();cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position,null,pageIndex);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
  function acceptSelection(d,committedChange=false){
@@ -5372,6 +5679,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    refreshEditState();return true;
   }
   if(!discardDraftOK())return;
+  clearTextBoxDraft();
   try{
    const doc=parse(source), elements=all(doc), index=Number(d.id), el=elements[index],baseKind=targetKind(el);
    const isFragment=d.selection==='fragment',kind=isFragment?'fragment':baseKind,isText=kind==='text'||isFragment;
@@ -5417,7 +5725,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
 
  function rangeFormatAvailable(){
   return !trusted&&ready&&!pending&&!editingBlocked()&&rendered===source&&!directEdit&&!imagePlacement&&!imageReadInProgress()&&
-   !textComposing&&!codeComposing&&!tableComposing&&!textDirty()&&!codeDirty()&&!tableDirty();
+   !textComposing&&!codeComposing&&!tableComposing&&!textDirty()&&!codeDirty()&&!tableDirty()&&!textBoxDirty();
  }
  function clearRangeFormat(){
   if(!rangeFormat)return;
@@ -5653,7 +5961,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
  });
 function applyText(group=null,direct=null){
   cancelText();
-  if((directEdit&&directEdit!==direct)||editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||
+  if(textBoxDirty()||(directEdit&&directEdit!==direct)||editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||
    pending||!ready||rendered!==source||textComposing||codeDirty())return;
   const value=direct?directValue.value:$('value').value;
   if(value===normalizeText(selected.old)){$('status').textContent='変更はありません。';return}
@@ -6663,6 +6971,10 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
    }catch(err){$('spaceStatus').textContent=err.message}
   };
   $('spaceDelete').onclick=$('textDelete').onclick=$('imageDelete').onclick=deleteSelectedObject;
+ $('textBoxApply').onclick=()=>applyTextBoxMetrics();
+ $('textBoxFit').onclick=()=>applyTextBoxMetrics(true);
+ $('textBoxClear').onclick=()=>{if(textBoxBase){textBoxFieldIds.forEach((id,i)=>{$(id).value=textBoxBase.values[i]});displayTextBoxMetrics(resizePermit?.textBox??null);refreshEditState()}};
+ for(const id of textBoxFieldIds)$(id).addEventListener('input',refreshEditState);
 $('imagePlacementFile').addEventListener('change',e=>{
   const file=e.target.files[0],request=imagePlacement;
   e.target.value='';
@@ -6671,7 +6983,7 @@ $('imagePlacementFile').addEventListener('change',e=>{
  $('imagePlacementFile').addEventListener('cancel',()=>{if(imagePlacement?.kind==='image')endImagePlacement()});
  const paragraphDialog=$('paragraphDialog'),paragraphValue=$('paragraphValue'),paragraphError=$('paragraphError');
  let paragraphTarget=null;
- function placedTextInsertion(insertion){return insertion?.kind==='text'&&!!insertion.placement&&!insertion.placement.move}
+ function placedTextInsertion(insertion){return insertion?.kind==='text'&&!!insertion.placement&&!insertion.placement.move&&!insertion.placement.textResize}
  function setParagraphBusy(busy){
   paragraphValue.readOnly=busy;
   $('paragraphAdd').disabled=$('paragraphCancel').disabled=busy;
@@ -6802,7 +7114,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
  set('busy',!!pending);set('trusted',trusted);set('interactionBlocked',editingBlocked());
   document.querySelector('.interactionChoice').hidden=!trusted;document.querySelector('.pageChoice').hidden=trusted||!pageState;$('pageNumber').textContent=pageState?(pageState.index+1)+' / '+pageState.count:'—';
   $('runMode').textContent=!trusted?'ページ編集':modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集（文章）';set('diff',source!==saved);set('notice',!!$('notice').textContent);
- set('textDirty',textDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());set('imageDirty',imageDirty());$('imagePanel').hidden=selected?.kind!=='image';
+ set('textDirty',textDirty());set('textBoxDirty',textBoxDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());set('imageDirty',imageDirty());$('imagePanel').hidden=selected?.kind!=='image';
  set('tableDirty',tableDirty());set('tableSizeDirty',tableSizeDirty());
  $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
   $('selKindText').textContent=selected?(selected.kind==='fragment'?'文章の一部分':selected.kind==='space'?'スペース':tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
@@ -6832,7 +7144,7 @@ $('imagePick').onclick=()=>$('imageFile').click();
 // Display state for the panel, code drawer and menu.
 function panelLayoutLocked(){return !!pending||!!pageRequest||textComposing||codeComposing||tableComposing||rangeColorComposing}
 function syncLayout(){const b=document.body.dataset,open=!('panelClosed' in b);
- const dirty=textDirty()||designDirty()||imageDirty()||tableDirty()||tableSizeDirty();
+ const dirty=textDirty()||designDirty()||imageDirty()||tableDirty()||tableSizeDirty()||textBoxDirty();
  if(dirty)b.anyDirty='';else delete b.anyDirty;
  $('inspectorFoldRail').hidden=open;
  const toggle=$('panelToggle'),tab=$('panelTab'),locked=panelLayoutLocked();
@@ -7224,7 +7536,13 @@ $('zoomIn').onclick=()=>{autoFit=null;setZoom(zoomLevels.find(z=>z>zoom+0.001)??
 $('zoomOut').onclick=()=>{autoFit=null;setZoom([...zoomLevels].reverse().find(z=>z<zoom-0.001)??0.25)};
 $('zoomFit').onclick=()=>{autoFit=null;if(!docMetrics||docMetrics.session!==session){$('status').textContent='資料の幅を確認中です。もう一度お試しください。';return}const {sw,cw}=docMetrics;setZoom(sw>cw+1?zoom*cw/sw:1)};
 new ResizeObserver(()=>{if(referencePreview)fitReferencePage();else layoutZoom();positionDirectText()}).observe(stage);
-for(const type of ['pointerdown','pointerup','pointercancel','click','input','change','drop','keydown','scroll'])document.addEventListener(type,e=>{if(e.type!=='keydown'||e.key!=='Delete')cancelResizeForHostAction()},true);
+for(const type of ['pointerdown','pointerup','pointercancel','click','input','change','drop','keydown','scroll'])document.addEventListener(type,e=>{
+  // The numerical inspector uses the same selection-bound permit. Retire it
+  // for a competing action or an active drag, not for typing/clicking its own controls.
+  const insideTextBox=e.target instanceof Node&&$('textBoxPanel').contains(e.target);
+  if(resizePermit?.textBox&&resizePermit.operation===null&&(insideTextBox||e.type==='scroll'&&e.target===$('inspector')||e.type==='keydown'&&e.key==='Tab'))return;
+  if(e.type!=='keydown'||e.key!=='Delete')cancelResizeForHostAction();
+ },true);
 // Chromium can route a pointer leaving the frame to the editor despite the frame's capture.
 document.addEventListener('pointermove',()=>{if(resizePermit?.operation!=null)cancelResizeForHostAction()},true);
 window.addEventListener('resize',cancelResizeForHostAction);
