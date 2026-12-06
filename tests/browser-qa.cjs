@@ -5309,11 +5309,23 @@ test('110 画像の範囲指定の取消・配置できない場合のHTMLと履
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
 
+  const originalViewport = page.viewportSize();
+  const railWasOpen = await field(page,'slideRail').isVisible();
+  if (!railWasOpen) await click(page,'slidesToggle');
   await choosePlacementImage(page, 40, 20);
+  await page.setViewportSize({width:390,height:844});
+  await until(async () => {
+    assert.equal(await field(page,'slideRail').isVisible(),true);
+    assert.equal(await reachable(page,'placementCancel'),true);
+    assert.equal(await reachable(page,'placementGuideText'),true);
+  });
   await click(page, 'pageNext');
   await staticPage(page, 3, 3);
   assert.equal(await preview(page).locator('hpe-image-placement').count(), 0);
   assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
+  assert.equal(await field(page,'placementGuide').isVisible(),false);
+  await page.setViewportSize(originalViewport);
+  if (!railWasOpen) await click(page,'slidesToggle');
   await click(page, 'pagePrev');
   await staticPage(page, 2, 3);
 
@@ -8870,9 +8882,83 @@ test('179 挿入メニューの表示・キーボード操作と段落選択時�
   await history(page, 0, 0);
 });
 
+test('180 範囲指定の案内と取消を画像・文章・空白で共通化する', async page => {
+  const raw = html('<style>body{margin:0;width:640px;height:100vh;overflow:hidden}p{margin:0;height:30px}#next{margin-top:10vh}</style>' +
+    '<p id="anchor">追加先の段落</p><p id="next">後続の段落</p>');
+  await loadPayload(page, 'placement-guide.html', raw);
+  await field(page, 'zoomLevel').selectOption('1');
+  const guide = field(page, 'placementGuide'), prompt = field(page, 'placementGuideText');
+  const cancel = field(page, 'placementCancel'), ghost = preview(page).locator('hpe-image-placement');
+  const geometry = () => preview(page).locator('body').evaluate(el => ({
+    viewport:[innerWidth,innerHeight], body:el.getBoundingClientRect().height,
+    next:el.querySelector('#next').getBoundingClientRect().top
+  }));
+  const checkHidden = async () => {
+    await guide.waitFor({state:'hidden'});
+    assert.equal(await cancel.isVisible(), false);
+    await ghost.waitFor({state:'detached'});
+    assert.equal(await source(page), raw);
+    await history(page, 0, 0);
+  };
+  const checkGuide = async pattern => {
+    await guide.waitFor({state:'visible'});
+    await until(async () => assert.match(await prompt.innerText(), pattern));
+    assert.equal(await cancel.isEnabled(), true);
+    const g = await guide.boundingBox(), s = await field(page, 'stage').boundingBox();
+    assert.ok(g && s && g.y >= s.y + s.height - 1, 'Guidance must not cover the preview');
+  };
+  await checkHidden();
+  const chooser = page.waitForEvent('filechooser');
+  await click(page, 'imagePlacementPick');
+  await (await chooser).setFiles([]);
+  await field(page, 'imagePlacementFile').dispatchEvent('cancel');
+  await checkHidden();
+  const before = await geometry();
+  await choosePlacementImage(page, 40, 20);
+  await checkGuide(/画像を置く範囲/);
+  await until(async () => assert.deepEqual(await geometry(), before, 'Opening the guide must preserve the viewport and vh layout'));
+  await clickPreviewPoint(page, '#anchor');
+  await checkGuide(/ページ内で再度ドラッグ/);
+  await until(async () => assert.deepEqual(await geometry(), before));
+  await cancel.click();
+  await status(page, 'status', /画像の範囲指定を取り消しました/);
+  await checkHidden();
+  await until(async () => assert.deepEqual(await geometry(), before, 'Closing the guide must preserve the viewport and vh layout'));
+
+  await click(page, 'textPlacementPick');
+  await ghost.waitFor({state:'attached'});
+  await checkGuide(/文章を置く範囲/);
+  await page.setViewportSize({width:390,height:844});
+  await checkGuide(/文章を置く範囲/);
+  const c = await cancel.boundingBox();
+  assert.ok(c && c.x >= 0 && c.x + c.width <= 390 && c.y >= 0 && c.y + c.height <= 844);
+  await cancel.press('Escape');
+  await status(page, 'status', /テキストボックスの範囲指定を取り消しました/);
+  await checkHidden();
+  await page.setViewportSize({width:1280,height:800});
+
+  await pick(page, '#anchor', '追加先の段落');
+  await chooseSpace(page);
+  await checkGuide(/空白の幅・高さ/);
+  await cancel.press('Enter');
+  await status(page, 'status', /スペースの範囲指定を取り消しました/);
+  await checkHidden();
+  assert.equal(await field(page, 'value').inputValue(), '追加先の段落');
+
+  await click(page, 'textPlacementPick');
+  await ghost.waitFor({state:'attached'});
+  await checkGuide(/文章を置く範囲/);
+  await dragPlacement(page, preview(page).locator('body'), 1, [100,100], [300,180]);
+  await page.mouse.up();
+  await field(page, 'paragraphDialog').waitFor({state:'visible'});
+  await checkHidden();
+  await click(page, 'paragraphCancel');
+  await checkHidden();
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
