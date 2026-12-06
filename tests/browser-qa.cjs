@@ -3615,8 +3615,11 @@ test('81 狭い画面のコード欄と編集パネル・メニューの収ま�
       assert.equal(await reachable(page, 'code'), true, 'code box not reachable at ' + width + 'x' + height);
       assert.equal(await shown('.runBand'), true, 'JS band hidden at ' + width + 'x' + height);
       assert.equal(await reachable(page, 'zoomFit'), true, 'zoom hidden at ' + width + 'x' + height);
-      for (const id of ['addParagraph','imageInsertPick','imagePlacementPick','spaceFlowPick'])
+      for (const id of ['addTextMenuButton','addImageMenuButton']) {
         assert.equal(await inView(page,id),true,id+' hidden at '+width+'x'+height);
+        assert.equal(await field(page,id).isDisabled(),true,id+' enabled with JS running');
+      }
+      assert.equal(await field(page,'spaceFlowPick').isVisible(),false,'space insertion visible with JS running');
       if(width===800)assert.ok((await boxOf(page,'stage')).h>=100,'preview too short with both panels open');
       assert.equal(await field(page, 'previewColumn').evaluate((el) => el.scrollTop), 0);
     });

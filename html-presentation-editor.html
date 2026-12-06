@@ -627,8 +627,9 @@ SOFTWARE.
   <button id="addImageMenuButton" type="button" popovertarget="addImageOptions" disabled><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を追加<span class="insertCaret" aria-hidden="true"></span></button>
   <div id="addImageOptions" class="insertOptions" popover aria-label="画像の追加方法" role="group">
    <button id="imageInsertPick" type="button" aria-describedby="imageInsertHint" disabled>段落の直後</button>
-   <button id="imagePlacementPick" type="button" aria-describedby="imageInsertHint" aria-pressed="false" disabled>範囲を指定して配置</button>
-   <span id="imageInsertHint" class="sr">対応画像形式はPNG・JPEG・WebPです。</span>
+   <button id="imagePlacementPick" type="button" aria-describedby="imageFormatHint" aria-pressed="false" disabled>範囲を指定して配置</button>
+   <span id="imageInsertHint" class="sr">選択箇所を含む段落の直後に挿入（PNG・JPEG・WebP）</span>
+   <span id="imageFormatHint" class="sr">対応画像形式はPNG・JPEG・WebPです。</span>
    <p id="addImageHint" class="msg" hidden>段落の直後に追加するには、対応する段落を選んでください。</p>
   </div>
   <input id="imageInsertFile" type="file" hidden accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
@@ -2963,7 +2964,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
    ['spaceFlowPick','space','flow']]){
     const button=$(id),active=imagePlacement?.kind===kind&&imagePlacement.space===mode;
     const flow=mode==='flow',scope=!flow||!!selected?.paragraphInsertAllowed;
-    if(flow)button.hidden=!scope&&!active;
+    if(flow)button.hidden=(!scope||trusted)&&!active;
     button.disabled=!active&&(!scope||imagePlacementBlocked()||kind!=='image'&&imageReadInProgress());
     button.setAttribute('aria-pressed',String(active));
    }
