@@ -5309,11 +5309,23 @@ test('110 画像の範囲指定の取消・配置できない場合のHTMLと履
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
 
+  const originalViewport = page.viewportSize();
+  const railWasOpen = await field(page,'slideRail').isVisible();
+  if (!railWasOpen) await click(page,'slidesToggle');
   await choosePlacementImage(page, 40, 20);
+  await page.setViewportSize({width:390,height:844});
+  await until(async () => {
+    assert.equal(await field(page,'slideRail').isVisible(),true);
+    assert.equal(await reachable(page,'placementCancel'),true);
+    assert.equal(await reachable(page,'placementGuideText'),true);
+  });
   await click(page, 'pageNext');
   await staticPage(page, 3, 3);
   assert.equal(await preview(page).locator('hpe-image-placement').count(), 0);
   assert.equal(await field(page, 'imagePlacementPick').getAttribute('aria-pressed'), 'false');
+  assert.equal(await field(page,'placementGuide').isVisible(),false);
+  await page.setViewportSize(originalViewport);
+  if (!railWasOpen) await click(page,'slidesToggle');
   await click(page, 'pagePrev');
   await staticPage(page, 2, 3);
 
@@ -8871,12 +8883,16 @@ test('179 挿入メニューの表示・キーボード操作と段落選択時�
 });
 
 test('180 範囲指定の案内と取消を画像・文章・空白で共通化する', async page => {
-  const raw = html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}p{margin:0;height:30px}</style>' +
+  const raw = html('<style>body{margin:0;width:640px;height:100vh;overflow:hidden}p{margin:0;height:30px}#next{margin-top:10vh}</style>' +
     '<p id="anchor">追加先の段落</p><p id="next">後続の段落</p>');
   await loadPayload(page, 'placement-guide.html', raw);
   await field(page, 'zoomLevel').selectOption('1');
   const guide = field(page, 'placementGuide'), prompt = field(page, 'placementGuideText');
   const cancel = field(page, 'placementCancel'), ghost = preview(page).locator('hpe-image-placement');
+  const geometry = () => preview(page).locator('body').evaluate(el => ({
+    viewport:[innerWidth,innerHeight], body:el.getBoundingClientRect().height,
+    next:el.querySelector('#next').getBoundingClientRect().top
+  }));
   const checkHidden = async () => {
     await guide.waitFor({state:'hidden'});
     assert.equal(await cancel.isVisible(), false);
@@ -8889,7 +8905,7 @@ test('180 範囲指定の案内と取消を画像・文章・空白で共通化�
     await until(async () => assert.match(await prompt.innerText(), pattern));
     assert.equal(await cancel.isEnabled(), true);
     const g = await guide.boundingBox(), s = await field(page, 'stage').boundingBox();
-    assert.ok(g && s && g.y + g.height <= s.y + 1, 'Guidance must not cover the preview');
+    assert.ok(g && s && g.y >= s.y + s.height - 1, 'Guidance must not cover the preview');
   };
   await checkHidden();
   const chooser = page.waitForEvent('filechooser');
@@ -8897,19 +8913,23 @@ test('180 範囲指定の案内と取消を画像・文章・空白で共通化�
   await (await chooser).setFiles([]);
   await field(page, 'imagePlacementFile').dispatchEvent('cancel');
   await checkHidden();
+  const before = await geometry();
   await choosePlacementImage(page, 40, 20);
   await checkGuide(/画像を置く範囲/);
+  await until(async () => assert.deepEqual(await geometry(), before, 'Opening the guide must preserve the viewport and vh layout'));
   await clickPreviewPoint(page, '#anchor');
-  await checkGuide(/スライド内で画像を置く範囲/);
+  await checkGuide(/ページ内で再度ドラッグ/);
+  await until(async () => assert.deepEqual(await geometry(), before));
   await cancel.click();
   await status(page, 'status', /画像の範囲指定を取り消しました/);
   await checkHidden();
+  await until(async () => assert.deepEqual(await geometry(), before, 'Closing the guide must preserve the viewport and vh layout'));
 
   await click(page, 'textPlacementPick');
   await ghost.waitFor({state:'attached'});
-  await checkGuide(/テキストボックスの範囲/);
+  await checkGuide(/文章を置く範囲/);
   await page.setViewportSize({width:390,height:844});
-  await checkGuide(/テキストボックスの範囲/);
+  await checkGuide(/文章を置く範囲/);
   const c = await cancel.boundingBox();
   assert.ok(c && c.x >= 0 && c.x + c.width <= 390 && c.y >= 0 && c.y + c.height <= 844);
   await cancel.press('Escape');
@@ -8927,7 +8947,7 @@ test('180 範囲指定の案内と取消を画像・文章・空白で共通化�
 
   await click(page, 'textPlacementPick');
   await ghost.waitFor({state:'attached'});
-  await checkGuide(/テキストボックス/);
+  await checkGuide(/文章を置く範囲/);
   await dragPlacement(page, preview(page).locator('body'), 1, [100,100], [300,180]);
   await page.mouse.up();
   await field(page, 'paragraphDialog').waitFor({state:'visible'});

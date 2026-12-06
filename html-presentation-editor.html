@@ -120,9 +120,12 @@ body[data-panel-closed] #inspector{display:none}
 #preview{position:absolute;top:0;left:0;width:100%;height:100%;border:0;background:#fff;transform-origin:0 0}
 #preview[data-insert-fit]{pointer-events:none}
 #stage:has(#preview[data-insert-fit])::after{content:"";position:absolute;inset:0;background:#fff}
-/* Host-only guidance: keep the drawing surface unobstructed. */
-#placementGuide{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:4px 8px;flex:none;background:var(--accent-weak);color:var(--accent-strong);border-bottom:1px solid var(--accent-line)}
-#placementGuideText{min-width:0;overflow-wrap:anywhere;font-size:12px;font-weight:600}
+/* Reuse the source drawer header while placing: no extra row and no
+   overlay on the document, so viewport-dependent HTML keeps its geometry. */
+#codeArea{position:relative;display:flex;flex-direction:column;flex:none;min-width:0}
+#placementGuide{position:absolute;z-index:2;inset:0 0 auto;height:33px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:2px 8px;background:var(--accent-weak);color:var(--accent-strong);border-top:1px solid var(--accent-line)}
+#codeArea:has(#placementGuide:not([hidden])) #codePanel>summary{visibility:hidden}
+#placementGuideText{min-width:0;overflow-wrap:anywhere;font-size:12px;line-height:1.15;font-weight:600}
 #placementCancel{height:var(--ctl-s);padding-inline:9px;font-size:12px}
 #insertMarker{position:absolute;z-index:2;display:flex;align-items:center;gap:5px;pointer-events:none;transform:translateY(-50%)}
 #insertMarker::after{content:"";flex:1;border-top:1.5px dashed var(--accent)}
@@ -141,7 +144,7 @@ body[data-trusted] #stage{box-shadow:inset 0 0 0 3px var(--run-line)}
  .previewActions{display:contents}
  #referenceCaption,#fullscreenExit{display:none}
  #stageWrap:fullscreen{min-height:0;background:var(--canvas)}
- #stageWrap:fullscreen :is(.runBand,#insertMarker,#placementGuide){display:none}
+ #stageWrap:fullscreen :is(.runBand,#insertMarker){display:none}
  #stageWrap:fullscreen .previewActions{display:flex;flex:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;padding:6px 12px;background:var(--surface);border-top:1px solid var(--line-strong)}
  #stageWrap:fullscreen .pageChoice{padding:0;margin-inline:auto;background:transparent}
  #stageWrap:fullscreen #referenceCaption{display:block;color:var(--text-2)}
@@ -406,6 +409,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  /* The open code drawer shrinks and scrolls on its own, so it neither spills under the bottom sheet nor
     pushes the preview (with its JS-running band and zoom controls) out of the preview row. */
  #stageWrap{flex:1 0 auto;min-height:clamp(120px,46%,180px)}
+ #codeArea:has(#codePanel[open]){flex:0 1 auto;min-height:0}
  #codePanel[open]{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
  #codePanel[open]>summary{position:sticky;top:0;z-index:1;background:var(--surface)}
  #code{height:clamp(64px,12vh,120px);min-height:64px}
@@ -428,7 +432,8 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  #slideRail{position:relative;z-index:5;width:var(--slides);box-shadow:var(--shadow-pop)}
  /* The open slide rail overlays the left side of the preview at this
     breakpoint. Keep the host page controls entirely to its right. */
- main[data-slides-open] #stageWrap:not(:fullscreen) :is(.pageChoice,#placementGuide){
+ main[data-slides-open] #stageWrap:not(:fullscreen) .pageChoice,
+ main[data-slides-open] #placementGuide{
   padding-inline-start:calc(var(--slides) - var(--folded-panel) + 4px);
   padding-inline-end:4px
  }
@@ -655,7 +660,6 @@ SOFTWARE.
   <div class="banner" role="note"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg><p id="notice"></p></div>
   <div id="stageWrap">
   <div class="runBand"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span id="runMode" role="status">JS実行中・編集中</span><div class="interactionChoice" role="group" aria-label="JS実行中の操作"><button id="interactionEdit" type="button" aria-pressed="true" title="文章を選択して編集">編集</button><button id="interactionOperate" type="button" aria-pressed="false" title="資料のページ送りやボタンを操作">資料操作</button></div></div>
-  <div id="placementGuide" hidden role="group" aria-label="範囲指定の操作"><p id="placementGuideText"></p><button id="placementCancel" type="button" aria-describedby="placementGuideText"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>取消</button></div>
   <div id="stage" tabindex="-1"><iframe id="preview" sandbox="allow-scripts" title="資料プレビュー"></iframe><div id="insertMarker" hidden><button id="insertHere" class="primary" type="button" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>ここに挿入</button></div></div>
   <div class="previewActions">
    <p id="referenceCaption">参考表示<span id="referenceJs">・資料のJS実行中</span><span id="referenceNotice" role="status"></span><span id="referenceFitNotice" role="status"></span></p>
@@ -663,12 +667,15 @@ SOFTWARE.
    <button id="fullscreenExit" type="button" title="編集に戻る（Esc）"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>編集に戻る</button>
   </div>
   </div>
+  <div id="codeArea">
+  <div id="placementGuide" hidden role="group" aria-label="範囲指定の操作"><p id="placementGuideText"></p><button id="placementCancel" type="button" aria-describedby="placementGuideText"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>取消</button></div>
   <details id="codePanel"><summary><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソース<span class="badge" data-for="code">未反映</span><svg class="ic chev" aria-hidden="true"><use href="#i-up"/></svg></summary><div class="codeBody">
    <div class="codeTools"><label class="search" title="検索（Enterで次、Shift+Enterで前）"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">検索</span><input id="codeSearch" type="search" placeholder="検索"></label><button id="findPrev" class="icon" title="前を検索" aria-label="前へ"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button id="findNext" class="icon" title="次を検索" aria-label="次へ"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button><span class="grow"></span><button id="copyCode" title="確定済みHTMLをコピー"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>コピー</button></div>
    <textarea id="code" aria-label="HTMLソースコード" spellcheck="false" autocapitalize="off" wrap="off"></textarea>
    <div class="codeTools"><label class="switch" title="入力のたびに反映（プレビューを再読み込みし、資料のJSを停止）"><input id="codeLive" type="checkbox"><span>リアルタイム更新</span></label><span class="grow"></span><button id="codeDiscard" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="codeApply" class="primary" title="コードの変更を反映（再読み込み・JS停止）"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
    <p id="codeStatus" class="msg" role="status" aria-live="polite">コード全体の変更はプレビューを再読み込みします。資料のJSは停止します。</p>
   </div></details>
+  </div>
  </div>
  <aside id="inspector" aria-labelledby="inspectorHeading">
    <div class="inspHead"><h2 id="inspectorHeading">編集パネル</h2><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="panelClose" type="button" class="icon" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-controls="inspector" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
@@ -842,7 +849,7 @@ SOFTWARE.
    <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字・デザイン］の書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分の書式を変更できます。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
-   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの上に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
+   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
   </section>
   <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
    <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>スライド一覧と編集パネルの矢印ボタンで、それぞれ独立して折りたたみ・展開できます。折りたたんだ側の端に展開ボタンが残り、編集中の選択や未反映の入力は保持されます。狭い画面では編集パネルの操作ボタンは下部に表示されます。</li><li>対応する表ではセルの文章や罫線、行・列、表の大きさを編集できます。編集パネルに表示される操作を利用してください。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
@@ -2989,14 +2996,14 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   return imagePlacement===request&&request.before===source&&request.session===session&&request.loadEpoch===loadEpoch&&
    request.revision===pageRevision&&request.target===selected&&!imagePlacementBlocked();
  }
- function showPlacementGuide(message=''){
+ function showPlacementGuide(message='',retry=false){
   const guide=$('placementGuide'), visible=!!message;
-  const changed=guide.hidden===visible||$('placementGuideText').textContent!==message;
   const restoreFocus=!visible&&document.activeElement===$('placementCancel');
-  $('placementGuideText').textContent=message;
+  const text=$('placementGuideText');
+  text.textContent=!visible?'':retry?(imagePlacement.space==='flow'?'段落のあるページで再指定':'ページ内で再度ドラッグ'):
+   imagePlacement.kind==='image'?'画像を置く範囲をドラッグ':imagePlacement.kind==='text'?'文章を置く範囲をドラッグ':'空白の幅・高さをドラッグ';
+  text.title=message;
   guide.hidden=!visible;
-  // Update the scaled iframe dimensions before sending a placement permit.
-  if(changed)layoutZoom();
   if(restoreFocus)stage.focus({preventScroll:true});
  }
  function endImagePlacement(message){
@@ -3052,7 +3059,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   const request=imagePlacement;
   if(!request?.permit||d.permit!==request.permit||d.revision!==request.revision||!currentImagePlacement(request))return;
   if(d.result==='start'){request.dragging=true;return}
-  if(d.result==='retry'){request.dragging=false;$('status').textContent=request.retry??placementRetry;showPlacementGuide(request.retry??placementRetry);return}
+  if(d.result==='retry'){request.dragging=false;$('status').textContent=request.retry??placementRetry;showPlacementGuide(request.retry??placementRetry,true);return}
   if(d.result==='cancel'||d.result==='layout'){
    const label=request.label;
    const page=request.space==='flow'?'選択した段落があるページ':'配置先のページ';
