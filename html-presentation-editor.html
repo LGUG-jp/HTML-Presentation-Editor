@@ -192,7 +192,8 @@ aside{grid-area:inspector;display:flex;flex-direction:column;min-height:0;overfl
 .selectionPath button{height:22px;padding:0 6px;border-color:transparent;background:transparent;color:var(--accent-strong);font-size:12px;border-radius:5px}
 .selectionPath button:hover:not(:disabled){background:var(--accent-weak);border-color:var(--accent-line);color:var(--accent-strong)}
 .selectionPath [aria-current]{padding:0 6px;color:var(--text);font-weight:600}
-#showElementCode,#showCode{width:var(--ctl-s);height:var(--ctl-s);border-color:transparent;background:transparent}
+#showElementCode,#showCode,#textAssistToggle{width:var(--ctl-s);height:var(--ctl-s);border-color:transparent;background:transparent}
+#textAssistToggle[aria-expanded=true]{background:var(--accent-weak);color:var(--accent-strong);border-color:var(--accent-line)}
 #panelClose,#slidesClose{width:var(--ctl-s);height:var(--ctl-s)}
 body[data-source-selection] .card[data-card=text],body[data-source-selection]:not([data-box-selected]):not([data-block-selected]) #stylePanel{display:none}
 body[data-fragment-selected]:not([data-range-format]) #stylePanel{display:none}
@@ -358,6 +359,12 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
 #directTextError{color:var(--danger);overflow-wrap:anywhere;white-space:pre-wrap;margin:6px 0}
 #directTextDialog .dlgNote{margin:4px 0 6px}
 #directTextDialog .dlgActions{margin-top:8px}
+#directTextDialog.inlineEdit{padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
+#directTextDialog.inlineEdit #directTextTitle,#directTextDialog.inlineEdit #directTextHint{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+#directTextDialog.inlineEdit #directTextValue{min-height:0;max-height:none;padding:0 1px;border:1px solid var(--accent);border-radius:2px;resize:none;outline:none;box-shadow:0 0 0 1px var(--accent)}
+#directTextDialog.inlineEdit .dlgActions{margin-top:4px;gap:4px}
+#directTextDialog.inlineEdit .dlgActions button{height:26px;padding:0 7px;font-size:12px;box-shadow:0 1px 5px rgb(0 0 0 / .15)}
+#directTextDialog.inlineEdit #directTextError:not([hidden]){padding:6px;background:var(--surface);border:1px solid var(--danger-line);border-radius:4px}
 #paragraphDialog{width:min(450px,calc(100% - 32px))}
 #paragraphDialog .dlgActions{margin-top:12px}
 #paragraphImage{margin-right:auto}
@@ -703,13 +710,13 @@ SOFTWARE.
   </div>
  </div>
  <aside id="inspector" aria-labelledby="inspectorHeading">
-   <div class="inspHead"><h2 id="inspectorHeading">編集パネル</h2><span id="inspectorPending" class="badge" hidden>未反映</span><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="panelClose" type="button" class="icon" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-controls="inspector" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+   <div class="inspHead"><h2 id="inspectorHeading">編集パネル</h2><span id="inspectorPending" class="badge" hidden>未反映</span><button id="textAssistToggle" type="button" class="icon" aria-label="文章の補助入力" title="文章の補助入力を開く（ダブルクリックできない場合など）" aria-controls="textAssistCard" aria-expanded="false" hidden><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg></button><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="panelClose" type="button" class="icon" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-controls="inspector" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
    <nav id="selectionPath" class="selectionPath" aria-label="選択した要素の階層" hidden></nav>
    <p id="moveStatus" class="msg" role="status" hidden></p>
    <div class="empty"><svg class="ic" aria-hidden="true"><use href="#i-pointer"/></svg><div class="emptyBody"><p id="emptyTitle">プレビューで直したい文字・画像・表をクリック</p><p id="emptyReason" class="msg" hidden></p><div class="row emptyActions"><button id="emptyOpen" type="button" hidden><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg>開く</button><button id="emptyPaste" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>貼り付け</button><button id="emptyOpenCode" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>HTMLソースを開く</button><button id="emptyStopJs" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>JSを停止</button></div></div>
     <div id="drop" title="ここにHTMLファイルをドロップ"><svg class="ic" aria-hidden="true"><use href="#i-dropin"/></svg><span>HTMLをドロップして開く</span></div></div>
-  <section class="card" data-card="text" aria-labelledby="textHead"><h3 class="cardHead" id="textHead">本文</h3>
-   <p id="fragmentHint" class="msg" hidden>この部分の文字だけを変えます。</p>
+  <p id="fragmentHint" class="msg" hidden>この部分の文字だけを変えます。</p>
+  <section id="textAssistCard" class="card" data-card="text" aria-labelledby="textHead" hidden><h3 class="cardHead" id="textHead">文章の補助入力</h3>
    <textarea id="value" disabled aria-label="選択した文章"></textarea>
    <div class="row actions inspectorActions"><label class="switch" title="入力のたびに反映（日本語変換中は待機）"><input id="live" type="checkbox" checked><span>リアルタイム更新</span></label><span class="grow"></span><button id="apply" class="primary" aria-label="文章を反映" disabled>反映</button></div>
   </section>
@@ -877,10 +884,10 @@ SOFTWARE.
  <div class="helpContent" tabindex="0" role="region" aria-label="使い方と注意事項">
   <p class="helpNotice">AIなどで作成したHTML資料の文章や見た目を、元の構造をできるだけ保ちながら修正できます。</p>
   <section aria-labelledby="helpStart"><h3 id="helpStart">基本の使い方</h3>
-   <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>右の編集パネルで内容を変更します。文章はリアルタイム更新を利用でき、それ以外の入力は必要に応じて［反映］を押します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
+   <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>文章はプレビューでダブルクリックして入力し、枠外クリック・Ctrl+Enter・［確定］で反映します。書式やその他の設定は右の編集パネルで変更します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。［クリア］で未反映の変更を取り消し、［反映］で確定します。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。行間は［文字書式］に直接表示します。［背景・枠線］では枠線をオンにして種類・太さ・色を指定し、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>対応する文章はプレビュー上でダブルクリックすると文字の位置に入力欄が出ます。枠外クリック・Ctrl+Enter・［確定］で反映し、Escで取り消せます。複雑な配置では近くの編集欄を使います。ダブルクリックが難しい場合や資料のJSを実行中の場合は、文章を選び右上の［文章の補助入力］を開いてください。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。［クリア］で未反映の変更を取り消し、［反映］で確定します。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。行間は［文字書式］に直接表示します。［背景・枠線］では枠線をオンにして種類・太さ・色を指定し、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
    <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
@@ -905,6 +912,7 @@ SOFTWARE.
 <script>
 'use strict';
 const $=id=>document.getElementById(id), frame=$('preview');
+let textAssistOpen=false;
 const fixture=`<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><title>業務改善報告（サンプル）</title><style>body{margin:0;background:#eef2f7;color:#1e293b;font:16px/1.6 "Yu Gothic UI","Meiryo",system-ui,sans-serif}.slide{display:none;box-sizing:border-box;width:960px;min-height:540px;margin:24px auto;padding:40px 48px;background:#fff;box-shadow:0 8px 30px rgba(20,30,45,.12)}.slide.on{display:block}.practice{border-left:12px solid #0a6267;color:#173945}.practice h1{color:#0a6267}.practice p{margin:24px 0;font-size:24px}.kicker{margin:0;font-size:13px;letter-spacing:.12em;color:#1d4ed8;font-weight:700}h1{margin:6px 0 8px;font-size:36px;line-height:1.25;color:#0f3d7a}.lead{margin:0 0 14px;font-size:17px}hr{border:0;border-top:2px solid #0f3d7a;margin:0 0 18px}.cols{display:grid;grid-template-columns:1fr 280px;gap:22px;align-items:start}table{border-collapse:collapse;width:100%;font-size:15px}th{background:#0f3d7a;color:#fff;padding:8px 10px;text-align:left;font-weight:600}td{border:1px solid #b9c4d3;padding:8px 10px}.card{background:#eef3fb;border-left:5px solid #1d4ed8;border-radius:12px;padding:14px 16px;animation:rise .8s ease-out both}.card h2{margin:0 0 8px;font-size:17px;color:#0f3d7a}.card img{display:block;width:100%;height:auto;border-radius:6px}.card p{margin:8px 0 0;font-size:13.5px}#detail{margin:12px 0 0;font-size:14px;color:#475569}.more{margin-top:28px;padding:6px 14px;border:1px solid #94a3b8;border-radius:6px;background:#f8fafc;font:inherit;font-size:13px}@keyframes rise{from{opacity:0;transform:translateY(8px)}}</style></head><body>
 <section class="slide on">
@@ -2215,8 +2223,8 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   if(!grant||!resizeAllowed()||grant.target!==selected||grant.session!==session||d.revision!==pageRevision||
     d.permit!==grant.permit||d.id!==selected.id)return;
   if(d.kind==='move-availability'){
-   if(moveSelection())setMoveStatus(d.reason==='flow'?'段落に沿う配置のため移動できません。':
-    d.reason==='pseudo'?'疑似要素の表示範囲を確認できないため、移動できません。':
+   // Availability is expressed by the handle. Only a rejected drag needs a message.
+   if(moveSelection()&&!Object.hasOwn(d,'textBox'))setMoveStatus(d.reason==='pseudo'?'疑似要素の表示範囲を確認できないため、移動できません。':
     d.reason==='layout'?'この要素の配置を確認できないため、移動できません。':'');
    if(!Object.hasOwn(d,'textBox'))return; // A rejected move reports a reason only.
    const box=textBoxSelection(grant.target)&&validTextBoxMetrics(d.textBox)?d.textBox:null;
@@ -4574,6 +4582,35 @@ SOFTWARE.
     const rect=hit?.rect??textRectAt(node,e);
     return rect?{id,node:hit?.index??null,value:node.data,el,textNode:node,rect}:null;
    }
+   // A compact overlay is appropriate only when the complete text rectangle is
+   // visible, horizontal and not affected by transforms/complex backgrounds.
+   function inlineTextGeometry(target,bounds){
+    const style=getComputedStyle(target.el),rects=textRects(target.textNode);
+    if(style.writingMode!=='horizontal-tb'||style.direction!=='ltr'||!rects.length||
+     (rects.length>1&&(target.node!==null||!['left','start'].includes(style.textAlign)))||
+     bounds.left<0||bounds.top<0||bounds.right>innerWidth||bounds.bottom>innerHeight)return null;
+    let background='';
+    for(let el=target.el;el;el=el.parentElement){
+     const c=getComputedStyle(el);
+     if(c.transform!=='none'||c.opacity!=='1'||c.backgroundImage!=='none')return null;
+     if(!background){
+      if(/^rgb\(\d+, \d+, \d+\)$/.test(c.backgroundColor))background=c.backgroundColor;
+      else if(c.backgroundColor!=='rgba(0, 0, 0, 0)'&&c.backgroundColor!=='transparent')return null;
+     }
+     if(el!==target.el&&el!==document.documentElement&&el!==document.body&&(c.overflowX!=='visible'||c.overflowY!=='visible')){
+      const b=el.getBoundingClientRect();
+      if(c.overflowX!=='visible'&&(bounds.left<b.left+el.clientLeft||bounds.right>b.left+el.clientLeft+el.clientWidth))return null;
+      if(c.overflowY!=='visible'&&(bounds.top<b.top+el.clientTop||bounds.bottom>b.top+el.clientTop+el.clientHeight))return null;
+     }
+    }
+    if(!/^rgb\(\d+, \d+, \d+\)$/.test(style.color))return null;
+    const lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
+    const caret=document.caretRangeFromPoint?.(target.clickX,target.clickY);
+    return {rect:[bounds.left,bounds.top,bounds.width,bounds.height],fontFamily:style.fontFamily.slice(0,240),
+     weight:style.fontWeight,style:style.fontStyle,color:style.color,background:background||'rgb(255, 255, 255)',
+     lineHeight,letterSpacing:parseFloat(style.letterSpacing)||0,
+     caret:caret?.startContainer===target.textNode?caret.startOffset:null};
+   }
    if(!trustedPreview)document.addEventListener('dblclick',e=>{
     if(referencePreview||!e.isTrusted||e.button!==0||mode!=='edit'||placement||resizeDrag||resizeClick!==null)return;
     const target=directTextTarget(e);
@@ -4582,8 +4619,10 @@ SOFTWARE.
     const range=document.createRange();range.selectNodeContents(target.textNode);
     const {left,top,width,height}=target.rect,bounds=range.getBoundingClientRect();
     e.preventDefault();window.getSelection()?.removeAllRanges();
+    target.clickX=e.clientX;target.clickY=e.clientY;
     send('direct-text',{id:target.id,node:target.node,value:target.value,
-     rect:[left,top,width,height],clickX:e.clientX,textSize:[bounds.width,bounds.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize)});
+     rect:[left,top,width,height],clickX:e.clientX,textSize:[bounds.width,bounds.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),
+     inline:inlineTextGeometry(target,bounds)});
    },true);
    // Registered before document scripts. Only actual primary input in trusted edit mode is intercepted.
    if(trustedPreview){
@@ -5763,7 +5802,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
    $('value').value=isText?d.value:'';
    $('value').disabled=!isText;
-   $('status').textContent=isText?(trusted?'文章を選択しました。右の欄で修正できます。':'文章を選択しました。ダブルクリックまたは右の欄で修正できます。'):kind==='block'?tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景・枠線］で見た目を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'スペースを選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
+   $('status').textContent=isText?(trusted?'文章を選択しました。補助入力で修正できます。':'文章を選択しました。ダブルクリックで編集できます。'):kind==='block'?tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景・枠線］で見た目を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'スペースを選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPath').querySelector('button:last-of-type')||$('showElementCode')).focus();
@@ -6043,6 +6082,26 @@ function applyText(group=null,direct=null){
  function directTextAvailable(){
   return !trusted&&!insertionBlocked()&&!imageReadInProgress()&&!imagePlacement&&!resizeLoading&&!document.hidden;
  }
+ function validateInlineText(d){
+  const v=d.inline;
+  if(!v||typeof v!=='object'||!Array.isArray(v.rect)||v.rect.length!==4||
+   !v.rect.every(n=>Number.isFinite(n)&&Math.abs(n)<1e7))return null;
+  const [x,y,w,h]=v.rect;
+  if(w<=0||h<=0||x<0||y<0||x+w>frame.clientWidth+1||y+h>frame.clientHeight+1||
+   d.clickX<x-1||d.clickX>x+w+1||!Number.isFinite(v.lineHeight)||v.lineHeight<=0||v.lineHeight>1000||
+   !Number.isFinite(v.letterSpacing)||Math.abs(v.letterSpacing)>100||
+   typeof v.fontFamily!=='string'||v.fontFamily.length>240||!CSS.supports('font-family',v.fontFamily)||
+   !/^(?:[1-9]\d{0,2}|1000|normal|bold)$/.test(v.weight)||!['normal','italic','oblique'].includes(v.style)||
+   ![v.color,v.background].every(c=>typeof c==='string'&&/^rgb\(\d+, \d+, \d+\)$/.test(c)&&CSS.supports('color',c)))return null;
+  return {rect:[x,y,w,h],fontFamily:v.fontFamily,weight:v.weight,style:v.style,color:v.color,background:v.background,
+   lineHeight:v.lineHeight,letterSpacing:v.letterSpacing,caret:Number.isInteger(v.caret)&&v.caret>=0&&v.caret<=d.value.length?v.caret:null};
+ }
+ function growInlineText(){
+  if(!directEdit?.inlineActive)return;
+  const max=Math.max(directEdit.inlineHeight,Math.min(200,document.documentElement.clientHeight*.4));
+  directValue.style.height=directEdit.inlineHeight+'px';
+  directValue.style.height=Math.min(max,Math.max(directEdit.inlineHeight,directValue.scrollHeight+2))+'px';
+ }
  function positionDirectText(){
   if(!directEdit)return;
   const fr=frame.getBoundingClientRect(),[left,top]=directEdit.rect,[width,height]=directEdit.textSize;
@@ -6051,16 +6110,35 @@ function applyText(group=null,direct=null){
   const vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   if(!directEdit.reflowed&&(frameWidth!==directEdit.frameWidth||frameHeight!==directEdit.frameHeight)){
-   // A responsive document may have moved the text. Its original rectangle is stale.
    directEdit.reflowed=true;
    $('directTextHint').textContent+=' 表示領域が変わったため、入力欄を画面中央に移動しました。';
   }
+  const inline=directEdit.inline;
+  directEdit.inlineActive=false;
+  if(inline&&!directEdit.reflowed){
+   const [ix,iy,iw,ih]=inline.rect,x=fr.left+ix*sx-1,y=fr.top+iy*sy-1;
+   const w=Math.max(64,iw*sx+4),h=Math.max(12,ih*sy+2,inline.lineHeight*sy+2);
+   const dialogWidth=Math.max(150,w);
+   if(x>=8&&y>=8&&x+dialogWidth<=vw-8&&y+h+36<=vh-8&&w<=640&&h<=200){
+    directEdit.inlineActive=true;directEdit.inlineHeight=h;
+    directDialog.classList.add('inlineEdit');
+    Object.assign(directDialog.style,{left:x+'px',top:y+'px',width:dialogWidth+'px'});
+    Object.assign(directValue.style,{width:w+'px',fontSize:clamp(directEdit.fontSize*sx,6,300)+'px',
+     fontFamily:inline.fontFamily,fontWeight:inline.weight,fontStyle:inline.style,color:inline.color,
+     backgroundColor:inline.background,lineHeight:inline.lineHeight*sy+'px',letterSpacing:inline.letterSpacing*sx+'px'});
+    growInlineText();
+    return;
+   }
+  }
+  // Long/clipped, transformed or otherwise complex text keeps the existing
+  // near-click editor. Never cover unrelated text on purpose.
+  directDialog.classList.remove('inlineEdit');
+  directValue.style.cssText='';
   directDialog.style.width=clamp(width*sx+28,Math.min(320,vw-16),Math.min(640,vw-16))+'px';
   directValue.style.fontSize=clamp(directEdit.fontSize*sx,14,36)+'px';
   directValue.style.height=clamp(height*sy+18,60,Math.max(60,Math.min(200,vh*.4)))+'px';
   const dialogWidth=directDialog.offsetWidth,dialogHeight=directDialog.offsetHeight;
   const lineLeft=fr.left+left*sx-12;
-  // Keep the clicked portion in view even if a horizontal scroll clips the start of the line.
   const leftAtClick=fr.left+directEdit.clickX*sx-dialogWidth/2;
   const x=directEdit.reflowed?(vw-dialogWidth)/2:Math.max(lineLeft,leftAtClick);
   const y=directEdit.reflowed?(vh-dialogHeight)/2:fr.top+top*sy-50;
@@ -6104,16 +6182,19 @@ function applyText(group=null,direct=null){
   }catch(err){$('status').textContent=err.message;return}
   cancelText();cancelCode();cancelResize();textGroup=codeGroup=null;autoFit=null;
   directEdit={target:selected,before:source,session,revision:pageRevision,loadEpoch,rect,clickX,textSize,fontSize:d.fontSize,
-   frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false};
+   frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false,inline:validateInlineText(d),inlineActive:false};
   directComposing=directImeEscape=false;directOutside=null;
   directValue.value=normalizeText(selected.old);directNotice('');
   $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' Escで取消。';
   syncDirectControls();directDialog.showModal();positionDirectText();syncSaveButton();
-  directValue.focus();directValue.setSelectionRange(0,directValue.value.length);
+  directValue.focus();
+  const caret=directEdit.inlineActive?directEdit.inline.caret:null;
+  if(caret!==null){const offset=normalizeText(d.value.slice(0,caret)).length;directValue.setSelectionRange(offset,offset)}
+  else directValue.setSelectionRange(0,directValue.value.length);
  }
  function closeDirectText(message){
   directEdit=null;directComposing=directImeEscape=false;directOutside=null;
-  directDialog.close();directValue.value='';directNotice('');syncDirectControls();syncSaveButton();
+  directDialog.close();directDialog.classList.remove('inlineEdit');directValue.style.cssText='';directValue.value='';directNotice('');syncDirectControls();syncSaveButton();
   // The next Ctrl+Z/Y should use document history, not textarea history.
   $('stage').focus({preventScroll:true});
   if(message)$('status').textContent=message;
@@ -6139,7 +6220,7 @@ function applyText(group=null,direct=null){
  }
  $('directTextApply').onclick=finishDirectText;
  $('directTextCancel').onclick=()=>{if(directEdit&&!directComposing&&!directEdit.awaiting)closeDirectText('文章の直接編集を取り消しました。')};
- directValue.addEventListener('input',()=>{if(!directEdit?.failed)directNotice('')});
+ directValue.addEventListener('input',()=>{if(!directEdit?.failed)directNotice('');growInlineText()});
  directValue.addEventListener('compositionstart',()=>{directComposing=true;syncDirectControls()});
  directValue.addEventListener('compositionend',()=>{directComposing=false;syncDirectControls()});
  directDialog.addEventListener('keydown',e=>{
@@ -7158,6 +7239,20 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
   path.append(current);
  }
 function syncSwatch(id){const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id],wrap=document.querySelector('.swatch[data-for="'+id+'"]');const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;wrap.classList.toggle('unset',!show);wrap.classList.toggle('current',!ok&&!!show);if(show)$(id+'Pick').value=show}
+function syncTextAssist(){
+ const button=$('textAssistToggle'),card=$('textAssistCard'),available=textSelection()&&!rangeFormat;
+ button.hidden=!available;
+ const shown=available&&textAssistOpen;
+ card.hidden=!shown;button.setAttribute('aria-expanded',String(shown));
+}
+$('textAssistToggle').onclick=()=>{
+ if(!textSelection()||rangeFormat)return;
+ if(textAssistOpen&&(textDirty()||textComposing)){
+  $('status').textContent='補助入力を閉じる前に文章を反映または元の値に戻してください。';return;
+ }
+ textAssistOpen=!textAssistOpen;syncTextAssist();
+ if(textAssistOpen&&!$('value').disabled)$('value').focus();
+};
 function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';else delete b[k]};
  const block=selected?.kind==='block',fragment=selected?.kind==='fragment';
  set('rangeFormat',!!rangeFormat);
@@ -7167,7 +7262,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
   button.setAttribute('aria-pressed',String(rangeFormat.appearance[button.dataset.rangeStyle]));
  }
  set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',fragment);set('boxSelected',selected?.kind==='box');set('blockSelected',block);
- $('blockHint').hidden=!block;$('fragmentHint').hidden=!fragment;
+ $('blockHint').hidden=!block;$('fragmentHint').hidden=!fragment||!!rangeFormat;syncTextAssist();
  $('boxLayout').hidden=selected?.kind!=='box'||selected.pageBox;
  set('busy',!!pending);set('trusted',trusted);set('interactionBlocked',editingBlocked());
   document.querySelector('.interactionChoice').hidden=!trusted;document.querySelector('.pageChoice').hidden=trusted||!pageState;$('pageNumber').textContent=pageState?(pageState.index+1)+' / '+pageState.count:'—';
@@ -7464,7 +7559,7 @@ for(const id of segFields){
 function initFormatTooltips(){
  const inspector=$('inspector'),tip=document.createElement('div');
  tip.id='formatTooltip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.append(tip);
- const buttons=inspector.querySelectorAll('#basicDecorations button,#rangeFormat button,.step,#showElementCode,#showCode,#panelClose');
+ const buttons=inspector.querySelectorAll('#basicDecorations button,#rangeFormat button,.step,#showElementCode,#showCode,#panelClose,#textAssistToggle');
  let current=null,timer=null,warmed=false,focusButton=null,pointerPressed=false;
  function available(button){
   return !!button&&!document.hidden&&!button.matches(':disabled')&&!button.closest('[hidden],[inert]')&&
