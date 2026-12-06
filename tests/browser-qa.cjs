@@ -8788,7 +8788,7 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
 
 test('179 挿入メニューの表示・キーボード操作と段落選択時の空白', async page => {
   await page.setViewportSize({width:390,height:844});
-  const raw = html('<p id="anchor">追加先の段落</p>');
+  const raw = html('<p id="anchor">追加先の段落</p><span id="blank" style="display:block;height:48px"></span>');
   await loadPayload(page, 'insert-menu.html', raw);
   const text = field(page, 'addTextMenuButton'), image = field(page, 'addImageMenuButton');
   assert.match(await text.innerText(), /文章を追加/);
@@ -8816,9 +8816,25 @@ test('179 挿入メニューの表示・キーボード操作と段落選択時�
   await field(page, 'addTextOptions').waitFor({state:'visible'});
   await page.keyboard.press('Escape');
 
+  const trigger = await image.boundingBox();
+  const shortHeight = Math.ceil(trigger.y + trigger.height + 70);
+  await page.setViewportSize({width:390,height:shortHeight});
+  await image.click();
+  await until(async () => {
+    const bounds = await field(page, 'addImageOptions').boundingBox();
+    assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= shortHeight);
+    await field(page, 'imagePlacementPick').scrollIntoViewIfNeeded();
+    assert.equal(await reachable(page, 'imagePlacementPick'), true);
+  });
+  await page.keyboard.press('Escape');
+
   await page.setViewportSize({width:1280,height:800});
   await field(page, 'zoomLevel').selectOption('1');
+  await text.click();
+  await field(page, 'addTextOptions').waitFor({state:'visible'});
   await clickPreviewPoint(page, '#anchor');
+  await field(page, 'addTextOptions').waitFor({state:'hidden'});
+  assert.equal(await field(page, 'value').inputValue(), '追加先の段落');
   await field(page, 'spaceFlowPick').waitFor({state:'visible'});
   assert.equal(await field(page, 'spaceFlowPick').isEnabled(), true);
   await text.click();
@@ -8827,6 +8843,28 @@ test('179 挿入メニューの表示・キーボード操作と段落選択時�
   await field(page, 'addParagraph').click();
   await field(page, 'paragraphDialog').waitFor({state:'visible'});
   assert.equal(await field(page, 'addTextOptions').isVisible(), false);
+  await page.keyboard.press('Escape');
+
+  await image.click();
+  await field(page, 'addImageOptions').waitFor({state:'visible'});
+  await clickPreviewPoint(page, '#blank');
+  await field(page, 'addImageOptions').waitFor({state:'hidden'});
+  await status(page, 'selKindText', /^未選択$/);
+
+  await text.click();
+  const range = field(page, 'textPlacementPick');
+  await range.click();
+  await text.click();
+  assert.equal(await range.innerText(), '範囲指定を取り消す');
+  assert.equal(await range.getAttribute('aria-pressed'), 'true');
+  await preview(page).locator('hpe-image-placement').waitFor({state:'attached'});
+  await clickPreviewPoint(page, '#blank');
+  await field(page, 'addTextOptions').waitFor({state:'hidden'});
+  assert.equal(await range.getAttribute('aria-pressed'), 'true');
+  await text.click();
+  await range.click();
+  await text.click();
+  assert.equal(await range.innerText(), '範囲を指定して配置');
   await page.keyboard.press('Escape');
   assert.equal(await source(page), raw);
   await history(page, 0, 0);

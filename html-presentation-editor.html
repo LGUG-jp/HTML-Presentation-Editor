@@ -83,7 +83,7 @@ body[data-panel-closed][data-any-dirty] .pendDot{display:block}
 .insertTools button,#slidesToggle{font-weight:600}
 .insertTools button:is([aria-pressed="true"],[data-placing]){background:var(--accent);color:#fff;border-color:var(--accent)}
 .insertCaret{width:6px;height:6px;margin-inline:2px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}
-.insertOptions{position:fixed;inset:auto;margin:0;width:min(210px,calc(100vw - 16px));padding:4px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:var(--surface);color:var(--text);box-shadow:0 8px 20px #1f2a3730}
+.insertOptions{position:fixed;inset:auto;margin:0;width:min(210px,calc(100vw - 16px));padding:4px;overflow-y:auto;border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:var(--surface);color:var(--text);box-shadow:0 8px 20px #1f2a3730}
 .insertOptions:popover-open{display:grid;gap:4px}
 .insertOptions button{justify-content:flex-start}
 .insertOptions .msg{margin:0;padding:4px 6px}
@@ -2973,8 +2973,10 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
  }
  function syncInsertMenu(type,afterId,rangeId,hasParagraph,kind){
   const trigger=$('add'+type+'MenuButton'), menu=$('add'+type+'Options');
-  trigger.disabled=$(afterId).disabled&&$(rangeId).disabled;
-  trigger.toggleAttribute('data-placing',imagePlacement?.kind===kind);
+  const rangeButton=$(rangeId),placing=imagePlacement?.kind===kind;
+  trigger.disabled=$(afterId).disabled&&rangeButton.disabled;
+  trigger.toggleAttribute('data-placing',placing);
+  rangeButton.textContent=placing?'範囲指定を取り消す':'範囲を指定して配置';
   $('add'+type+'Hint').hidden=!!hasParagraph;
   if(trigger.disabled)menu.hidePopover();
  }
@@ -4295,6 +4297,10 @@ let insertionTarget=null,lastGuide='';
      if(mode==='edit'&&e.isTrusted&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&pageKeys.has(e.key))suppress(e);
     },capture);
    }
+   // The parent popover cannot observe pointer events within this document.
+   if(!trustedPreview)window.addEventListener('pointerdown',e=>{
+    if(e.isTrusted&&e.isPrimary&&e.button===0&&!referencePreview)send('preview-pointer');
+   },true);
    document.addEventListener('click',e=>{
     if(!e.isTrusted)return;
     const first=lastDirectClick;lastDirectClick=directDoubleClick=null;
@@ -5493,6 +5499,11 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
  window.addEventListener('message',e=>{
   const d=e.data;
   if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
+  if(d.kind==='preview-pointer'){
+   if(!trusted&&ready&&!editingBlocked()&&d.revision===pageRevision)
+    document.querySelector('.insertOptions:popover-open')?.hidePopover();
+   return;
+  }
   if(d.kind==='page-delete-checked'){
    if(pending?.kind==='page-delete'&&d.seq===pending.seq&&d.revision===pending.revision)pending.checked(d.markup);
    return;
@@ -6831,13 +6842,17 @@ $('codePanel').addEventListener('toggle',syncLayout);
 for(const type of ['Text','Image']){
  const trigger=$('add'+type+'MenuButton'),menu=$('add'+type+'Options');
  function positionInsertOptions(){
-  const {left,bottom}=trigger.getBoundingClientRect();
-  const viewportWidth=document.documentElement.clientWidth;
-  const menuWidth=Math.min(210,viewportWidth-16);
-  menu.style.left=Math.max(8,Math.min(left,viewportWidth-menuWidth-8))+'px';
-  menu.style.top=bottom+4+'px';
+  const {left,top,bottom}=trigger.getBoundingClientRect();
+  const {clientWidth,clientHeight}=document.documentElement;
+  const menuWidth=Math.min(210,clientWidth-16);
+  const below=clientHeight-bottom-12,above=top-12;
+  const openAbove=menu.scrollHeight+menu.offsetHeight-menu.clientHeight>below&&above>below;
+  menu.style.left=Math.max(8,Math.min(left,clientWidth-menuWidth-8))+'px';
+  menu.style.top=openAbove?'auto':bottom+4+'px';
+  menu.style.bottom=openAbove?clientHeight-top+4+'px':'auto';
+  menu.style.maxHeight=Math.max(0,openAbove?above:below)+'px';
  }
- menu.addEventListener('beforetoggle',e=>{if(e.newState==='open')positionInsertOptions()});
+ menu.addEventListener('toggle',e=>{if(e.newState==='open')positionInsertOptions()});
  menu.addEventListener('click',e=>{if(e.target.closest('button'))menu.hidePopover()},true);
  addEventListener('resize',()=>{if(menu.matches(':popover-open'))positionInsertOptions()});
 }
