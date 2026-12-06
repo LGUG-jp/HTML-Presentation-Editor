@@ -373,12 +373,22 @@ summary.sub .subHint{font-size:11px;font-weight:400;color:var(--muted)}
 #textDesign .currentFont{display:flex;gap:8px;align-items:baseline}
 #textDesign .currentFont>.lab{flex:none}
 #styleFontFamily{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--text-2)}
-#basicDecorations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-#basicDecorations [aria-labelledby=textAlignLab]{grid-column:1/-1}
-#basicDecorations .lab{flex-wrap:wrap;gap:2px 4px}
-#basicDecorations .lab .now{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#basicDecorations .currentUnknown::after{content:"?";color:var(--muted);margin-left:auto;padding-right:2px}
-#basicDecorations .segChoice button{padding-inline:2px}
+#basicDecorations{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:10px}
+#basicDecorations .formatToggle{flex:none}
+#basicDecorations .alignChoices{flex:1 1 122px;min-width:0}
+#basicDecorations .segChoice{position:relative}
+#basicDecorations .segChoice button{padding-inline:2px;height:26px}
+#basicDecorations .formatToggle .segChoice{padding:0;border:0;background:transparent}
+#basicDecorations .formatToggle button{width:32px;height:32px;border-color:var(--line);font-size:15px;background:var(--surface);color:var(--muted);box-shadow:none}
+#basicDecorations .formatToggle button[aria-pressed=true]{background:var(--accent-weak);border-color:var(--accent-line);color:var(--accent-strong)}
+#basicDecorations .formatToggle button[data-state=pending]{border-color:var(--pending-fill);color:var(--pending)}
+#basicDecorations .formatToggle button[data-state=pending][aria-pressed=true]{background:var(--pending-weak)}
+#basicDecorations .formatToggle button[data-state=pending][aria-pressed=false]{border-style:dashed;background:var(--surface)}
+#basicDecorations .formatToggle button[aria-pressed=mixed],#basicDecorations .alignChoices .currentUnknown{border-style:dashed}
+#basicDecorations .currentUnknown::after{content:"?";position:absolute;right:1px;top:0;font-size:9px;line-height:1;color:var(--muted);pointer-events:none}
+#basicDecorations .formatToggle button:not(:disabled):hover{border-color:var(--line-hover)}
+#formatTooltip{position:fixed;z-index:90;width:max-content;max-width:calc(100vw - 24px);padding:8px 11px;border:1px solid #4c5867;border-radius:8px;background:#29313e;color:#fff;box-shadow:0 5px 18px rgba(0,0,0,.18);font-size:12px;line-height:1.5;overflow-wrap:anywhere;pointer-events:none}
+@media(forced-colors:active){#formatTooltip{background:Canvas;color:CanvasText;border-color:CanvasText}#basicDecorations .formatToggle button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}}
 .inspectorActions{flex-wrap:wrap}
 #inspector .deleteActions{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 #inspector .deleteActions:not(:has(button:not([hidden]))){display:none}
@@ -712,10 +722,10 @@ SOFTWARE.
      <div class="fld wide" data-range-field title="文字の背景色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-bg"/></svg>文字の背景色</span><span class="ctl"><span class="swatch unset" data-for="rangeBgColor"><input id="rangeBgColorPick" type="color" aria-label="文字の背景色を選ぶ"></span><input id="rangeBgColor" placeholder="変更なし" maxlength="7" aria-label="文字の背景色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
     </div>
     <div id="basicDecorations">
-     <div class="fld" role="group" aria-labelledby="fontWeightLab" aria-describedby="fontWeightNow"><span class="lab"><span class="glyph" aria-hidden="true" style="font-weight:800">B</span><span id="fontWeightLab">太字</span></span><select id="fontWeight" hidden><option value=""></option><option value="bold">太字</option><option value="normal">標準</option></select></div>
-     <div class="fld" role="group" aria-labelledby="fontStyleLab" aria-describedby="fontStyleNow"><span class="lab"><span class="glyph" aria-hidden="true" style="font-style:italic;font-family:Georgia,serif">I</span><span id="fontStyleLab">斜体</span></span><select id="fontStyle" hidden><option value=""></option><option value="italic">斜体</option><option value="normal">標準</option></select></div>
-     <div class="fld" role="group" aria-labelledby="underlineLab" aria-describedby="underlineNow"><span class="lab"><span class="glyph" aria-hidden="true" style="text-decoration:underline">U</span><span id="underlineLab">下線</span></span><select id="underline" hidden><option value=""></option><option value="underline">あり</option><option value="none">なし</option></select></div>
-     <div class="fld" role="group" aria-labelledby="textAlignLab" aria-describedby="textAlignNow"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-align"/></svg><span id="textAlignLab">揃え</span></span><select id="textAlign" hidden><option value=""></option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></div>
+     <div class="fld formatToggle" role="group" aria-label="太字" aria-describedby="fontWeightNow"><select id="fontWeight" hidden><option value=""></option><option value="bold">太字</option><option value="normal">標準</option></select></div>
+     <div class="fld formatToggle" role="group" aria-label="斜体" aria-describedby="fontStyleNow"><select id="fontStyle" hidden><option value=""></option><option value="italic">斜体</option><option value="normal">標準</option></select></div>
+     <div class="fld formatToggle" role="group" aria-label="下線" aria-describedby="underlineNow"><select id="underline" hidden><option value=""></option><option value="underline">あり</option><option value="none">なし</option></select></div>
+     <div class="fld alignChoices" role="group" aria-label="揃え" aria-describedby="textAlignNow"><select id="textAlign" hidden><option value=""></option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></div>
     </div>
     </div>
     <details id="boxLayout" open hidden><summary class="sub">配置・サイズ<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
@@ -874,7 +884,7 @@ SOFTWARE.
    <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>右の編集パネルで内容を変更します。文章はリアルタイム更新を利用でき、それ以外の入力は必要に応じて［反映］を押します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。書式ボタンは現在値を白、未反映の値をオレンジで表示します。現在値を押すと、その項目の変更を取り消せます。選択肢にない書式は「現在値不明」と表示し、選択肢から変更できます。［反映］を押すと書式が変わります。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。行間は［詳細設定］、背景色や枠線は［背景・枠線］にあります。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。［クリア］で未反映の変更を取り消し、［反映］で確定します。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。行間は［詳細設定］、背景色や枠線は［背景・枠線］にあります。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
    <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
@@ -7376,27 +7386,40 @@ function currentValues(){
   return o}
 // The hidden select stores only the draft. An empty value leaves the original CSS untouched.
 const segFields=['fontWeight','textAlign','fontStyle','underline'];
-const segIcons={textAlign:{left:'al-l',center:'al-c',right:'al-r',justify:'al-j'}};
-const decorationSymbols={bold:['strong','B'],italic:['i','I'],underline:['u','U']};
+const segIcons={left:'al-l',center:'al-c',right:'al-r',justify:'al-j'};
+const decorationToggles={
+ fontWeight:{on:'bold',off:'normal',label:'太字',tag:'strong',symbol:'B'},
+ fontStyle:{on:'italic',off:'normal',label:'斜体',tag:'i',symbol:'I'},
+ underline:{on:'underline',off:'none',label:'下線',tag:'u',symbol:'U'}
+};
+// An unsupported current CSS value is not OFF. First choose ON, then OFF;
+// clearing the draft restores the unknown state without normalizing the CSS.
+function nextDecorationDraft(current,draft,on,off){
+ const next=(draft||current)===on?off:on;
+ return next===current?'':next;
+}
 for(const id of segFields){
- const sel=$(id),group=document.createElement('div'),status=document.createElement('span');
+ const sel=$(id),group=document.createElement('div'),status=document.createElement('span'),toggle=decorationToggles[id];
  group.className='segChoice';group.id=id+'Seg';
- status.className='now';status.id=id+'Now';status.setAttribute('aria-live','polite');
- $(id+'Lab').parentElement.append(status);
+ status.className='sr';status.id=id+'Now';status.setAttribute('aria-live','polite');
+ sel.parentElement.append(status);
  for(const option of sel.options){
-  if(!option.value)continue;
-  const button=document.createElement('button'),icon=segIcons[id]?.[option.value];
+  if(!option.value||toggle&&option.value!==toggle.on)continue;
+  const button=document.createElement('button');
   button.type='button';button.dataset.value=option.value;
-  if(icon){
-   button.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-'+icon+'"/></svg>';
-   button.setAttribute('aria-label',option.textContent);
-  }else if(decorationSymbols[option.value]){
-   const [tag,symbol]=decorationSymbols[option.value],glyph=document.createElement(tag);
-   glyph.textContent=symbol;glyph.setAttribute('aria-hidden','true');button.append(glyph);
-   button.setAttribute('aria-label',option.textContent);
-  }else button.textContent=option.textContent;
+  button.setAttribute('aria-describedby',status.id);
+  if(toggle){
+   const glyph=document.createElement(toggle.tag);
+   glyph.textContent=toggle.symbol;glyph.setAttribute('aria-hidden','true');button.append(glyph);
+   button.setAttribute('aria-label',toggle.label);
+  }else{
+   button.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-'+segIcons[option.value]+'"/></svg>';
+   button.setAttribute('aria-label',option.textContent+'揃え');
+  }
   button.onclick=()=>{
-   const draft=option.value===currentValues()?.[id]?'':option.value;
+   const current=currentValues()?.[id];
+   const draft=toggle?nextDecorationDraft(current,sel.value,toggle.on,toggle.off):
+    option.value===current?'':option.value;
    if(sel.value===draft)return;
    sel.value=draft;
    sel.dispatchEvent(new Event('input',{bubbles:true}));
@@ -7405,22 +7428,87 @@ for(const id of segFields){
  }
  sel.after(group);
 }
+// Adapt the AppBox image editor's tooltip timing and keyboard behavior to
+// the right-hand scrollable inspector. Host UI only; no document writes.
+function initFormatTooltips(){
+ const inspector=$('inspector'),tip=document.createElement('div');
+ tip.id='formatTooltip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.append(tip);
+ const buttons=inspector.querySelectorAll('#basicDecorations button,#rangeFormat button,.step,#showElementCode,#showCode,#panelClose');
+ let current=null,timer=null,warmed=false,focusButton=null,pointerPressed=false;
+ function available(button){
+  return !!button&&!document.hidden&&!button.matches(':disabled')&&!button.closest('[hidden],[inert]')&&
+   !!button.getClientRects().length&&!document.querySelector('dialog[open]')&&!document.fullscreenElement;
+ }
+ function cancel(){if(timer!==null)clearTimeout(timer);timer=null}
+ function dismiss(){cancel();if(current?.getAttribute('aria-describedby')===tip.id)current.removeAttribute('aria-describedby');current=null;tip.hidden=true}
+ function reset(){dismiss();focusButton=null;warmed=false}
+ function show(button){
+  if(!available(button)){reset();return}
+  const label=button.getAttribute('aria-label')||'';
+  tip.textContent=button.dataset.formatTooltip||label;
+  if(!tip.textContent){reset();return}
+  tip.hidden=false;
+  if(focusButton===button&&!button.hasAttribute('aria-describedby'))button.setAttribute('aria-describedby',tip.id);
+  const anchor=button.getBoundingClientRect(),panel=inspector.getBoundingClientRect(),bounds=tip.getBoundingClientRect();
+  const gap=8,margin=12,lx=panel.left-gap-bounds.width,leftFits=lx>=margin;
+  const maxX=Math.max(margin,innerWidth-bounds.width-margin);
+  const x=leftFits?lx:Math.min(maxX,Math.max(margin,anchor.left));
+  let y=leftFits?anchor.top:anchor.bottom+gap;
+  if(!leftFits&&y+bounds.height+margin>innerHeight)y=anchor.top-bounds.height-gap;
+  y=Math.min(Math.max(margin,y),Math.max(margin,innerHeight-bounds.height-margin));
+  tip.style.left=Math.round(x)+'px';tip.style.top=Math.round(y)+'px';
+ }
+ for(const button of buttons){
+  const title=button.getAttribute('title'),label=button.getAttribute('aria-label')||'';
+  if(title){button.dataset.formatTooltip=title===label?label:label+'（'+title+'）';button.removeAttribute('title')}
+  button.addEventListener('pointerenter',e=>{
+   if(e.pointerType==='touch'||e.buttons||!available(button))return;
+   dismiss();focusButton=null;current=button;
+   timer=setTimeout(()=>{timer=null;if(current===button){warmed=true;show(button)}},warmed?80:600);
+  });
+  button.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&current===button&&focusButton!==button)dismiss()});
+  button.addEventListener('focus',()=>{
+   if(pointerPressed||!available(button))return;
+   dismiss();focusButton=current=button;show(button);
+  });
+  button.addEventListener('blur',()=>{if(focusButton===button)reset()});
+ }
+ inspector.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')reset()});
+ document.addEventListener('pointerdown',()=>{pointerPressed=true;dismiss();focusButton=null},true);
+ document.addEventListener('pointerup',()=>{pointerPressed=false},true);
+ document.addEventListener('pointercancel',()=>{pointerPressed=false;reset()},true);
+ document.addEventListener('keydown',e=>{pointerPressed=false;if(e.key==='Escape')reset()},true);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
+ document.addEventListener('fullscreenchange',reset);
+ window.addEventListener('blur',()=>{pointerPressed=false;reset()});
+ window.addEventListener('resize',reset);
+ window.addEventListener('scroll',reset,true);
+ const observer=new MutationObserver(()=>{
+  if(current&&!available(current))reset();
+  else if(current&&!tip.hidden)show(current);
+ });
+ observer.observe(inspector,{subtree:true,attributes:true,attributeFilter:['hidden','inert','disabled','open','data-format-tooltip','aria-pressed']});
+ observer.observe(document.body,{attributes:true,attributeFilter:['data-panel-closed','data-range-format','data-box-selected','data-source-selection','data-fragment-selected']});
+ for(const dialog of document.querySelectorAll('dialog'))observer.observe(dialog,{attributes:true,attributeFilter:['open']});
+}
+initFormatTooltips();
 function syncSegs(now){
  for(const id of segFields){
-  const current=now?.[id],draft=$(id).value,status=$(id+'Now');
-  let currentText='現在値不明',draftText='';
-  for(const button of $(id+'Seg').children){
-   const value=button.dataset.value,label=button.getAttribute('aria-label')||button.textContent;
-   const isCurrent=value===current,isPending=value===draft;
-   button.dataset.state=isCurrent?'current':isPending?'pending':'';
-   button.setAttribute('aria-pressed',String(value===(draft||current)));
-   button.title=label+(isCurrent?'（現在）':isPending?'（未反映）':'');
-   if(isCurrent)currentText='現在：'+label;
-   if(isPending)draftText=' / 未反映：'+label;
-  }
-  status.parentElement.classList.toggle('currentUnknown',!current);
+  const current=now?.[id],sel=$(id),draft=sel.value,status=$(id+'Now'),toggle=decorationToggles[id],group=$(id+'Seg');
+  const label=value=>Array.from(sel.options).find(option=>option.value===value)?.textContent||'';
+  const currentText=current?'現在：'+label(current):'現在値不明',draftText=draft?' / 未反映：'+label(draft):'';
   const description=currentText+draftText;
   if(status.textContent!==description)status.textContent=description;
+  group.classList.toggle('currentUnknown',!current&&!draft);
+  for(const button of group.children){
+   const value=button.dataset.value;
+   const pressed=toggle?!current&&!draft?'mixed':String((draft||current)===toggle.on):String(value===(draft||current));
+   const state=toggle?draft?'pending':current?'current':'':value===current?'current':value===draft?'pending':'';
+   if(button.dataset.state!==state)button.dataset.state=state;
+   if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+   const tooltip=button.getAttribute('aria-label')+'（'+description+'）';
+   if(button.dataset.formatTooltip!==tooltip)button.dataset.formatTooltip=tooltip;
+  }
  }
 }
 // The slider displays integer percentages; the hidden field stores only a CSS draft.

@@ -247,7 +247,8 @@ const design = {
   opacity: '80', borderRadius: '6',
 };
 const formatFields = new Set(['fontWeight', 'fontStyle', 'underline', 'textAlign']);
-const formatChoice = (page, id, value) => field(page, id + 'Seg').locator('button[data-value="' + value + '"]');
+const formatToggleOn = {fontWeight:'bold',fontStyle:'italic',underline:'underline'};
+const formatChoice = (page, id, value) => field(page, id + 'Seg').locator('button[data-value="' + (formatToggleOn[id]||value) + '"]');
 const appearanceFields = new Set(['bgColor', 'opacity', 'borderRadius']);
 // Open a native disclosure only when the intended controls are folded.
 async function openDetails(page, id) {
@@ -270,7 +271,14 @@ async function fillDesign(page, values) {
   if (Object.hasOwn(values, 'lineHeight')) await openStyleMore(page);
   if (Object.keys(values).some((id) => appearanceFields.has(id))) await openAppearance(page);
   for (const [id, value] of Object.entries(values)) {
-    if (formatFields.has(id)) await formatChoice(page, id, value).click();
+    if (formatFields.has(id)) {
+      const button=formatChoice(page,id,value);
+      if(formatToggleOn[id]){
+        const pressed=String(value===formatToggleOn[id]);
+        for(let attempt=0;attempt<2&&await button.getAttribute('aria-pressed')!==pressed;attempt++)await button.click();
+        assert.equal(await button.getAttribute('aria-pressed'),pressed);
+      }else await button.click();
+    }
     else if (id === 'opacity') await field(page, 'opacitySlider').fill(value);
     else await field(page, id).fill(value);
   }
@@ -3477,7 +3485,7 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
   await paste(page, raw);
   await pick(page, '#title', '書式の確認');
   for (const [id, value, count] of [
-    ['fontWeight', 'bold', 2], ['textAlign', 'center', 4], ['fontStyle', 'italic', 2], ['underline', 'underline', 2],
+    ['fontWeight', 'bold', 1], ['textAlign', 'center', 4], ['fontStyle', 'italic', 1], ['underline', 'underline', 1],
   ]) {
     assert.equal(await field(page, id + 'Seg').getByRole('button').count(), count);
     assert.equal(await field(page, id).isHidden(), true);
@@ -3487,31 +3495,50 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
   assert.equal(await field(page, 'styleApply').isDisabled(), true);
   assert.equal(await weight.getAttribute('aria-describedby'), 'fontWeightNow');
   const background = button => button.evaluate(el => getComputedStyle(el).backgroundColor);
-  assert.equal(await background(choice('fontWeight', 'bold')), 'rgb(255, 255, 255)');
-  const unusedBackground = await background(choice('fontWeight', 'normal'));
-  assert.notEqual(unusedBackground, 'rgb(255, 255, 255)');
-  await choice('fontWeight', 'normal').press('Space');
-  assert.equal(await state('fontWeight', 'bold'), 'current');
-  assert.equal(await state('fontWeight', 'normal'), 'pending');
-  assert.equal(await choice('fontWeight', 'normal').getAttribute('aria-pressed'), 'true');
-  assert.notEqual(await background(choice('fontWeight', 'normal')), unusedBackground);
-  assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：太字 / 未反映：標準');
-  await choice('textAlign', 'right').click();
-  await choice('fontStyle', 'normal').click();
-  await choice('underline', 'none').click();
-  await choice('fontWeight', 'bold').click();
-  assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：太字');
-  assert.equal(await state('fontWeight', 'normal'), '');
-  assert.equal(await state('textAlign', 'right'), 'pending');
-  assert.equal(await state('fontStyle', 'normal'), 'pending');
-  assert.equal(await state('underline', 'none'), 'pending');
-  assert.equal(await source(page), raw);
-  assert.equal(await field(page, 'undo').isDisabled(), true);
-  await click(page, 'styleClear');
-  assert.equal(await field(page, 'styleApply').isDisabled(), true);
-  assert.equal(await field(page, 'styleClear').isDisabled(), true);
-  assert.equal(await state('fontStyle', 'italic'), 'current');
-  assert.equal(await state('underline', 'underline'), 'current');
+  const bold=choice('fontWeight','bold'),italic=choice('fontStyle','italic'),under=choice('underline','underline');
+  const tooltip=field(page,'formatTooltip');
+  assert.equal(await page.locator('#basicDecorations button').count(),7);
+  assert.equal(await page.locator('#basicDecorations .lab').count(),0);
+  await bold.hover();
+  await tooltip.waitFor({state:'visible'});
+  assert.match(await tooltip.innerText(),/太字.*現在：太字/);
+  await italic.hover();
+  await until(async()=>assert.match(await tooltip.innerText(),/斜体.*現在：斜体/));
+  await bold.focus();
+  await until(async()=>assert.match(await tooltip.innerText(),/太字.*現在：太字/));
+  await page.keyboard.press('Escape');
+  await tooltip.waitFor({state:'hidden'});
+  const activeBackground=await background(bold);
+  await bold.press('Space');
+  assert.equal(await state('fontWeight','bold'),'pending');
+  assert.equal(await bold.getAttribute('aria-pressed'),'false');
+  assert.notEqual(await background(bold),activeBackground);
+  assert.equal(await bold.evaluate(el=>getComputedStyle(el).borderTopStyle),'dashed');
+  assert.equal(await field(page,'fontWeight').inputValue(),'normal');
+  assert.equal(await field(page,'fontWeightNow').innerText(),'現在：太字 / 未反映：標準');
+  await choice('textAlign','right').click();
+  await italic.click();
+  await under.click();
+  await bold.click();
+  assert.equal(await field(page,'fontWeightNow').innerText(),'現在：太字');
+  assert.equal(await state('fontWeight','bold'),'current');
+  assert.equal(await bold.getAttribute('aria-pressed'),'true');
+  assert.equal(await field(page,'fontWeight').inputValue(),'');
+  assert.equal(await state('textAlign','right'),'pending');
+  for(const [id,button,value] of [['fontStyle',italic,'normal'],['underline',under,'none']]){
+    assert.equal(await state(id,formatToggleOn[id]),'pending');
+    assert.equal(await button.getAttribute('aria-pressed'),'false');
+    assert.equal(await field(page,id).inputValue(),value);
+  }
+  assert.equal(await source(page),raw);
+  assert.equal(await field(page,'undo').isDisabled(),true);
+  await click(page,'styleClear');
+  assert.equal(await field(page,'styleApply').isDisabled(),true);
+  assert.equal(await field(page,'styleClear').isDisabled(),true);
+  assert.equal(await state('fontStyle','italic'),'current');
+  assert.equal(await state('underline','underline'),'current');
+  assert.equal(await italic.getAttribute('aria-pressed'),'true');
+  assert.equal(await under.getAttribute('aria-pressed'),'true');
   await choice('textAlign', 'right').press('Enter');
   await choice('textAlign', 'center').click();
   assert.equal(await field(page, 'styleApply').isDisabled(), true);
@@ -3527,7 +3554,14 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
 
   await pick(page, '#rtl', '右から左へ');
   assert.equal(await state('textAlign', 'right'), 'current');
-  assert.equal(await state('fontWeight', 'normal'), 'current');
+  assert.equal(await state('fontWeight', 'bold'), 'current');
+  assert.equal(await bold.getAttribute('aria-pressed'),'false');
+  await bold.click();
+  assert.equal(await bold.getAttribute('aria-pressed'),'true');
+  assert.equal(await state('fontWeight','bold'),'pending');
+  await bold.click();
+  assert.equal(await field(page,'fontWeight').inputValue(),'');
+  assert.equal(await bold.getAttribute('aria-pressed'),'false');
   await pick(page, '#unknown', '揃えの選択肢にない段落');
   assert.equal(await field(page, 'textAlignNow').innerText(), '現在値不明');
   assert.equal(await field(page, 'textAlignSeg').getByRole('button', { pressed: true }).count(), 0);
@@ -3563,16 +3597,22 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
     const actual = () => preview(page).locator(selector).evaluate((el, prop) => getComputedStyle(el)[prop], property);
     assert.equal(await actual(), before);
     assert.equal(await field(page, id+'Now').innerText(), '現在値不明');
-    assert.equal(await field(page, id+'Seg').getByRole('button', {pressed:true}).count(), 0);
-    const beforeSource = await source(page);
-    await choice(id, value).click();
-    assert.equal(await state(id, value), 'pending');
+    const button=choice(id,value);
+    assert.equal(await button.getAttribute('aria-pressed'),'mixed');
+    const beforeSource=await source(page);
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'),'true');
+    if(value!==formatToggleOn[id])await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'),String(value===formatToggleOn[id]));
+    assert.equal(await field(page,id).inputValue(),value);
+    assert.equal(await state(id,value),'pending');
     assert.equal(await source(page), beforeSource);
     await click(page, 'styleApply');
     await status(page, 'styleStatus', /デザインを反映しました/);
     assert.equal(await actual(), after);
-    assert.equal(await state(id, value), 'current');
-    assert.equal(await field(page, 'styleApply').isDisabled(), true);
+    assert.equal(await state(id,value),'current');
+    assert.equal(await button.getAttribute('aria-pressed'),String(value===formatToggleOn[id]));
+    assert.equal(await field(page,'styleApply').isDisabled(),true);
   }
 });
 
