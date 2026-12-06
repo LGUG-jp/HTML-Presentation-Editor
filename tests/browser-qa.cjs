@@ -254,12 +254,10 @@ const design = {
 const formatFields = new Set(['fontWeight', 'fontStyle', 'underline', 'textAlign']);
 const formatToggleOn = {fontWeight:'bold',fontStyle:'italic',underline:'underline'};
 const formatChoice = (page, id, value) => field(page, id + 'Seg').locator('button[data-value="' + (formatToggleOn[id]||value) + '"]');
-const appearanceFields = new Set(['bgColor', 'opacity', 'borderRadius']);
 // Open a native disclosure only when the intended controls are folded.
 async function openDetails(page, id) {
   if ((await field(page, id).getAttribute('open')) === null) await field(page, id).locator('summary').click();
 }
-const openAppearance = (page) => openDetails(page, 'borderLayout');
 const openTableBorder = (page) => openDetails(page, 'tableBorderPanel');
 async function openTextBoxLayout(page) {
   await field(page, 'textBoxPanel').waitFor({ state: 'visible' });
@@ -272,7 +270,6 @@ async function manualMode(page) {
   else await field(page, 'live').evaluate((el) => { el.checked = false; el.dispatchEvent(new Event('change')); });
 }
 async function fillDesign(page, values) {
-  if (Object.keys(values).some((id) => appearanceFields.has(id))) await openAppearance(page);
   for (const [id, value] of Object.entries(values)) {
     if (formatFields.has(id)) {
       const button=formatChoice(page,id,value);
@@ -1684,7 +1681,6 @@ test('37 一般要素の枠線・既存の片側枠線・対象外ソースと�
   await status(page, 'selKindText', /ブロック/);
   assert.equal(await field(page, 'boxWidth').isVisible(),true);
   assert.equal(await field(page, 'boxLayout').locator('summary').count(),0);
-  await openAppearance(page);
   await status(page, 'borderCurrent', /一部・異なる枠線（維持）/);
   const toggle=field(page,'borderToggle');
   assert.equal(await toggle.evaluate(el=>el.indeterminate),true);
@@ -1746,7 +1742,6 @@ test('37 一般要素の枠線・既存の片側枠線・対象外ソースと�
   assert.deepEqual(await download(page, 'borders_編集済.html'), Buffer.from(removed));
 
   await pick(page, '#title', '見出し');
-  await openAppearance(page);
   assert.equal(await toggle.isChecked(),false);
   await toggle.check();
   await field(page, 'borderKind').selectOption('dotted');
@@ -1767,7 +1762,6 @@ test('38 見出しの枠線とCSS優先指定による表示差', async (page) =
   const raw = html('<style>#title{border-bottom:2px dashed #123456 !important}</style><h2 id=title>見出し</h2><p>本文</p>');
   await paste(page, raw);
   await pick(page, '#title', '見出し');
-  await openAppearance(page);
   await field(page,'borderToggle').check();
   await field(page, 'borderWidth').fill('3');
   await click(page, 'styleApply');
@@ -2458,22 +2452,26 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   for (const id of ['fontSize', 'fontColor', 'fontWeightSeg', 'fontStyleSeg', 'underlineSeg', 'textAlignSeg', 'lineHeight', 'lineBefore', 'lineAfter']) {
     assert.equal(await field(page, id).isVisible(), true, id);
   }
-  for (const id of ['bgColor', 'opacitySlider', 'borderRadius', 'rangeFontFamily']) {
-    assert.equal(await field(page, id).isVisible(), false, id);
+  assert.equal(await field(page,'rangeFontFamily').isVisible(),false);
+  for(const id of ['bgColor','opacitySlider','borderRadius','borderToggle']){
+    assert.equal(await field(page,id).isVisible(),true,id);
   }
-  const details = field(page, 'borderLayout').locator('summary');
-  await details.press('Enter');
-  await details.press('Space');
-  assert.equal(await field(page, 'borderLayout').getAttribute('open'), null);
-  await openAppearance(page);
+  assert.equal(await field(page,'backgroundHead').innerText(),'背景');
+  assert.equal(await field(page,'borderHead').innerText(),'枠線');
+  assert.equal(await page.locator('#backgroundLayout #bgColor').count(),1);
+  assert.equal(await page.locator('#backgroundLayout #opacitySlider').count(),1);
+  assert.equal(await page.locator('#borderLayout #borderRadius').count(),1);
+  assert.equal(await page.locator('#borderLayout #borderToggle').count(),1);
+  assert.equal(await page.locator('#backgroundLayout summary,#borderLayout summary').count(),0);
+  assert.equal(await field(page,'opacitySlider').getAttribute('aria-label'),'全体の不透明度（%）');
+  assert.equal(await field(page,'borderSettings').isVisible(),false);
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
   await field(page, 'lineHeight').fill('1.6');
   await field(page, 'opacitySlider').fill('90');
   assert.equal(await field(page, 'inspectorPending').isVisible(), true);
-  await details.press('Enter');
-  await details.click();
-  assert.equal(await field(page, 'borderLayout').getAttribute('open'), '');
+  assert.equal(await field(page,'backgroundLayout').isVisible(),true);
+  assert.equal(await field(page,'borderLayout').isVisible(),true);
   assert.equal(await field(page, 'lineHeight').inputValue(), '1.6');
   assert.equal(await field(page, 'opacitySlider').inputValue(), '90');
   await Promise.all([answer(page, false, /反映していない入力/), preview(page).locator('#c2').click()]);
@@ -2505,11 +2503,10 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   assert.equal(await field(page,'boxLayout').locator('summary').count(),0);
   assert.equal(await field(page, 'boxWidth').isVisible(), true);
   assert.equal(await field(page, 'boxHeight').isVisible(), true);
-  for (const id of ['fontSize', 'bgColor', 'opacitySlider', 'borderRadius']) {
-    assert.equal(await field(page, id).isVisible(), false, id);
+  assert.equal(await field(page,'fontSize').isVisible(),false);
+  for(const id of ['bgColor','opacitySlider','borderRadius','borderToggle']){
+    assert.equal(await field(page,id).isVisible(),true,id);
   }
-  await openAppearance(page);
-  assert.equal(await field(page, 'bgColor').isVisible(), true);
   await pick(page, '#title', '業務改善報告');
   assert.equal(await field(page, 'lineHeight').isVisible(), true);
   await preview(page).locator('#c2').click();
@@ -2525,6 +2522,11 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   assert.equal(await field(page, 'tableValue').isVisible(), false);
   assert.equal(await field(page, 'tableBorderAll').isVisible(), false);
   assert.equal(await field(page, 'tableRowNumber').isVisible(), false);
+  const tableDetails=field(page,'tableBorderPanel').locator('summary');
+  await tableDetails.press('Enter');
+  assert.equal(await field(page,'tableBorderPanel').getAttribute('open'),'');
+  await tableDetails.press('Space');
+  assert.equal(await field(page,'tableBorderPanel').getAttribute('open'),null);
   await openTableBorder(page);
   const beforeBorder = await source(page);
   await click(page, 'tableBorderAll');
@@ -2579,7 +2581,6 @@ test('57 段落全体の選択・文字と枠線・保存バイト・履歴', as
   await field(page, 'codePanel').locator('summary').click();
 
   await fillDesign(page, { fontSize: '28', fontColor: '#254080', textAlign: 'center' });
-  await openDetails(page, 'borderLayout');
   await field(page,'borderToggle').check();
   assert.equal(await pinnedBars(page), 1);
   assert.equal(await reachable(page, 'styleApply'), true);
@@ -7284,6 +7285,8 @@ const rangeButton=(page,property)=>field(page,'rangeFormat').locator('button[dat
 async function expectRangeFormat(page,property,pressed){
   await until(async()=>{
     assert.equal(await field(page,'stylePanelLabel').innerText(),'選択文字の書式',await field(page,'status').innerText());
+    assert.equal(await field(page,'backgroundLayout').isVisible(),false);
+    assert.equal(await field(page,'borderLayout').isVisible(),false);
     assert.equal(await rangeButton(page,property).isEnabled(),true);
     assert.equal(await rangeButton(page,property).getAttribute('aria-pressed'),String(pressed));
   });
@@ -8637,8 +8640,9 @@ test('174 ページ寸法と既存の余白を保った編集・保存', async p
     await status(page,'selKindText',new RegExp('（'+tag+'）'));
     assert.equal(await field(page,'boxLayout').isVisible(),false);
     assert.equal(await field(page,'stylePanelLabel').isVisible(),false);
-    assert.equal(await field(page,'borderLayout').getAttribute('open'),'');
-    assert.equal(await field(page,'bgColor').isVisible(),true);
+    for(const id of ['backgroundLayout','borderLayout','bgColor','opacitySlider','borderRadius','borderToggle']){
+      assert.equal(await field(page,id).isVisible(),true,id);
+    }
     assert.equal(await page.locator('#styleFields [aria-label*="の余白"]').count(),0);
     await fillDesign(page,{bgColor:'#cceeff'});
     await click(page,'styleApply');
@@ -8670,7 +8674,6 @@ test('176 不透明度のパーセント表示・スライダー・未反映と�
   const raw=html('<p id="target" style="opacity:.456">不透明度の確認</p><p id="other">別の文章</p>');
   await paste(page,raw);
   await pick(page,'#target','不透明度の確認');
-  await openAppearance(page);
   const slider=field(page,'opacitySlider'),draft=field(page,'opacity'),label=field(page,'opacityValue');
   await until(async()=>assert.equal(await slider.inputValue(),'46'));
   assert.equal(await label.innerText(),'46%');
@@ -8698,13 +8701,11 @@ test('176 不透明度のパーセント表示・スライダー・未反映と�
   const sizeEdited=raw.replace('opacity:.456','opacity:.456; font-size: 24px;');
   assert.equal(await source(page),sizeEdited,'表示の丸めで元のopacityを変更しない');
   await history(page,1,0);
-  await openAppearance(page);
   await slider.fill('60');
   await click(page,'styleClear');
   await until(async()=>assert.equal(await slider.inputValue(),'46'));
   assert.equal(await draft.inputValue(),'');
   await history(page,1,0);
-  await openAppearance(page);
   await slider.fill('50');
   assert.equal(await label.innerText(),'50%（未反映）');
   assert.equal(await source(page),sizeEdited);
@@ -8713,13 +8714,11 @@ test('176 不透明度のパーセント表示・スライダー・未反映と�
   const edited=sizeEdited.replace('font-size: 24px;','font-size: 24px; opacity: 0.5;');
   assert.equal(await source(page),edited);
   assert.equal(await preview(page).locator('#target').evaluate(el=>getComputedStyle(el).opacity),'0.5');
-  await openAppearance(page);
   await until(async()=>assert.equal(await slider.inputValue(),'50'));
   assert.equal(await label.innerText(),'50%');
   assert.equal(await draft.inputValue(),'');
   await history(page,2,0);
   await pick(page,'#other','別の文章');
-  await openAppearance(page);
   await until(async()=>assert.equal(await slider.inputValue(),'100'));
   assert.equal(await draft.inputValue(),'');
   await click(page,'undo');
@@ -8727,14 +8726,12 @@ test('176 不透明度のパーセント表示・スライダー・未反映と�
   await until(async()=>assert.equal(await source(page),sizeEdited));
   await history(page,1,1);
   await pick(page,'#target','不透明度の確認');
-  await openAppearance(page);
   await until(async()=>assert.equal(await slider.inputValue(),'46'));
   await click(page,'redo');
   await ready(page);
   await until(async()=>assert.equal(await source(page),edited));
   await history(page,2,0);
   await pick(page,'#target','不透明度の確認');
-  await openAppearance(page);
   await until(async()=>assert.equal(await slider.inputValue(),'50'));
   assert.deepEqual(await download(page,'pasted_編集済.html'),Buffer.from(edited));
 });
