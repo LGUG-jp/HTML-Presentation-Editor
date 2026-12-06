@@ -198,13 +198,13 @@ body[data-source-selection] .card[data-card=text],body[data-source-selection]:no
 body[data-fragment-selected]:not([data-range-format]) #stylePanel{display:none}
 body[data-range-format] #stylePanel{display:block}
 body[data-range-format] .card[data-card=text],body[data-range-format] #blockHint,
-body[data-range-format] #styleMore,body[data-range-format] #borderLayout,
+body[data-range-format] #borderLayout,
 body[data-range-format] #basicDecorations,body[data-range-format] .currentFont,
 body[data-range-format] #textDesign .fld:not(:is(#fontSizeField,#fontColorField,[data-range-field])),
 body:not([data-range-format]) [data-range-field]{display:none}
 #rangeFormat{margin:0 0 8px}
 #rangeFormat [aria-pressed="true"]{background:var(--accent-weak);border-color:var(--accent-line);color:var(--accent-strong)}
-body[data-box-selected] #textDesign,body[data-box-selected] #styleMore{display:none}
+body[data-box-selected] #textDesign{display:none}
 #imageFields,#tableFields,#styleFields{border:0;padding:0;margin:0;min-width:0}
 #tableRowActions,#tableColumnActions{flex-wrap:wrap;margin-block:6px 0}
 #tablePickerPanel .styleGrid,#borderControls .styleGrid,#tableBorderPanel .styleGrid{margin-top:6px}
@@ -259,6 +259,16 @@ body[data-text-dirty] #value,body[data-table-input-dirty] #tableValue{border-col
 #boxLayout{margin-top:6px}
 aside:has(#textBoxPanel:not([hidden])) #boxLayout{display:none}
 .styleGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.lineHeightGrid{margin-top:8px}
+#borderControls{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.borderSwitchRow{flex-wrap:wrap;align-items:center}
+.borderSwitchRow .switch{font-size:13px;font-weight:600}
+#borderToggle:indeterminate{background:var(--line-hover)}
+#borderToggle:indeterminate::after{transform:translateX(6px)}
+#borderControls[data-pending] #borderToggle{outline:2px solid var(--pending-fill);outline-offset:2px}
+#borderCurrent{font-size:11px;color:var(--muted);margin:0}
+#borderControls[data-pending] #borderCurrent{color:var(--pending)}
+#borderSettings{grid-template-columns:repeat(2,minmax(0,1fr))}
 .fld{display:grid;gap:4px;min-width:0}
 .fld>.lab{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-2)}
 .fld>.lab .ic{width:14px;height:14px;color:var(--muted)}
@@ -727,6 +737,7 @@ SOFTWARE.
      <div class="fld formatToggle" role="group" aria-label="下線" aria-describedby="underlineNow"><select id="underline" hidden><option value=""></option><option value="underline">あり</option><option value="none">なし</option></select></div>
      <div class="fld alignChoices" role="group" aria-label="揃え" aria-describedby="textAlignNow"><select id="textAlign" hidden><option value=""></option><option value="left">左</option><option value="center">中央</option><option value="right">右</option><option value="justify">両端</option></select></div>
     </div>
+    <div class="styleGrid lineHeightGrid"><label class="fld" title="行間（文字サイズの倍率 0.5〜5）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-lh"/></svg>行間</span><span class="ctl"><input id="lineHeight" type="number" min="0.5" max="5" step="0.1" placeholder="変更なし" aria-label="行間（倍率）"><span class="unit" aria-hidden="true">倍</span><button type="button" class="step" data-step-for="lineHeight" data-dir="-1" aria-label="行間を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="lineHeight" data-dir="1" aria-label="行間を上げる" title="現在の値から上げる">＋</button></span></label></div>
     </div>
     <details id="boxLayout" open hidden><summary class="sub">配置・サイズ<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
       <div class="styleGrid" role="group" aria-label="寸法">
@@ -737,31 +748,17 @@ SOFTWARE.
     <details id="borderLayout"><summary class="sub">背景・枠線<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
     <div class="styleGrid">
      <div class="fld" title="背景色（#RRGGBB）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-bg"/></svg>背景色</span><span class="ctl"><span class="swatch unset" data-for="bgColor"><input id="bgColorPick" type="color" aria-label="背景色を選ぶ" tabindex="-1"></span><input id="bgColor" placeholder="変更なし" maxlength="7" aria-label="背景色（#RRGGBB）" spellcheck="false" autocomplete="off"></span></div>
-     <div class="fld wide" title="不透明度（0%＝透明〜100%＝不透明）"><label class="lab" for="opacitySlider"><svg class="ic" aria-hidden="true"><use href="#i-opacity"/></svg>不透明度</label><div class="opacityCtl" id="opacityCtl"><input id="opacitySlider" type="range" min="0" max="100" step="1" value="0" aria-label="不透明度（%）" disabled><span id="opacityValue">現在値不明</span></div><input id="opacity" type="hidden" value=""></div>
+     <div class="fld wide" title="不透明度（0%＝透明〜100%＝不透明）"><label class="lab" for="opacitySlider"><svg class="ic" aria-hidden="true"><use href="#i-opacity"/></svg>不透明度</label><div class="opacityCtl" id="opacityCtl"><input id="opacitySlider" type="range" min="0" max="100" step="1" value="0" aria-label="不透明度（%）" disabled><span id="opacityValue">不明</span></div><input id="opacity" type="hidden" value=""></div>
      <label class="fld" title="角丸（0〜500px）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-radius"/></svg>角丸</span><span class="ctl"><input id="borderRadius" type="number" min="0" max="500" step="1" placeholder="変更なし" aria-label="角丸（px）"><span class="unit" aria-hidden="true">px</span><button type="button" class="step" data-step-for="borderRadius" data-dir="-1" aria-label="角丸を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="borderRadius" data-dir="1" aria-label="角丸を上げる" title="現在の値から上げる">＋</button></span></label>
     </div>
      <div id="borderControls">
-      <h3 class="grpTitle">枠線</h3>
-      <p class="msg">変更する辺を指定します。「非表示」は線を消す指定を追加します。</p>
-      <div class="row" role="group" aria-label="枠線の一括指定"><button id="borderAll" type="button">四辺</button><button id="borderBottomOnly" type="button">下辺だけ</button><button id="borderNone" type="button">全辺非表示</button></div>
-      <div class="styleGrid" role="group" aria-label="各辺の操作">
-       <label class="fld"><span class="lab">上</span><select id="border-top" aria-label="枠線（上）"><option value="">維持</option><option value="set">追加・変更</option><option value="none">非表示</option></select></label>
-       <label class="fld"><span class="lab">右</span><select id="border-right" aria-label="枠線（右）"><option value="">維持</option><option value="set">追加・変更</option><option value="none">非表示</option></select></label>
-       <label class="fld"><span class="lab">下</span><select id="border-bottom" aria-label="枠線（下）"><option value="">維持</option><option value="set">追加・変更</option><option value="none">非表示</option></select></label>
-       <label class="fld"><span class="lab">左</span><select id="border-left" aria-label="枠線（左）"><option value="">維持</option><option value="set">追加・変更</option><option value="none">非表示</option></select></label>
+      <div class="row borderSwitchRow"><label class="switch"><input id="borderToggle" type="checkbox" aria-describedby="borderCurrent"><span>枠線</span></label><span class="grow"></span><span id="borderCurrent" class="msg" aria-live="polite"></span></div>
+      <div id="borderSettings" class="styleGrid" role="group" aria-label="枠線の設定" hidden>
+       <label class="fld"><span class="lab">種類</span><select id="borderKind"><option value="solid">━ 実線</option><option value="dashed">┅ 破線</option><option value="dotted">··· 点線</option><option value="double">═ 二重線</option></select></label>
+       <label class="fld"><span class="lab">太さ（px）</span><input id="borderWidth" type="number" min="1" max="12" step="1" value="1" aria-label="枠線の太さ（px）"></label>
+       <label class="fld"><span class="lab">色</span><input id="borderColor" type="color" value="#334155" aria-label="枠線の色"></label>
       </div>
-      <div class="styleGrid" role="group" aria-label="追加する線の設定">
-       <label class="fld"><span class="lab">種類</span><select id="borderKind"><option value="solid">実線</option><option value="dashed">破線</option><option value="dotted">点線</option><option value="double">二重線</option></select></label>
-       <label class="fld"><span class="lab">太さ（px）</span><input id="borderWidth" type="number" min="1" max="12" step="1" value="1"></label>
-       <label class="fld"><span class="lab">色</span><input id="borderColor" type="color" value="#334155"></label>
-      </div>
-      <p id="borderCurrent" class="msg" aria-live="polite"></p>
      </div>
-    </details>
-    <details id="styleMore"><summary class="sub">詳細設定<span class="subHint">行間</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
-    <div class="styleGrid">
-     <label class="fld" title="行間（文字サイズの倍率 0.5〜5）"><span class="lab"><svg class="ic" aria-hidden="true"><use href="#i-lh"/></svg>行間</span><span class="ctl"><input id="lineHeight" type="number" min="0.5" max="5" step="0.1" placeholder="変更なし" aria-label="行間（倍率）"><span class="unit" aria-hidden="true">倍</span><button type="button" class="step" data-step-for="lineHeight" data-dir="-1" aria-label="行間を下げる" title="現在の値から下げる">−</button><button type="button" class="step" data-step-for="lineHeight" data-dir="1" aria-label="行間を上げる" title="現在の値から上げる">＋</button></span></label>
-    </div>
     </details>
     <div class="actions"><div class="row"><span class="actLabel grow" id="styleActLabel">未反映：文字書式</span><button id="styleClear" type="button" class="ghost" title="反映前の入力を消す"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>クリア</button><button id="styleApply" type="button" class="primary" aria-label="書式・デザインを反映"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>反映</button></div>
     <p id="styleStatus" class="msg" role="status" aria-live="polite"></p></div>
@@ -865,9 +862,8 @@ SOFTWARE.
    <p id="spaceStatus" class="msg" role="status"></p>
   </section>
   <section id="linePanel" class="card" hidden aria-labelledby="lineHead">
-   <details id="lineActions"><summary class="sub" id="lineHead" title="選択した要素と同じ階層に追加します">区切り線の追加<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
-    <div class="row"><button id="lineBefore" type="button">前に追加</button><button id="lineAfter" type="button">後ろに追加</button></div>
-   </details>
+   <h3 class="cardHead" id="lineHead">区切り線の追加</h3>
+   <div class="row"><button id="lineBefore" type="button" title="選択した要素と同じ階層の前に区切り線を追加">前に追加</button><button id="lineAfter" type="button" title="選択した要素と同じ階層の後ろに区切り線を追加">後ろに追加</button></div>
    <div class="deleteActions"><button id="lineDelete" type="button" class="danger" hidden>区切り線を削除</button></div>
    <p id="lineStatus" class="msg" role="status" aria-live="polite"></p>
   </section>
@@ -884,7 +880,7 @@ SOFTWARE.
    <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>右の編集パネルで内容を変更します。文章はリアルタイム更新を利用でき、それ以外の入力は必要に応じて［反映］を押します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。［クリア］で未反映の変更を取り消し、［反映］で確定します。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。行間は［詳細設定］、背景色や枠線は［背景・枠線］にあります。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>文章をクリックして右の［文章］で編集します。対応する文章はダブルクリックでも編集でき、［確定］で反映します。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。［クリア］で未反映の変更を取り消し、［反映］で確定します。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。行間は［文字書式］に直接表示します。［背景・枠線］では枠線をオンにして種類・太さ・色を指定し、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
    <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
@@ -2050,7 +2046,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   $('tableSizeApply').disabled=blocked||!dirty;
   $('tableSizeClear').disabled=!!pending||!dirty;
   const v=selected?.size;
-  $('tableSizeCurrent').textContent=show&&validTableDimensions(v)?'選択時のCSS計算値：'+fmtTableSize(v.width)+' × '+fmtTableSize(v.height)+' px ／ 表示外寸：'+fmtTableSize(v.outerWidth)+' × '+fmtTableSize(v.outerHeight)+' px'+(v.visualMismatch?'（CSSの変形・拡縮あり）':''):show?'現在の寸法は未確認です。':'';
+  $('tableSizeCurrent').textContent=show&&validTableDimensions(v)?'選択時のCSS計算値：'+fmtTableSize(v.width)+' × '+fmtTableSize(v.height)+' px ／ 表示外寸：'+fmtTableSize(v.outerWidth)+' × '+fmtTableSize(v.outerHeight)+' px'+(v.visualMismatch?'（CSSの変形・拡縮あり）':''):show?'寸法未確認':'';
  }
  function applyTableSize(){
   if(tableSizeBlocked()||!tableSizeDirty())return;
@@ -2568,7 +2564,6 @@ function designValue(spec,raw){
 
  // Stage 1: border edits are ordinary validated longhand design changes.
  const borderSides=['top','right','bottom','left'];
- const borderIds=borderSides.map(side=>'border-'+side);
  const borderKeys=borderSides.flatMap(side=>['width','style','color'].map(key=>'border-'+side+'-'+key));
  function makeBorderPairs(actions,kind,width,color){
   if(!Array.isArray(actions)||actions.length!==4||actions.some(a=>!['','set','none'].includes(a)))throw Error('枠線の指定を確認してください。');
@@ -2586,24 +2581,52 @@ function designValue(spec,raw){
   return pairs;
  }
  function borderEligible(){return designableSelection()&&!['td','th'].includes(selected.tag)}
- function borderDirty(){return borderIds.some(id=>$(id).value!=='')}
- function borderDraft(){return [...borderIds,'borderKind','borderWidth','borderColor'].map(id=>$(id).value)}
- function clearBorder(){for(const id of borderIds)$(id).value='';$('borderKind').value='solid';$('borderWidth').value='1';$('borderColor').value='#334155'}
- function borderInput(){if(!borderEligible()){if(borderDirty())throw Error('表のセルの罫線は「表」から編集してください。');return []}return makeBorderPairs(borderIds.map(id=>$(id).value),$('borderKind').value,$('borderWidth').value,$('borderColor').value)}
- function syncBorder(){
-  $('borderControls').hidden=!borderEligible();
-  const active=borderEligible()&&borderIds.some(id=>$(id).value==='set');
-  for(const id of ['borderKind','borderWidth','borderColor'])$(id).disabled=!active;
+ // Empty mode is a clean hint, not a CSS change. Preserve mixed borders.
+ let borderMode='';
+ const borderSettingIds=['borderKind','borderWidth','borderColor'];
+ const defaultBorder=['solid','1','#334155'];
+ function borderState(style){
+  if(!style)return {mode:'unknown'};
+  const sides=borderSides.map(side=>{
+   const prefix='border-'+side+'-';
+   return {kind:style[prefix+'style'],width:style[prefix+'width'],color:style[prefix+'color']};
+  });
+  if(sides.some(side=>!side.kind||!side.width||!side.color))return {mode:'unknown'};
+  if(sides.every(side=>['none','hidden'].includes(side.kind)||side.width==='0px'))return {mode:'none'};
+  const first=sides[0];
+  const uniform=sides.every(side=>side.kind===first.kind&&side.width===first.width&&side.color===first.color);
+  const color=first.color.startsWith('rgb(')?cssHex(first.color):first.color.toLowerCase();
+  const width=first.width.replace(/px$/,'');
+  if(uniform&&['solid','dashed','dotted','double'].includes(first.kind)&&/^(?:[1-9]|1[0-2])$/.test(width)&&
+   (first.kind!=='double'||Number(width)>=3)&&/^#[0-9a-f]{6}$/i.test(color||''))return {mode:'set',settings:[first.kind,width,color.toLowerCase()]};
+  return {mode:'mixed'};
+ }
+ function currentBorder(){
   const c=selStyle?.session===session&&selStyle.id===selected?.id?selStyle.style:null;
-  const labels=['上','右','下','左'];
-  const kinds={solid:'実線',dashed:'破線',dotted:'点線',double:'二重線'};
-  $('borderCurrent').textContent=c?'現在：'+borderSides.map((side,i)=>{
-   const prefix='border-'+side+'-',style=c[prefix+'style'],width=c[prefix+'width'],color=c[prefix+'color'];
-   if(!style)return labels[i]+' 不明';
-   if(style==='none'||style==='hidden'||width==='0px')return labels[i]+' なし';
-   const colorLabel=color.startsWith('rgb(')?cssHex(color)||color:color;
-   return [labels[i],width,kinds[style]||style,colorLabel].join(' ');
-  }).join(' / '):'';
+  return borderState(c);
+ }
+ function borderSettings(){return borderSettingIds.map(id=>$(id).value)}
+ function setBorderSettings(values){borderSettingIds.forEach((id,i)=>{$(id).value=values[i];$(id).removeAttribute('aria-invalid')})}
+ function borderDirty(){return borderMode!==''}
+ function borderDraft(){return [borderMode,...(borderMode==='set'?borderSettings():[])]}
+ function clearBorder(){borderMode=''}
+ function borderInput(){
+  if(!borderEligible()){if(borderDirty())throw Error('表のセルの罫線は「表」から編集してください。');return []}
+  if(!borderMode)return [];
+  return makeBorderPairs(Array(4).fill(borderMode),...borderSettings());
+ }
+ function syncBorder(){
+  const eligible=borderEligible()&&!rangeFormat,controls=$('borderControls'),toggle=$('borderToggle'),current=currentBorder();
+  controls.hidden=!eligible;
+  if(!borderMode)setBorderSettings(current.settings||defaultBorder);
+  const mode=borderMode||current.mode,active=eligible&&mode==='set';
+  toggle.checked=mode==='set';toggle.indeterminate=mode==='mixed'||mode==='unknown';toggle.disabled=!eligible;
+  $('borderSettings').hidden=!active;
+  for(const id of borderSettingIds)$(id).disabled=!active;
+  controls.toggleAttribute('data-pending',borderDirty());
+  const description=borderMode==='set'?'四辺に設定（未反映）':borderMode==='none'?'枠線なし（未反映）':
+   current.mode==='mixed'?'一部・異なる枠線（維持）':current.mode==='unknown'?'不明（維持）':'';
+  $('borderCurrent').textContent=description;
  }
  function designInput(){
   const specs=selected.kind==='box'?(selected.pageBox?boxAppearanceSpec:boxStyleSpec):textStyleSpec;
@@ -6914,9 +6937,19 @@ $('save').onclick=saveDocument;
 window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||directDirty()||pending||imageSaveBlocked()){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
 function borderChanged(){cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()}
-for(const id of [...borderIds,'borderKind','borderWidth','borderColor'])$(id).addEventListener('input',borderChanged);
-function setBorders(actions){for(let i=0;i<4;i++)$(borderIds[i]).value=actions[i];borderChanged()}
-$('borderAll').onclick=()=>setBorders(['set','set','set','set']);$('borderBottomOnly').onclick=()=>setBorders(['','','set','']);$('borderNone').onclick=()=>setBorders(['none','none','none','none']);
+$('borderToggle').addEventListener('input',()=>{
+ if($('borderToggle').matches(':disabled'))return;
+ const current=currentBorder(),next=$('borderToggle').checked?'set':'none';
+ if(next===current.mode){borderMode=''}
+ else{borderMode=next;if(next==='set')setBorderSettings(current.settings||defaultBorder)}
+ borderChanged();
+});
+for(const id of borderSettingIds)$(id).addEventListener('input',()=>{
+ if($(id).matches(':disabled'))return;
+ const current=currentBorder();
+ borderMode=current.mode==='set'&&borderSettings().every((value,i)=>value===current.settings[i])?'':'set';
+ borderChanged();
+});
 for(const [label,stack] of rangeFonts)$('rangeFontFamily').add(new Option(label,stack));
 for(const id of styleDraftIds)$(id).addEventListener('input',()=>{cancelText();cancelCode();textGroup=null;codeGroup=null;refreshEditState()});
 $('styleApply').onclick=()=>{if(validFields($('styleFields'),'styleStatus'))applyDesign()};$('styleClear').onclick=()=>{clearDesign();refreshEditState()};
@@ -7156,8 +7189,7 @@ let panelSelection='';
 function syncPanelScroll(){const k=selected?session+'|'+selected.id+'|'+selected.kind+'|'+(selected.node??''):'';if(k===panelSelection)return;panelSelection=k;document.querySelector('aside').scrollTop=0;
  $('stylePanel').open=true;
  $('boxLayout').open=true;
- $('lineActions').open=selected?.kind==='line';
- for(const id of ['styleMore','borderLayout','tablePickerPanel','tableBorderPanel','textBoxLayout'])$(id).open=false;
+ for(const id of ['borderLayout','tablePickerPanel','tableBorderPanel','textBoxLayout'])$(id).open=false;
 }
 function inspectorTitle(){
  if(rangeFormat)return '選択した文字';
@@ -7283,7 +7315,6 @@ document.addEventListener('keydown',e=>{
 // A draft stays reachable in its own group, including incomplete number input.
 const inspectorDisclosures={
  stylePanel:designDirty,
- styleMore:()=>hasStyleDraft('lineHeight'),
  borderLayout:()=>borderDirty()||['bgColor','opacity','borderRadius'].some(hasStyleDraft),
  boxLayout:()=>boxLayoutSpec.some(([id])=>hasStyleDraft(id)),
  tableBorderPanel:tableBorderDirty,
@@ -7496,7 +7527,7 @@ function syncSegs(now){
  for(const id of segFields){
   const current=now?.[id],sel=$(id),draft=sel.value,status=$(id+'Now'),toggle=decorationToggles[id],group=$(id+'Seg');
   const label=value=>Array.from(sel.options).find(option=>option.value===value)?.textContent||'';
-  const currentText=current?'現在：'+label(current):'現在値不明',draftText=draft?' / 未反映：'+label(draft):'';
+  const currentText=current?''+label(current):'不明',draftText=draft?' / 未反映：'+label(draft):'';
   const description=currentText+draftText;
   if(status.textContent!==description)status.textContent=description;
   group.classList.toggle('currentUnknown',!current&&!draft);
@@ -7521,7 +7552,7 @@ function syncOpacity(now){
  slider.disabled=current===null;
  const shown=pending?Math.round(Number(draft)*100):current;
  slider.value=String(shown??0);
- const label=shown===null?'現在値不明':shown+'%'+(pending?'（未反映）':'');
+ const label=shown===null?'不明':shown+'%'+(pending?'（未反映）':'');
  $('opacityValue').textContent=label;
  slider.setAttribute('aria-valuetext',label);
  $('opacityCtl').classList.toggle('pending',pending);
@@ -7536,8 +7567,8 @@ $('opacitySlider').addEventListener('input',()=>{
 });
 function syncCurrent(){const now=currentValues();syncOpacity(now);syncSegs(now);
  const font=$('styleFontFamily'),family=selStyle?.style.fontFamily;
- font.textContent=family||'現在値不明';font.title=family||'';
- for(const id of ['fontSize','lineHeight','borderRadius','fontColor','bgColor','rangeBgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':'現在 '+(v==='transparent'?'透明':v)}}
+ font.textContent=family||'不明';font.title=family||'';
+ for(const id of ['fontSize','lineHeight','borderRadius','fontColor','bgColor','rangeBgColor',...boxLayoutSpec.map(([id])=>id)]){const v=now?.[id];$(id).placeholder=v===undefined?'変更なし':(v==='transparent'?'透明':v)}}
 // Step from the field value, or from the current rendered value when the field is empty. Writes only on an explicit click.
  const stepSpec={fontSize:[2,1,300],lineHeight:[0.1,0.5,5],borderRadius:[2,0,500]};
  for(const [id,,,min,max] of boxLayoutSpec)stepSpec[id]=[10,min,max];

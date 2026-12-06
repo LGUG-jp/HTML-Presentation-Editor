@@ -34,7 +34,6 @@ const insertionMenus = {
 async function click(page, id) {
   const target = field(page, id);
   if (insertionMenus[id] && !(await target.isVisible())) await field(page, insertionMenus[id]).click();
-  if (id === 'lineBefore' || id === 'lineAfter') await openDetails(page, 'lineActions');
   if (id !== 'pagePrev' && id !== 'pageNext') return target.click();
   return clickStableNavigation(page,target,id);
 }
@@ -254,7 +253,6 @@ const appearanceFields = new Set(['bgColor', 'opacity', 'borderRadius']);
 async function openDetails(page, id) {
   if ((await field(page, id).getAttribute('open')) === null) await field(page, id).locator('summary').click();
 }
-const openStyleMore = (page) => openDetails(page, 'styleMore');
 const openAppearance = (page) => openDetails(page, 'borderLayout');
 const openTableBorder = (page) => openDetails(page, 'tableBorderPanel');
 async function openTextBoxLayout(page) {
@@ -268,7 +266,6 @@ async function manualMode(page) {
   else await field(page, 'live').evaluate((el) => { el.checked = false; el.dispatchEvent(new Event('change')); });
 }
 async function fillDesign(page, values) {
-  if (Object.hasOwn(values, 'lineHeight')) await openStyleMore(page);
   if (Object.keys(values).some((id) => appearanceFields.has(id))) await openAppearance(page);
   for (const [id, value] of Object.entries(values)) {
     if (formatFields.has(id)) {
@@ -1028,11 +1025,11 @@ test('23 選択した要素の現在値表示と現在値からの増減', async
   await loadPayload(page, 'current.html', doc);
   const raw = await source(page);
   await pick(page, '#t', '現在値');
-  await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 22'));
-  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #336699');
-  assert.equal(await field(page, 'lineHeight').getAttribute('placeholder'), '現在 1.5');
-  assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：太字');
-  assert.equal(await field(page, 'textAlignNow').innerText(), '現在：中央');
+  await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '22'));
+  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '#336699');
+  assert.equal(await field(page, 'lineHeight').getAttribute('placeholder'), '1.5');
+  assert.equal(await field(page, 'fontWeightNow').innerText(), '太字');
+  assert.equal(await field(page, 'textAlignNow').innerText(), '中央');
   // Current values are hints only: nothing is written and the draft stays clean.
   assert.equal(await field(page, 'fontSize').inputValue(), '');
   assert.equal(await field(page, 'styleApply').isDisabled(), true);
@@ -1041,17 +1038,16 @@ test('23 選択した要素の現在値表示と現在値からの増減', async
   assert.equal(await field(page, 'fontSize').inputValue(), '24');
   await page.locator('.step[data-step-for="fontSize"][data-dir="1"]').click();
   assert.equal(await field(page, 'fontSize').inputValue(), '26');
-  await openStyleMore(page);
   await page.locator('.step[data-step-for="lineHeight"][data-dir="-1"]').click();
   await screenshot(page, '15-current-values');
   assert.equal(await field(page, 'lineHeight').inputValue(), '1.4');
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
   assert.match(await source(page), /style="font-size: 26px; line-height: 1\.4;"/);
-  await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 26'));
+  await until(async () => assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '26'));
   await pick(page, '#plain', '標準の段落');
-  await until(async () => assert.equal(await field(page, 'fontWeightNow').innerText(), '現在：標準'));
-  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 16');
+  await until(async () => assert.equal(await field(page, 'fontWeightNow').innerText(), '標準'));
+  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '16');
   await clickReset(page);
 });
 
@@ -1179,7 +1175,7 @@ test('28 箱のデザインと寸法・保存バイト・表示位置と履歴',
   assert.equal(await field(page, 'boxLayout').isVisible(), false);
   await field(page, 'selectionPath').getByRole('button', { name: 'ブロック' }).last().click();
   await status(page, 'selKindText', /ブロック/);
-  await until(async () => assert.equal(await field(page, 'boxWidth').getAttribute('placeholder'), '現在 300'));
+  await until(async () => assert.equal(await field(page, 'boxWidth').getAttribute('placeholder'), '300'));
   assert.equal(await field(page, 'boxWidth').inputValue(), '');
   await page.locator('.step[data-step-for="boxWidth"][data-dir="-1"]').click();
   assert.equal(await field(page, 'boxWidth').inputValue(), '290');
@@ -1213,7 +1209,7 @@ test('28 箱のデザインと寸法・保存バイト・表示位置と履歴',
   assert.equal(await renderSource(page), srcdoc);
   assert.equal(await f.evaluate(() => document.querySelector('#anim').getAnimations()[0] === window.qaBoxAnimation), true);
   assert.deepEqual(await position(), [300, 50, 32]);
-  await until(async () => assert.equal(await field(page, 'boxWidth').getAttribute('placeholder'), '現在 260'));
+  await until(async () => assert.equal(await field(page, 'boxWidth').getAttribute('placeholder'), '260'));
   const presented = await preview(page).locator('#target').evaluate(el => {
     const c = getComputedStyle(el);
     return [c.backgroundColor, c.opacity, c.borderRadius, c.width, parseFloat(c.height),
@@ -1276,7 +1272,7 @@ test('29 箱の無効値・複雑なCSS・Flexと優先指定による表示差'
   await click(page, 'styleClear');
   await history(page, 0, 0);
   await target.click({ position: { x: 3, y: 3 } });
-  await until(async () => assert.equal(await field(page, 'bgColor').getAttribute('placeholder'), '現在 #008000'));
+  await until(async () => assert.equal(await field(page, 'bgColor').getAttribute('placeholder'), '#008000'));
   await fillDesign(page, { boxWidth: '300' });
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /レイアウトにより表示が指定と異なります/);
@@ -1672,7 +1668,7 @@ test('36 曖昧な表・実行時生成・変化したプレビューを拒否',
   await history(page, 0, 1);
 });
 
-test('37 一般要素の枠線・下辺のみ・対象外ソースと履歴', async (page) => {
+test('37 一般要素の枠線・既存の片側枠線・対象外ソースと履歴', async (page) => {
   const tag = "<div id=target style='padding: 4px; border-left: 3px dotted #123456'>";
   const raw = '\uFEFF' + html('<style>#target{min-height:80px}#end{height:1800px}.spin{animation:spin 30s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}</style>' +
     tag + '<p id=title>見出し</p><span class=spin></span></div><p id=sibling>見出し</p><div id=end></div>').replace(/\n/g, '\r\n');
@@ -1682,11 +1678,21 @@ test('37 一般要素の枠線・下辺のみ・対象外ソースと履歴', as
   await status(page, 'selKindText', /ブロック/);
   await field(page, 'boxLayout').locator('summary').click();
   await field(page, 'borderLayout').locator('summary').click();
-  await status(page, 'borderCurrent', /左 3px 点線/);
+  await status(page, 'borderCurrent', /一部・異なる枠線（維持）/);
+  const toggle=field(page,'borderToggle');
+  assert.equal(await toggle.evaluate(el=>el.indeterminate),true);
+  assert.equal(await field(page,'borderSettings').isVisible(),false);
+  assert.equal(await field(page,'styleApply').isDisabled(),true);
+  assert.equal(await source(page),raw);
+  await toggle.check();
+  assert.equal(await field(page,'borderSettings').isVisible(),true);
+  await click(page,'styleClear');
+  assert.equal(await toggle.evaluate(el=>el.indeterminate),true);
+  assert.equal(await source(page),raw);
   const srcdoc = await renderSource(page);
   const f = await frame(page);
   await f.evaluate(() => {window.qaBorderAnimation = document.querySelector('.spin').getAnimations()[0]});
-  await click(page, 'borderBottomOnly');
+  await toggle.check();
   await field(page, 'borderKind').selectOption('double');
   await field(page, 'borderWidth').fill('2');
   await click(page, 'styleApply');
@@ -1700,17 +1706,26 @@ test('37 一般要素の枠線・下辺のみ・対象外ソースと履歴', as
   await status(page, 'status', /未反映の入力/);
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
-  const tag1 = tag.replace("#123456'", "#123456; border-bottom-width: 4px; border-bottom-style: double; border-bottom-color: #112233;'");
+  const allBorder=(width,kind,color)=>['top','right','bottom','left'].map(side=>`border-${side}-width: ${width}px; border-${side}-style: ${kind}; border-${side}-color: ${color};`).join(' ');
+  const tag1 = tag.replace("#123456'", "#123456; "+allBorder(4,'double','#112233')+"'");
   const edited = raw.replace(tag, tag1);
   assert.equal(await source(page), edited);
   assert.equal(await renderSource(page), srcdoc);
   assert.equal(await f.evaluate(() => document.querySelector('.spin').getAnimations()[0] === window.qaBorderAnimation), true);
   const styles = () => preview(page).locator('#target').evaluate(el => {const c=getComputedStyle(el);return [c.borderBottomWidth,c.borderBottomStyle,c.borderBottomColor,c.borderLeftWidth,c.borderLeftStyle,c.borderLeftColor]});
-  assert.deepEqual(await styles(), ['4px','double','rgb(17, 34, 51)','3px','dotted','rgb(18, 52, 86)']);
-  await status(page, 'borderCurrent', /下 4px 二重線 #112233.*左 3px 点線 #123456/);
+  assert.deepEqual(await styles(), ['4px','double','rgb(17, 34, 51)','4px','double','rgb(17, 34, 51)']);
+  assert.equal(await toggle.isChecked(),true);
+  assert.equal(await field(page,'borderKind').inputValue(),'double');
+  assert.equal(await field(page,'borderWidth').inputValue(),'4');
+  assert.equal(await field(page,'borderColor').inputValue(),'#112233');
+  assert.equal(await field(page,'styleApply').isDisabled(),true);
   await screenshot(page, '19-box-borders');
   await history(page, 1, 0);
-  await click(page, 'borderNone');
+  await toggle.uncheck();
+  assert.equal(await field(page,'borderSettings').isVisible(),false);
+  await toggle.check();
+  assert.equal(await field(page,'styleApply').isDisabled(),true);
+  await toggle.uncheck();
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
   const removed = edited.replace(tag1, tag1.replace(";'","; border-top-style: none; border-right-style: none; border-bottom-style: none; border-left-style: none;'"));
@@ -1724,8 +1739,9 @@ test('37 一般要素の枠線・下辺のみ・対象外ソースと履歴', as
   assert.deepEqual(await download(page, 'borders_編集済.html'), Buffer.from(removed));
 
   await pick(page, '#title', '見出し');
-  if (!(await field(page, 'borderAll').isVisible())) await field(page, 'borderLayout').locator('summary').click();
-  await click(page, 'borderAll');
+  await openAppearance(page);
+  assert.equal(await toggle.isChecked(),false);
+  await toggle.check();
   await field(page, 'borderKind').selectOption('dotted');
   await field(page, 'borderWidth').fill('2');
   await click(page, 'styleApply');
@@ -1735,23 +1751,22 @@ test('37 一般要素の枠線・下辺のみ・対象外ソースと履歴', as
     return [c.borderTopStyle, c.borderRightStyle, c.borderBottomStyle, c.borderLeftStyle];
   });
   assert.deepEqual(await allStyles(), ['dotted', 'dotted', 'dotted', 'dotted']);
-  await field(page, 'border-top').selectOption('none');
-  await field(page, 'border-right').selectOption('set');
   await field(page, 'borderKind').selectOption('dashed');
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
-  assert.deepEqual(await allStyles(), ['none', 'dashed', 'dotted', 'dotted']);
+  assert.deepEqual(await allStyles(), ['dashed', 'dashed', 'dashed', 'dashed']);
 });
 test('38 見出しの枠線とCSS優先指定による表示差', async (page) => {
   const raw = html('<style>#title{border-bottom:2px dashed #123456 !important}</style><h2 id=title>見出し</h2><p>本文</p>');
   await paste(page, raw);
   await pick(page, '#title', '見出し');
-  if (!(await field(page, 'border-top').isVisible())) await field(page, 'borderLayout').locator('summary').click();
-  await click(page, 'borderBottomOnly');
+  await openAppearance(page);
+  await field(page,'borderToggle').check();
   await field(page, 'borderWidth').fill('3');
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /表示が異なる場合/);
-  assert.equal(await source(page), raw.replace('<h2 id=title>', '<h2 id=title style="border-bottom-width: 3px; border-bottom-style: solid; border-bottom-color: #334155;">'));
+  const declarations=['top','right','bottom','left'].map(side=>`border-${side}-width: 3px; border-${side}-style: solid; border-${side}-color: #334155;`).join(' ');
+  assert.equal(await source(page),raw.replace('<h2 id=title>', '<h2 id=title style="'+declarations+'">'));
   assert.equal(await preview(page).locator('#title').evaluate(el=>getComputedStyle(el).borderBottomStyle), 'dashed');
   await history(page, 1, 0);
   await click(page, 'undo');await ready(page);
@@ -2427,17 +2442,16 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   await pick(page, '#title', '業務改善報告');
   assert.equal(await field(page, 'inspectorHeading').innerText(), '文章');
   assert.match(await field(page, 'styleFontFamily').innerText(), /system-ui/);
-  for (const id of ['value', 'fontSize', 'fontColor', 'fontWeightSeg', 'fontStyleSeg', 'underlineSeg', 'textAlignSeg']) {
+  for (const id of ['value', 'fontSize', 'fontColor', 'fontWeightSeg', 'fontStyleSeg', 'underlineSeg', 'textAlignSeg', 'lineHeight', 'lineBefore', 'lineAfter']) {
     assert.equal(await field(page, id).isVisible(), true, id);
   }
-  for (const id of ['lineHeight', 'bgColor', 'opacitySlider', 'borderRadius', 'rangeFontFamily', 'lineBefore']) {
+  for (const id of ['bgColor', 'opacitySlider', 'borderRadius', 'rangeFontFamily']) {
     assert.equal(await field(page, id).isVisible(), false, id);
   }
-  const details = field(page, 'styleMore').locator('summary');
+  const details = field(page, 'borderLayout').locator('summary');
   await details.press('Enter');
   await details.press('Space');
-  assert.equal(await field(page, 'styleMore').getAttribute('open'), null);
-  await openStyleMore(page);
+  assert.equal(await field(page, 'borderLayout').getAttribute('open'), null);
   await openAppearance(page);
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
@@ -2445,7 +2459,8 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   await field(page, 'opacitySlider').fill('90');
   assert.equal(await field(page, 'inspectorPending').isVisible(), true);
   await details.press('Enter');
-  await field(page, 'borderLayout').locator('summary').click();
+  await details.click();
+  assert.equal(await field(page, 'borderLayout').getAttribute('open'), '');
   assert.equal(await field(page, 'lineHeight').inputValue(), '1.6');
   assert.equal(await field(page, 'opacitySlider').inputValue(), '90');
   await Promise.all([answer(page, false, /反映していない入力/), preview(page).locator('#c2').click()]);
@@ -2479,7 +2494,7 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   await openAppearance(page);
   assert.equal(await field(page, 'bgColor').isVisible(), true);
   await pick(page, '#title', '業務改善報告');
-  assert.equal(await field(page, 'styleMore').getAttribute('open'), null);
+  assert.equal(await field(page, 'lineHeight').isVisible(), true);
   await preview(page).locator('#c2').click();
   await status(page, 'inspectorHeading', /^表のセル$/);
   assert.equal(await field(page, 'tableValue').isVisible(), true);
@@ -2537,9 +2552,9 @@ test('57 段落全体の選択・文字と枠線・保存バイト・履歴', as
   await selectParagraph();
   await until(async () => assert.equal(await marks(), 1));
   await status(page, 'blockHint', /装飾部分に個別の書式がある場合、その部分は変わりません/);
-  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 20');
-  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #334155');
-  assert.equal(await field(page, 'styleMore').getAttribute('open'), null);
+  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '20');
+  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '#334155');
+  assert.equal(await field(page, 'lineHeight').isVisible(), true);
   assert.equal(await field(page, 'fontWeightSeg').isVisible(), true);
   await click(page, 'showElementCode');
   const revealedTag = () => field(page, 'code').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
@@ -2548,7 +2563,7 @@ test('57 段落全体の選択・文字と枠線・保存バイト・履歴', as
 
   await fillDesign(page, { fontSize: '28', fontColor: '#254080', textAlign: 'center' });
   await openDetails(page, 'borderLayout');
-  await click(page, 'borderBottomOnly');
+  await field(page,'borderToggle').check();
   assert.equal(await pinnedBars(page), 1);
   assert.equal(await reachable(page, 'styleApply'), true);
   await Promise.all([answer(page, false, /反映していない入力/), preview(page).locator('#lead strong').click()]);
@@ -2563,14 +2578,15 @@ test('57 段落全体の選択・文字と枠線・保存バイト・履歴', as
   const before = await clock();
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
-  const finalTag = tag.slice(0, -1) + ' style="font-size: 28px; color: #254080; text-align: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #334155;">';
+  const declarations=['top','right','bottom','left'].map(side=>`border-${side}-width: 1px; border-${side}-style: solid; border-${side}-color: #334155;`).join(' ');
+  const finalTag=tag.slice(0,-1)+' style="font-size: 28px; color: #254080; text-align: center; '+declarations+'">';
   const expected = raw.replace(tag, finalTag);
   assert.equal(await source(page), expected);
   assert.equal(await renderSource(page), srcdoc);
   assert.ok(await clock() >= before);
   assert.equal(await field(page, 'zoomLevel').inputValue(), '0.75');
-  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 28');
-  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '現在 #254080');
+  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '28');
+  assert.equal(await field(page, 'fontColor').getAttribute('placeholder'), '#254080');
   await status(page, 'textAlignNow', /中央/);
   assert.deepEqual(await paragraph.evaluate(el => {
     const c = getComputedStyle(el);
@@ -2594,7 +2610,7 @@ test('57 段落全体の選択・文字と枠線・保存バイト・履歴', as
   await pick(page, '#lead strong', '待ち時間を半減');
   await status(page, 'selKindText', /強調（strong）/);
   await selectParagraph();
-  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '現在 28');
+  assert.equal(await field(page, 'fontSize').getAttribute('placeholder'), '28');
   assert.equal(await source(page), expected);
   await history(page, 0, 0);
 });
@@ -3501,11 +3517,11 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
   assert.equal(await page.locator('#basicDecorations .lab').count(),0);
   await bold.hover();
   await tooltip.waitFor({state:'visible'});
-  assert.match(await tooltip.innerText(),/太字.*現在：太字/);
+  assert.match(await tooltip.innerText(),/太字.*太字/);
   await italic.hover();
-  await until(async()=>assert.match(await tooltip.innerText(),/斜体.*現在：斜体/));
+  await until(async()=>assert.match(await tooltip.innerText(),/斜体.*斜体/));
   await bold.focus();
-  await until(async()=>assert.match(await tooltip.innerText(),/太字.*現在：太字/));
+  await until(async()=>assert.match(await tooltip.innerText(),/太字.*太字/));
   await page.keyboard.press('Escape');
   await tooltip.waitFor({state:'hidden'});
   const activeBackground=await background(bold);
@@ -3515,12 +3531,12 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
   assert.notEqual(await background(bold),activeBackground);
   assert.equal(await bold.evaluate(el=>getComputedStyle(el).borderTopStyle),'dashed');
   assert.equal(await field(page,'fontWeight').inputValue(),'normal');
-  assert.equal(await field(page,'fontWeightNow').innerText(),'現在：太字 / 未反映：標準');
+  assert.equal(await field(page,'fontWeightNow').innerText(),'太字 / 未反映：標準');
   await choice('textAlign','right').click();
   await italic.click();
   await under.click();
   await bold.click();
-  assert.equal(await field(page,'fontWeightNow').innerText(),'現在：太字');
+  assert.equal(await field(page,'fontWeightNow').innerText(),'太字');
   assert.equal(await state('fontWeight','bold'),'current');
   assert.equal(await bold.getAttribute('aria-pressed'),'true');
   assert.equal(await field(page,'fontWeight').inputValue(),'');
@@ -3547,7 +3563,7 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
   await status(page, 'styleStatus', /デザインを反映しました/);
   const edited = raw.replace('id="title"', 'id="title" style="text-align: right;"');
   assert.equal(await source(page), edited);
-  assert.equal(await field(page, 'textAlignNow').innerText(), '現在：右');
+  assert.equal(await field(page, 'textAlignNow').innerText(), '右');
   assert.equal(await state('textAlign', 'right'), 'current');
   assert.equal(await background(choice('textAlign', 'right')), 'rgb(255, 255, 255)');
   await history(page, 1, 0);
@@ -3563,14 +3579,14 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
   assert.equal(await field(page,'fontWeight').inputValue(),'');
   assert.equal(await bold.getAttribute('aria-pressed'),'false');
   await pick(page, '#unknown', '揃えの選択肢にない段落');
-  assert.equal(await field(page, 'textAlignNow').innerText(), '現在値不明');
+  assert.equal(await field(page, 'textAlignNow').innerText(), '不明');
   assert.equal(await field(page, 'textAlignSeg').getByRole('button', { pressed: true }).count(), 0);
   await choice('textAlign', 'center').click();
-  assert.equal(await field(page, 'textAlignNow').innerText(), '現在値不明 / 未反映：中央');
+  assert.equal(await field(page, 'textAlignNow').innerText(), '不明 / 未反映：中央');
   await Promise.all([answer(page, false, /反映していない入力/), preview(page).locator('#title').click()]);
-  assert.equal(await field(page, 'textAlignNow').innerText(), '現在値不明 / 未反映：中央');
+  assert.equal(await field(page, 'textAlignNow').innerText(), '不明 / 未反映：中央');
   await Promise.all([answer(page, true, /反映していない入力/), preview(page).locator('#title').click()]);
-  await until(async () => assert.equal(await field(page, 'textAlignNow').innerText(), '現在：右'));
+  await until(async () => assert.equal(await field(page, 'textAlignNow').innerText(), '右'));
   assert.equal(await field(page, 'styleApply').isDisabled(), true);
 
   await click(page, 'undo');
@@ -3596,7 +3612,7 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
     await pick(page, selector, label);
     const actual = () => preview(page).locator(selector).evaluate((el, prop) => getComputedStyle(el)[prop], property);
     assert.equal(await actual(), before);
-    assert.equal(await field(page, id+'Now').innerText(), '現在値不明');
+    assert.equal(await field(page, id+'Now').innerText(), '不明');
     const button=choice(id,value);
     assert.equal(await button.getAttribute('aria-pressed'),'mixed');
     const beforeSource=await source(page);
@@ -7907,7 +7923,7 @@ test('163 選択文字のフォント・サイズ・背景色をまとめて反�
   await paste(page,raw);
   await dragFormatRange(page,['#word',0,7],['#word',0,10]);
   await expectRangeFormat(page,'font-weight',true);
-  assert.equal(await field(page,'fontSize').getAttribute('placeholder'),'現在 20');
+  assert.equal(await field(page,'fontSize').getAttribute('placeholder'),'20');
   const font=field(page,'rangeFontFamily'),background=field(page,'rangeBgColor'),picker=field(page,'rangeBgColorPick');
   assert.equal(await font.inputValue(),'');
   await font.selectOption({label:'BIZ UDゴシック'});
@@ -7935,7 +7951,7 @@ test('163 選択文字のフォント・サイズ・背景色をまとめて反�
   await click(page,'styleApply');
   await history(page,1,0);
   await expectRangeFormat(page,'font-style',true);
-  assert.equal(await field(page,'fontSize').getAttribute('placeholder'),'現在 28');
+  assert.equal(await field(page,'fontSize').getAttribute('placeholder'),'28');
   const first=await source(page);
   assert.match(first,/<em id="word" style="color:#123456">before <span style="[^"]+">A&amp;B<\/span> after<\/em>/);
   const colorsAndFont=()=>preview(page).locator('#word > span').evaluate(el=>{
