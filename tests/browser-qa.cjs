@@ -1776,7 +1776,7 @@ test('37 一般要素の枠線・既存の片側枠線・対象外ソースと�
   await status(page, 'selKindText', /ブロック/);
   assert.equal(await field(page, 'boxWidth').isVisible(),true);
   assert.equal(await field(page, 'boxLayout').locator('summary').count(),0);
-  await status(page, 'borderCurrent', /一部・異なる枠線（維持）/);
+  await status(page, 'borderCurrent', /一部・異なる・未対応の枠線（維持）/);
   const toggle=field(page,'borderToggle');
   assert.equal(await toggle.evaluate(el=>el.indeterminate),true);
   assert.equal(await field(page,'borderSettings').isVisible(),false);
@@ -1852,6 +1852,28 @@ test('37 一般要素の枠線・既存の片側枠線・対象外ソースと�
   await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
   assert.deepEqual(await allStyles(), ['dashed', 'dashed', 'dashed', 'dashed']);
+  // An unrelated background edit must not change a partial or unsupported border.
+  page.once('dialog', dialog=>dialog.accept());
+  await paste(page,html('<p id="partial" style="border-left:3px dotted #123456">片側の枠線</p><p id="unsupported" style="border:4px ridge #123456">未対応の枠線</p>'));
+  const borderValues=id=>preview(page).locator(id).evaluate(el=>{
+    const c=getComputedStyle(el);
+    return ['Top','Right','Bottom','Left'].flatMap(side=>[c['border'+side+'Style'],c['border'+side+'Width'],c['border'+side+'Color']]);
+  });
+  for(const [id,value] of [['#partial','片側の枠線'],['#unsupported','未対応の枠線']]){
+    await pick(page,id,value);
+    await until(async()=>assert.equal(await toggle.evaluate(el=>el.indeterminate),true));
+    const before=await borderValues(id);
+    await field(page,'bgColor').fill('#f0f0f0');
+    await click(page,'styleApply');
+    await status(page,'styleStatus',/デザインを反映しました/);
+    assert.deepEqual(await borderValues(id),before);
+    assert.equal(await toggle.evaluate(el=>el.indeterminate),true);
+    // Choose off without committing an intermediate uniform border.
+    await toggle.check();await toggle.uncheck();
+    await click(page,'styleApply');
+    await status(page,'styleStatus',/デザインを反映しました/);
+    assert.deepEqual((await borderValues(id)).filter((_,i)=>i%3===0),['none','none','none','none']);
+  }
 });
 test('38 見出しの枠線とCSS優先指定による表示差', async (page) => {
   const raw = html('<style>#title{border-bottom:2px dashed #123456 !important}</style><h2 id=title>見出し</h2><p>本文</p>');
@@ -2358,6 +2380,13 @@ test('53 未反映の操作行の固定表示・重なり・状態バー', async
     await paste(page, uiDeck);
     await pick(page, '#title', '業務改善報告');
     assert.equal(await pinnedBars(page), 0);
+    await openDetails(page,'codePanel');
+    await field(page,'code').fill((await field(page,'code').inputValue())+'<!--draft-->');
+    assert.equal(await pinnedBars(page),0);
+    assert.equal(await field(page,'inspectorApply').isDisabled(),true);
+    assert.equal(await field(page,'inspectorClear').isDisabled(),true);
+    await click(page,'codeDiscard');
+    await field(page,'codePanel').locator('summary').press('Enter');
     await field(page, 'fontSize').fill('40');
     assert.equal(await pinnedBars(page), 1);
     assert.equal(await field(page,'inspectorActionLabel').innerText(),'文字書式');
@@ -2592,6 +2621,11 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   assert.equal(await field(page,'textDelete').isVisible(),false);
   assert.equal(await field(page,'inspectorCommands').isVisible(),true);
   assert.equal(await field(page,'inspectorApply').isDisabled(),true);
+  assert.equal(await field(page,'inspectorClear').isDisabled(),true);
+  assert.equal(await field(page,'inspectorDelete').getAttribute('data-target'),'textDelete');
+  assert.equal(await field(page,'inspectorDelete').isDisabled(),false);
+  assert.equal(await field(page,'inspectorApply').getAttribute('data-target'),'styleApply');
+  assert.equal(await field(page,'inspectorClear').getAttribute('data-target'),'styleClear');
   assert.equal(await field(page,'styleApply').isVisible(),false);
   for (const id of ['fontSize', 'fontColor', 'fontWeightSeg', 'fontStyleSeg', 'underlineSeg', 'textAlignSeg', 'lineHeight', 'lineBefore', 'lineAfter']) {
     assert.equal(await field(page, id).isVisible(), true, id);
@@ -2613,6 +2647,9 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   await history(page, 0, 0);
   await field(page, 'lineHeight').fill('1.6');
   await field(page, 'opacitySlider').fill('90');
+  assert.equal(await field(page,'inspectorApply').isDisabled(),false);
+  assert.equal(await field(page,'inspectorClear').isDisabled(),false);
+  assert.equal(await field(page,'inspectorDelete').isDisabled(),true);
   assert.equal(await field(page, 'inspectorPending').isVisible(), true);
   assert.equal(await field(page,'backgroundLayout').isVisible(),true);
   assert.equal(await field(page,'borderLayout').isVisible(),true);
@@ -2624,8 +2661,21 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   await click(page, 'panelClose');
   await click(page, 'panelTab');
   assert.equal(await field(page, 'lineHeight').inputValue(), '1.6');
-  await click(page, 'styleClear');
+  await field(page,'inspectorClear').press('Enter');
   assert.equal(await field(page, 'inspectorPending').isVisible(), false);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'inspectorHeading');
+  assert.equal(await field(page,'inspectorApply').isDisabled(),true);
+  assert.equal(await field(page,'inspectorClear').isDisabled(),true);
+  await page.keyboard.press('Enter');
+  await field(page,'directTextDialog').waitFor({state:'visible'});
+  for(const [id,target] of [['inspectorApply','styleApply'],['inspectorClear','styleClear'],['inspectorDelete','textDelete']]){
+    assert.equal(await field(page,id).getAttribute('data-target'),target);
+    assert.equal(await field(page,id).isDisabled(),true);
+  }
+  await page.keyboard.press('Escape');
+  await field(page,'directTextDialog').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'stage');
+  assert.equal(await field(page,'inspectorDelete').isDisabled(),false);
   // R7: the out-of-range field is marked and named; nothing changes.
   await field(page, 'fontSize').fill('999');
   await click(page, 'styleApply');
@@ -2636,8 +2686,9 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   assert.equal(await field(page, 'undo').isDisabled(), true);
   await field(page, 'fontSize').fill('40');
   assert.equal(await field(page, 'fontSize').getAttribute('aria-invalid'), null);
-  await click(page, 'styleApply');
+  await field(page,'inspectorApply').press('Enter');
   await status(page, 'styleStatus', /デザインを反映しました/);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'inspectorHeading');
   // Relevant dimensions come first for a box; typography and line height are absent.
   await preview(page).locator('#box').click({ position: { x: 4, y: 4 } });
   await status(page, 'status', /ブロックを選択しました/);
@@ -2660,6 +2711,13 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   assert.equal(await tableAction(page, 'row-after').isVisible(), false);
   await openDetails(page, 'tablePickerPanel');
   assert.equal(await tableAction(page, 'row-after').isVisible(), true);
+  await openSelectionPath(page);
+  await field(page,'selectionPath').locator('button').last().press('Tab');
+  await until(async()=>assert.equal(await field(page,'selectionPath').isVisible(),false));
+  await openSelectionPath(page);
+  await page.keyboard.press('Escape');
+  assert.equal(await field(page,'selectionPath').isVisible(),false);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'selectionPathToggle');
   await openSelectionPath(page); await tableSelection(page, '表').click();
   await status(page, 'inspectorHeading', /^表$/);
   assert.equal(await field(page, 'tableWidth').isVisible(), true);
@@ -2676,6 +2734,8 @@ test('56 選択対象別の編集パネル・詳細の折りたたみ・未反�
   await click(page, 'tableBorderAll');
   await field(page, 'tableBorderWidth').fill('20');
   await field(page, 'tableBorderPanel').locator('summary').press('Enter');
+  assert.equal(await field(page,'tableBorderPanel').getAttribute('open'),'');
+  assert.equal(await field(page,'tableBorderWidth').isVisible(),true);
   assert.equal(await field(page, 'tableBorderWidth').inputValue(), '20');
   assert.equal(await field(page, 'inspectorPending').isVisible(), true);
   await click(page, 'tableBorderApply');
@@ -6141,7 +6201,8 @@ test('124 文章の直接編集・確定・取消・保存・履歴', async page
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
-  await doubleClickText(page, '#direct');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'stage');
+  await page.keyboard.press('Enter');
   await dialog.waitFor({ state: 'visible' });
   await input.fill('新しい <文章> & 内容');
   await click(page, 'directTextApply');
@@ -6153,6 +6214,12 @@ test('124 文章の直接編集・確定・取消・保存・履歴', async page
   assert.equal(await page.evaluate(() => selected?.old ?? null), '新しい <文章> & 内容');
   assert.equal(await preview(page).locator('#neighbor').textContent(), '変更しない文章');
   await history(page, 1, 0);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'stage');
+  await page.keyboard.press('Enter');
+  await dialog.waitFor({state:'visible'});
+  assert.equal(await input.inputValue(),'新しい <文章> & 内容');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
   await page.keyboard.press('Control+z');
   await staticPage(page, 2, 3);
   assert.equal(await source(page), raw);
@@ -6246,6 +6313,13 @@ clipboardTest('126 無変更確定・通常貼り付け・枠外確定・未反�
   await doubleClickText(page, '#direct');
   await dialog.waitFor({state:'visible'});
   assert.equal(await dialog.evaluate(el=>el.classList.contains('inlineEdit')),false);
+  assert.equal(await field(page,'directTextApply').isVisible(),true);
+  assert.equal(await field(page,'directTextCancel').isVisible(),true);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  await page.keyboard.press('Enter');
+  await dialog.waitFor({state:'visible'});
+  assert.equal(await input.inputValue(),'元の文章');
   await input.fill('実行中の編集');
   await page.keyboard.press('Control+Enter');
   await dialog.waitFor({state:'hidden'});
@@ -7084,8 +7158,10 @@ test('143 画像の削除ボタンとDeleteで行内・自由配置を処理す�
   const measure = () => deletionGeometry(page, ['.slide:nth-of-type(2)', '#line', '#after']);
   const before = await measure();
   await preview(page).locator('.inline').click();
-  await click(page, 'imageDelete');
+  await until(async()=>{assert.equal(await field(page,'inspectorDelete').getAttribute('data-target'),'imageDelete');assert.equal(await field(page,'inspectorDelete').isEnabled(),true)});
+  await field(page,'inspectorDelete').press('Enter');
   await history(page, 1, 0);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'inspectorHeading');
   await selectedSpace(page, 1);
   assert.deepEqual(await measure(), before);
   assert.equal((await source(page)).split(data).length - 1, 1);
@@ -9303,6 +9379,8 @@ test('181 既存の自由配置テキストボックスのリサイズ・数値�
   await openTextBoxLayout(page);
   await field(page,'textBoxWidth').fill('240');
   await field(page,'textBoxLayout').locator('summary').press('Enter');
+  assert.equal(await field(page,'textBoxLayout').getAttribute('open'),'');
+  assert.equal(await field(page,'textBoxWidth').isVisible(),true);
   assert.equal(await field(page,'textBoxWidth').inputValue(),'240');
   await status(page,'editState',/未反映の入力/);
   await field(page,'zoomLevel').selectOption('0.5');
@@ -9422,7 +9500,7 @@ test('182 子要素の文字欠け・ページ境界・重なりを拒否し数�
 
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

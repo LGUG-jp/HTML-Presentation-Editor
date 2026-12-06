@@ -724,7 +724,7 @@ SOFTWARE.
  </div>
  <aside id="inspector" aria-labelledby="inspectorHeading">
   <div id="inspectorTop" class="inspectorTop">
-   <div class="inspHead"><h2 id="inspectorHeading">編集パネル</h2><span id="inspectorPending" class="badge" hidden>未反映</span><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="selectionPathToggle" type="button" class="icon" title="親要素を選択" aria-label="親要素を選択" aria-controls="selectionPath" aria-expanded="false" hidden><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button><button id="inspectorDelete" type="button" class="icon danger" aria-label="削除" hidden><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7M14 10v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="panelClose" type="button" class="icon" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-controls="inspector" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+   <div class="inspHead"><h2 id="inspectorHeading" tabindex="-1">編集パネル</h2><span id="inspectorPending" class="badge" hidden>未反映</span><p id="selKindText" class="sr">未選択</p><button id="showElementCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="showCode" class="icon" title="選択箇所をコードで表示" aria-label="選択箇所をコードで表示" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><p id="selected" class="sr">未選択</p><p id="mode" class="sr"></p><span class="grow"></span><button id="selectionPathToggle" type="button" class="icon" title="親要素を選択" aria-label="親要素を選択" aria-controls="selectionPath" aria-expanded="false" hidden><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button><button id="inspectorDelete" type="button" class="icon danger" aria-label="削除" hidden><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7M14 10v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="panelClose" type="button" class="icon" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-controls="inspector" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></div>
    <div id="inspectorCommands" class="inspectorCommands" role="group" aria-label="選択要素の編集操作" hidden><span id="inspectorActionLabel"></span><span class="grow"></span><button id="inspectorClear" type="button" class="ghost" disabled>クリア</button><button id="inspectorApply" type="button" class="primary" disabled>反映</button></div>
    <p id="styleStatus" class="msg" role="status" aria-live="polite" hidden></p>
    <nav id="selectionPath" class="selectionPath" aria-label="親要素を選択" hidden></nav>
@@ -907,7 +907,7 @@ SOFTWARE.
    <ol><li>起動画面でHTMLファイルをドロップするか、［ファイルを選択］を押します。［サンプルで開く］で操作を試せます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>文章はプレビューでダブルクリック（または選択後Enter）して入力し、枠外クリック・Ctrl+Enterで反映します。書式やその他の設定は右の編集パネルで変更します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。複雑な配置や資料のJS実行中（編集モード）では安全なポップアップを使います。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
    <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
@@ -2648,7 +2648,7 @@ function designValue(spec,raw){
   for(const id of borderSettingIds)$(id).disabled=!active;
   controls.toggleAttribute('data-pending',borderDirty());
   const description=borderMode==='set'?'四辺に設定（未反映）':borderMode==='none'?'枠線なし（未反映）':
-   current.mode==='mixed'?'一部・異なる枠線（維持）':current.mode==='unknown'?'不明（維持）':'';
+   current.mode==='mixed'?'一部・異なる・未対応の枠線（維持）':current.mode==='unknown'?'不明（維持）':'';
   $('borderCurrent').textContent=description;
  }
  function designInput(){
@@ -4660,23 +4660,26 @@ SOFTWARE.
     if(referencePreview||!e.isTrusted||e.button!==0||mode!=='edit'||placement||resizeDrag||resizeClick!==null)return;
     directDouble(e);
    },true);
+   // Both documents use the same selected-node and geometry checks.
+   function requestSelectedDirectText(expected=null){
+    if(referencePreview||mode!=='edit'||placement||resizeDrag||pickedFormat)return false;
+    const selection=targets.sel,el=selection?.nodeType===3?selection.parentElement:selection;
+    if(!selectable(el))return false;
+    const id=el.getAttribute(attribute),index=selection?.nodeType===3?Array.from(el.childNodes).indexOf(selection):null;
+    if(expected&&(expected.id!==id||expected.node!==index))return false;
+    const node=index===null?(kinds.get(id)==='text'?el.firstChild:null):fragmentNode(el,index);
+    if(node?.nodeType!==3||!node.data.trim())return false;
+    const rect=textRects(node).find(r=>r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight);
+    if(!rect)return false;
+    const x=(Math.max(0,rect.left)+Math.min(innerWidth,rect.right))/2;
+    const y=(Math.max(0,rect.top)+Math.min(innerHeight,rect.bottom))/2;
+    return requestDirectText({id,node:index,value:node.data,el,textNode:node,rect},x,y,true);
+   }
    // Enter starts editing a previously selected text node, never a text range or form field.
    window.addEventListener('keydown',e=>{
     if(!e.isTrusted||e.key!=='Enter'||e.repeat||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||
-     referencePreview||mode!=='edit'||placement||resizeDrag||pickedFormat||
-     e.target.closest?.('input,textarea,select,button,a,[contenteditable]'))return;
-    const selection=targets.sel,el=selection?.nodeType===3?selection.parentElement:selection;
-    if(!selectable(el))return;
-    const id=el.getAttribute(attribute),index=selection?.nodeType===3?Array.from(el.childNodes).indexOf(selection):null;
-    const node=index===null?(kinds.get(id)==='text'?el.firstChild:null):fragmentNode(el,index);
-    if(node?.nodeType!==3||!node.data.trim())return;
-    const rect=textRects(node).find(r=>r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight);
-    if(!rect)return;
-    const x=(Math.max(0,rect.left)+Math.min(innerWidth,rect.right))/2;
-    const y=(Math.max(0,rect.top)+Math.min(innerHeight,rect.bottom))/2;
-    if(requestDirectText({id,node:index,value:node.data,el,textNode:node,rect},x,y,true)){
-     e.preventDefault();e.stopImmediatePropagation();
-    }
+     e.target.closest?.('input,textarea,select,button,a,summary,[contenteditable]'))return;
+    if(requestSelectedDirectText()){e.preventDefault();e.stopImmediatePropagation()}
    },true);
    // Registered before document scripts. Only actual primary input in trusted edit mode is intercepted.
    if(trustedPreview){
@@ -5543,6 +5546,10 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      send('interaction-ack',{mode});return;
     }
     if(referencePreview||mode!=='edit')return;
+    if(d.kind==='direct-text-start'){
+     if(d.revision===revision)requestSelectedDirectText(d);
+     return;
+    }
     if(!trustedPreview&&d.kind==='range-clear'){
      if(pickedFormat?.token===d.token)clearPickedFormat();
      return;
@@ -6259,7 +6266,7 @@ function applyText(direct){
   directComposing=directImeEscape=false;directOutside=null;
   directValue.value=normalizeText(selected.old);directNotice('');
   $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' 枠外クリックまたはCtrl+Enterで確定、Escで取消。';
-  syncDirectControls();directDialog.showModal();positionDirectText();syncSaveButton();refreshDeleteControls();
+  syncDirectControls();directDialog.showModal();positionDirectText();syncSaveButton();refreshDeleteControls();syncInspectorToolbar();
   directValue.focus();
   const caret=directEdit.inlineActive?directEdit.inline.caret:null;
   if(caret!==null){const offset=normalizeText(d.value.slice(0,caret)).length;directValue.setSelectionRange(offset,offset)}
@@ -6267,7 +6274,7 @@ function applyText(direct){
  }
  function closeDirectText(message){
   directEdit=null;directComposing=directImeEscape=false;directOutside=null;
-  directDialog.close();directDialog.classList.remove('inlineEdit');directValue.style.cssText='';directValue.value='';directNotice('');syncDirectControls();syncSaveButton();refreshDeleteControls();
+  directDialog.close();directDialog.classList.remove('inlineEdit');directValue.style.cssText='';directValue.value='';directNotice('');syncDirectControls();syncSaveButton();refreshDeleteControls();syncInspectorToolbar();
   // The next Ctrl+Z/Y should use document history, not textarea history.
   $('stage').focus({preventScroll:true});
   if(message)$('status').textContent=message;
@@ -7294,7 +7301,17 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
  document.addEventListener('pointerdown',e=>{
   if(!$('selectionPath').hidden&&!$('selectionPath').contains(e.target)&&!$('selectionPathToggle').contains(e.target))closeSelectionPath();
  },true);
- $('selectionPath').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSelectionPath(true)}});
+ const selectionPathOwnsFocus=el=>!!el&&($('selectionPath').contains(el)||$('selectionPathToggle').contains(el));
+ for(const id of ['selectionPath','selectionPathToggle'])$(id).addEventListener('focusout',e=>{
+  if($('selectionPath').hidden||selectionPathOwnsFocus(e.relatedTarget))return;
+  if(e.relatedTarget)closeSelectionPath();
+  else setTimeout(()=>{if(!$('selectionPath').hidden&&!selectionPathOwnsFocus(document.activeElement))closeSelectionPath()},0);
+ });
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!e.isComposing&&e.keyCode!==229&&!$('selectionPath').hidden){
+   e.preventDefault();e.stopPropagation();closeSelectionPath(true);
+  }
+ },true);
  function renderSelectionPath(){
   const path=$('selectionPath');
   path.replaceChildren();
@@ -7344,7 +7361,7 @@ function inspectorDeleteTarget(){
 }
 function syncInspectorToolbar(){
  const commands=$('inspectorCommands'),apply=$('inspectorApply'),clear=$('inspectorClear'),del=$('inspectorDelete'),target=inspectorCommandTarget(),remove=inspectorDeleteTarget();
- const blocked=!!pending||!!pageRequest||!!directEdit||editingBlocked();
+ const blocked=!!pending||!!pageRequest||!!directEdit||editingBlocked(),focus=document.activeElement;
  commands.hidden=!target;
  if(target){
   const [a,c,label]=target;
@@ -7353,7 +7370,8 @@ function syncInspectorToolbar(){
   clear.disabled=blocked||$(c).matches(':disabled');
   apply.setAttribute('aria-label',label+'を反映');clear.setAttribute('aria-label',label+'の入力をクリア');
   $('inspectorActionLabel').textContent=label;
-  commands.toggleAttribute('data-pending',draftDirty());
+  const dirty={styleApply:designDirty,imageApply:imageDirty,spaceApply:spaceDirty,textBoxApply:textBoxDirty,tableSizeApply:tableSizeDirty,tableBorderApply:tableBorderDirty,tableApply:()=>!!selected?.table?.empty&&$('tableValue').value!==''};
+  commands.toggleAttribute('data-pending',!!dirty[a]?.());
  }else{delete apply.dataset.target;delete clear.dataset.target;apply.disabled=clear.disabled=true;commands.removeAttribute('data-pending')}
  del.hidden=!remove;
  if(remove){
@@ -7364,6 +7382,12 @@ function syncInspectorToolbar(){
  const parent=$('selectionPathToggle');
  parent.disabled=!!pending||!!pageRequest||editingBlocked();
  if(parent.disabled)closeSelectionPath();
+ // Move focus only when the formerly focused proxy became unavailable.
+ // Do not steal focus from an input validation error or an open dialog.
+ if([apply,clear,del].includes(focus)&&(focus.disabled||focus.closest('[hidden]'))&&
+  (document.activeElement===focus||document.activeElement===document.body)&&!document.querySelector('dialog[open]')){
+  $('inspectorHeading').focus({preventScroll:true});
+ }
 }
 function runInspectorCommand(button){
  const previous=button.dataset.target;
@@ -7515,6 +7539,16 @@ document.addEventListener('keydown',e=>{
  }
  if(e.isTrusted&&e.key==='Escape'&&imagePlacement&&!document.querySelector('dialog[open],.insertOptions:popover-open')){
   e.preventDefault();endImagePlacement(imagePlacement.label+'の範囲指定を取り消しました。');return;
+ }
+ // The stage retains focus after direct editing so Ctrl+Z/Y stays on the host.
+ // Enter explicitly returns to the preview only to request the current text node.
+ if(e.isTrusted&&e.key==='Enter'&&!e.repeat&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&
+  [document.body,$('stage'),$('inspectorHeading')].includes(e.target)&&textSelection()&&!directEdit&&!document.querySelector('dialog[open],.insertOptions:popover-open')&&$('selectionPath').hidden){
+  e.preventDefault();
+  if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
+  frame.focus({preventScroll:true});
+  frame.contentWindow.postMessage({key:session,kind:'direct-text-start',id:selected.id,node:selected.node,revision:trusted?interactionRevision:pageRevision},'*');
+  return;
  }
  if(e.isTrusted&&e.key==='Delete'&&!e.repeat&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&
   !e.target.closest?.('input,textarea,select,[contenteditable]')&&deleteSelectedObject()){
