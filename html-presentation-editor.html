@@ -390,6 +390,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 @media (max-width:980px){header nav .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}header nav .seg .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}header nav button:not(.primary){padding:0 7px}.seg .segLabel{display:none}.file{max-width:170px}}
 /* Narrow: the inspector becomes a bottom sheet so the preview and the selection stay visible together. */
 @media (max-width:860px){
+ .editorToolbar .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  header{flex-wrap:wrap;padding:6px 8px}
  header nav{flex-wrap:wrap;width:100%;gap:4px}
  .file{flex:1 1 120px;max-width:none}
@@ -439,7 +440,6 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
  main[data-slides-open] #stageWrap:not(:fullscreen) #pageNumber{min-width:62px}
 }
 @media (max-width:480px){
- .editorToolbar .toolbarLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  .editorToolbar button{min-width:32px}
 }
 /* Startup: PDF editor-inspired drop card, using this editor's existing palette. */
