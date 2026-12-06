@@ -8956,9 +8956,151 @@ test('180 範囲指定の案内と取消を画像・文章・空白で共通化�
   await checkHidden();
 });
 
+test('181 既存の自由配置テキストボックスのリサイズ・数値指定・自動高さと履歴',async page=>{
+  const raw=html('<style>body,p{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
+    '#box{position:absolute;left:100px;top:90px;width:180px;height:110px;box-sizing:border-box;'+
+    'font:20px/1.5 sans-serif;padding:6px;border:2px solid navy;overflow:hidden}'+
+    '#keep{position:absolute;left:450px;top:40px}#clipped{position:absolute;left:320px;top:280px;width:180px;height:20px;font:20px/1.5 sans-serif;overflow:hidden}</style><div class="page"><p id="box">テキストボックス</p><p id="keep">別の文章</p><p id="clipped">既存の文章</p></div>');
+  await paste(page,raw);
+  await field(page,'zoomLevel').selectOption('1');
+  const box=preview(page).locator('#box'),keep=await moveBounds(preview(page).locator('#keep'));
+  await clickPreviewPoint(page,'#box');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  const initial=await moveBounds(box);
+  const cancelled=await beginResize(page,'nw',1,'hpe-text-move',box);
+  await page.mouse.move(cancelled.x-20,cancelled.y-10,{steps:2});
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await history(page,0,0);
+  assert.equal(await source(page),raw);
+  const handle=await beginResize(page,'nw',1,'hpe-text-move',box);
+  await page.mouse.move(handle.x-40,handle.y-20,{steps:4});
+  await page.mouse.up();
+  await status(page,'status',/テキストボックスの位置・サイズを変更しました/);
+  await history(page,1,0);
+  const resized=await moveBounds(box);
+  assert.ok(resized.every((n,i)=>Math.abs(n-[initial[0]-40,initial[1]-20,initial[2]+40,initial[3]+20][i])<=1));
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).fontSize),'20px');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await field(page,'textBoxWidth').fill('240');
+  await status(page,'editState',/未反映の入力/);
+  await field(page,'zoomLevel').selectOption('0.5');
+  await until(async()=>assert.equal(await field(page,'textBoxApply').isEnabled(),true));
+  assert.equal(await field(page,'textBoxWidth').inputValue(),'240');
+  await click(page,'save');
+  await status(page,'status',/未反映の入力があります/);
+  await field(page,'zoomLevel').selectOption('1');
+  await until(async()=>assert.equal(await field(page,'textBoxApply').isEnabled(),true));
+  assert.equal(await field(page,'textBoxWidth').inputValue(),'240');
+  await click(page,'textBoxApply');
+  await history(page,2,0);
+  assert.equal((await moveBounds(box))[2],240);
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await click(page,'textBoxFit');
+  await history(page,3,0);
+  assert.ok((await moveBounds(box))[3]<resized[3]);
+  assert.equal(await box.textContent(),'テキストボックス');
+  assert.deepEqual(await moveBounds(preview(page).locator('#keep')),keep);
+  const fitted=await source(page),fittedHeight=(await moveBounds(box))[3];
+  await field(page,'zoomLevel').selectOption('0.25');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await until(async()=>assert.equal(await box.evaluate(el=>{
+    const range=document.createRange();range.selectNodeContents(el);
+    const rects=Array.from(range.getClientRects());
+    const handles=Array.from(document.querySelector('hpe-text-move')?.shadowRoot?.querySelectorAll('button')??[]).filter(b=>getComputedStyle(b).display!=='none');
+    return handles.length>0&&handles.every(b=>{const r=b.getBoundingClientRect();return rects.every(q=>Math.min(r.right,q.right)-Math.max(r.left,q.left)<=1/32||Math.min(r.bottom,q.bottom)-Math.max(r.top,q.top)<=1/32)});
+  }),true));
+  await doubleClickText(page,'#box');
+  await field(page,'directTextDialog').waitFor({state:'visible'});
+  await click(page,'directTextCancel');
+  await field(page,'zoomLevel').selectOption('1');
+  assert.equal(await box.evaluate(el=>el.computedStyleMap().get('height').toString()),'auto');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await click(page,'textBoxFit');
+  await history(page,3,0);
+  assert.equal(await source(page),fitted);
+  // Width-only edits must not turn automatic height back into a fixed height.
+  await field(page,'textBoxWidth').fill('100');
+  await click(page,'textBoxApply');
+  await history(page,4,0);
+  assert.equal(await box.evaluate(el=>el.computedStyleMap().get('height').toString()),'auto');
+  assert.ok((await moveBounds(box))[3]>fittedHeight);
+  const wrapped=await source(page);
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await field(page,'textBoxHeight').fill('20');
+  await click(page,'textBoxApply');
+  await status(page,'status',/テキストボックスの変更を中止しました/);
+  await until(async()=>assert.equal(await field(page,'textBoxApply').isEnabled(),true));
+  assert.equal(await field(page,'textBoxHeight').inputValue(),'20');
+  assert.equal(await source(page),wrapped);
+  await click(page,'textBoxClear');
+  await history(page,4,0);
+  assert.equal(await source(page),wrapped);
+  await click(page,'undo');await history(page,3,1);
+  assert.equal(await source(page),fitted);
+  await click(page,'redo');await history(page,4,0);
+  assert.equal(await source(page),wrapped);
+  // A pre-existing clipped box must still offer a way to repair its height.
+  await clickPreviewPoint(page,'#clipped');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await click(page,'textBoxFit');
+  await history(page,5,0);
+  const clipped=preview(page).locator('#clipped');
+  assert.equal(await clipped.evaluate(el=>el.computedStyleMap().get('height').toString()),'auto');
+  assert.ok((await moveBounds(clipped))[3]>20);
+});
+
+test('182 子要素の文字欠け・ページ境界・重なりを拒否し数値入力を保持する',async page=>{
+  const raw=html('<style>body{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
+    '#nested{position:absolute;left:50px;top:50px;width:400px;height:120px;font:20px/24px monospace;padding:4px;border:2px solid navy;box-sizing:content-box}'+
+    '#nested span{display:block;height:24px;overflow:hidden}'+
+    '#nested[style*="width: 350"] span{text-transform:lowercase}'+
+    '#nested[style*="width: 360"] span{content-visibility:hidden}'+
+    '#other{position:absolute;left:510px;top:70px;width:80px;height:50px;margin:0}</style>'+
+    '<div class="page"><div id="nested"><span>ABCDEFGHIJ KLMNOPQRST UVWXYZ</span></div><p id="other">別の文章</p></div>');
+  await paste(page,raw);
+  await field(page,'zoomLevel').selectOption('1');
+  const box=preview(page).locator('#nested');
+  await clickPreviewPoint(page,'#nested');
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  const before=await moveBounds(box);
+  assert.equal(await box.locator('span').evaluate(el=>el.scrollHeight),24);
+  const reject=async(id,value)=>{
+    await field(page,id).fill(value);
+    await click(page,'textBoxApply');
+    await status(page,'status',/中止しました/);
+    await until(async()=>assert.equal(await field(page,'textBoxApply').isEnabled(),true));
+    assert.equal(await source(page),raw);
+    assert.equal(await field(page,id).inputValue(),value);
+    await click(page,'textBoxClear');
+    await history(page,0,0);
+    assert.deepEqual(await moveBounds(box),before);
+  };
+  await reject('textBoxWidth','150');
+  // Both widths fit the text in the outer box, but author CSS keyed to
+  // the changed inline declaration would alter or hide the existing text.
+  await reject('textBoxWidth',String(before[2]-50));
+  await reject('textBoxWidth',String(before[2]-40));
+  await reject('textBoxX','500');
+  await reject('textBoxX','110');
+  await field(page,'textBoxX').fill('60');
+  await field(page,'textBoxY').fill('80');
+  await click(page,'textBoxApply');
+  await history(page,1,0);
+  assert.deepEqual(await moveBounds(box),[before[0]+10,before[1]+30,before[2],before[3]]);
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).width),'400px');
+  assert.equal(await box.locator('span').evaluate(el=>el.scrollHeight),24);
+  await field(page,'textBoxPanel').waitFor({state:'visible'});
+  await field(page,'textBoxWidth').fill(String(before[2]+10));
+  await click(page,'textBoxApply');
+  await history(page,2,0);
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).width),'410px');
+  assert.equal((await moveBounds(box))[3],before[3]);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
