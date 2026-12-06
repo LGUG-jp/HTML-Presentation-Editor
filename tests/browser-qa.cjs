@@ -25,8 +25,15 @@ const clipboardTest = (name, run, { fullOnly = false } = {}) => {
 const html = (body) => '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"></head><body>' + body + '</body></html>';
 const source = (p) => p.locator('#source').textContent();
 const field = (p, id) => p.locator('#' + id);
+const insertionMenus = {
+  addParagraph: 'addTextMenuButton',
+  textPlacementPick: 'addTextMenuButton',
+  imageInsertPick: 'addImageMenuButton',
+  imagePlacementPick: 'addImageMenuButton',
+};
 async function click(page, id) {
   const target = field(page, id);
+  if (insertionMenus[id] && !(await target.isVisible())) await field(page, insertionMenus[id]).click();
   if (id !== 'pagePrev' && id !== 'pageNext') return target.click();
   return clickStableNavigation(page,target,id);
 }
@@ -8776,9 +8783,55 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   assert.equal(await source(page),raw);await history(page,0,0);
 });
 
+test('179 挿入メニューの表示・キーボード操作と段落選択時の空白', async page => {
+  await page.setViewportSize({width:390,height:844});
+  const raw = html('<p id="anchor">追加先の段落</p>');
+  await loadPayload(page, 'insert-menu.html', raw);
+  const text = field(page, 'addTextMenuButton'), image = field(page, 'addImageMenuButton');
+  assert.match(await text.innerText(), /文章を追加/);
+  assert.match(await image.innerText(), /画像を追加/);
+  assert.equal(await field(page, 'spaceFlowPick').isVisible(), false);
+
+  await text.press('Enter');
+  await field(page, 'addTextOptions').waitFor({state:'visible'});
+  assert.equal(await field(page, 'addParagraph').isDisabled(), true);
+  assert.equal(await field(page, 'addTextHint').isVisible(), true);
+  assert.equal(await field(page, 'textPlacementPick').isEnabled(), true);
+  await page.keyboard.press('Tab');
+  assert.equal(await field(page, 'textPlacementPick').evaluate(el => el === document.activeElement), true);
+  await page.keyboard.press('Escape');
+  await field(page, 'addTextOptions').waitFor({state:'hidden'});
+  assert.equal(await text.evaluate(el => el === document.activeElement), true);
+
+  await image.click();
+  await field(page, 'addImageOptions').waitFor({state:'visible'});
+  assert.equal(await field(page, 'imageInsertPick').isDisabled(), true);
+  const rect = await field(page, 'addImageOptions').boundingBox();
+  assert.ok(rect.x >= 0 && rect.x + rect.width <= 390);
+  await text.click();
+  await field(page, 'addImageOptions').waitFor({state:'hidden'});
+  await field(page, 'addTextOptions').waitFor({state:'visible'});
+  await page.keyboard.press('Escape');
+
+  await page.setViewportSize({width:1280,height:800});
+  await field(page, 'zoomLevel').selectOption('1');
+  await clickPreviewPoint(page, '#anchor');
+  await field(page, 'spaceFlowPick').waitFor({state:'visible'});
+  assert.equal(await field(page, 'spaceFlowPick').isEnabled(), true);
+  await text.click();
+  assert.equal(await field(page, 'addParagraph').isEnabled(), true);
+  assert.equal(await field(page, 'addTextHint').isVisible(), false);
+  await field(page, 'addParagraph').click();
+  await field(page, 'paragraphDialog').waitFor({state:'visible'});
+  assert.equal(await field(page, 'addTextOptions').isVisible(), false);
+  await page.keyboard.press('Escape');
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
