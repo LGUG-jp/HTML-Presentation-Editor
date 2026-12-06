@@ -321,7 +321,7 @@ aside:has(#textBoxPanel:not([hidden])) #boxLayout{display:none}
 .opacityCtl input[type=range]{flex:1;min-width:0;width:100%;margin:0;accent-color:var(--accent);cursor:pointer}
 .opacityCtl input[type=range]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .opacityCtl input:disabled{cursor:not-allowed}
-#opacityValue{flex:0 0 7.5em;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+#opacityValue{flex:0 0 8em;min-width:0;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .opacityCtl.pending{border-color:var(--pending-fill);background:var(--pending-weak);color:#4a2a00}
 .opacityCtl.pending input{accent-color:var(--pending-fill)}
 /* Number steppers live inside the field */
@@ -6059,7 +6059,13 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    if(['selected','unselected','parent-unavailable'].includes(d.kind)&&(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision)))return;
   if(ready&&!pending){
    if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='プレビューの表示範囲内に選択できるスペースがありません。';return}
-   if(d.kind==='selected'){restoreFormatRange=null;cancelResize();acceptSelection(d);syncResize();return}
+   if(d.kind==='selected'){
+    restoreFormatRange=null;cancelResize();const accepted=acceptSelection(d);syncResize();
+    // Trusted edit mode suppresses the pointer events that would focus the frame.
+    // Restore focus only for accepted preview selections, not rejected drafts or host actions.
+    if(trusted&&accepted&&d.from===undefined&&!document.querySelector('dialog[open]'))frame.focus({preventScroll:true});
+    return;
+   }
    if(d.kind==='parent-unavailable'&&selected?.id===d.from){$('status').textContent='表示要素が変化したため、親を選択できません。';return}
    if(d.kind==='unselected'){
     restoreFormatRange=null;cancelResizeForHostAction();
