@@ -1042,9 +1042,9 @@ function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
  const cost=v=>2*(v.removed.length+v.inserted.length)+64+(v.tablePath?.length||0)*8+(v.removedElement?(v.removedElement.parentPath.length+1)*8:0);
  // Detach short slices from the large source string (preserve even lone UTF-16 surrogates).
  const copy=s=>JSON.parse(JSON.stringify(s));
- function delta(before,after,tablePath,pageReset,removedElement,deletedPage){
+ function delta(before,after,tablePath,pageReset,removedElement,deletedPage,codeReload){
   const d=diffRange(before,after);
-  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset,removedElement,deletedPage};
+  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset,removedElement,deletedPage,codeReload};
  }
  function trim(){while(past.length+future.length>maxEntries||bytes>maxBytes&&past.length+future.length>1){const list=past.length?past:future;if(!list.length)break;bytes-=cost(list.shift())}}
  function pop(list){const v=list.pop();bytes-=cost(v);return v}
@@ -1060,16 +1060,16 @@ function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
   if(!from.length)return null;
   const v=from.at(-1),next=apply(current,v,undo);
   from.pop();to.push(v); // The same delta moves; its retained byte cost is unchanged.
-  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;transition.removedElement=v.removedElement;transition.deletedPage=v.deletedPage;}
+  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;transition.removedElement=v.removedElement;transition.deletedPage=v.deletedPage;transition.codeReload=v.codeReload;}
   return next;
  }
  return {
   clear(){past.length=future.length=0;bytes=0;lastGroup=null},
-  commit(before,after,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null){
+  commit(before,after,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null,codeReload=false){
    if(before===after)return false;
    const merged=group!==null&&lastGroup===group&&past.length?past.at(-1):null;
    const initial=merged?apply(before,merged,true):before;
-   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset,removedElement,deletedPage);
+   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset,removedElement,deletedPage,merged?merged.codeReload||codeReload:codeReload);
    for(const entry of future)bytes-=cost(entry);future.length=0;
    if(merged)pop(past);
    if(v)push(past,v);
@@ -1091,7 +1091,7 @@ function diffRange(before,after){
  return {start,endA,endB}
 }
 const editHistory=makeHistory();
-function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset,removedElement,deletedPage);source=next;return true}
+function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null,codeReload=false){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset,removedElement,deletedPage,codeReload);source=next;return true}
 // UI drafts are separate from the committed source. Textarea normalizes CRLF/CR to LF.
 const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let codeTimer=null,codeComposing=false,tableComposing=false,codeGroup=null,groupCounter=0,lastCodeInput=0,codeBase=null;
@@ -1108,7 +1108,76 @@ function scheduleCode(){cancelCode();if(textBoxDirty()||editingBlocked()||pasteD
 // Convert a normalized textarea position back to the original raw string. Preserve unchanged bytes/line endings.
 function rawOffset(raw,offset){let i=0,n=0;while(i<raw.length&&n<offset){if(raw[i]==='\r'&&raw[i+1]==='\n')i++;i++;n++}return i}
 function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';return raw.slice(0,a)+edited.slice(d.start,d.endB).replace(/\n/g,lineBreak)+raw.slice(b)}
-function applyCode(group=null){cancelCode();if(textBoxDirty()||editingBlocked()||designDirty()||pending||codeComposing||tableDirty()||tableComposing)return;if(!codeDirty())return;if(codeBase!==source){$('codeStatus').textContent='元のソースが変わりました。コード入力をクリアしてから再編集してください。';return}try{const next=codeCandidate(source,$('code').value);validateInput(next);commitChange(next,group,null,true);pageState=null;trusted=false;render('コードを反映しました。プレビューを再読み込みし、資料のJSを停止しました。',true);$('codeStatus').textContent='コードを反映しました（資料のJSは停止）。'}catch(err){$('codeStatus').textContent='反映できません：'+err.message;refreshEditState()}}
+// Raw code edits may shift DOM paths. Reuse an indexed path only when its
+// identity is still supported by both documents (no generated preview IDs).
+function sameCodePath(before,after,path){
+ const identity=(a,b)=>!!a&&!!b&&a.namespaceURI===b.namespaceURI&&a.localName===b.localName&&a.id===b.id;
+ let a=before.body,b=after.body;
+ for(const index of path){
+  const old=a?.children[index],next=b?.children[index];
+  if(!identity(old,next))return false;
+  const uniqueId=old.id&&Array.from(a.children).filter(el=>el.id===old.id).length===1&&
+   Array.from(b.children).filter(el=>el.id===next.id).length===1;
+  if(!uniqueId){
+   if(a.children.length!==b.children.length)return false;
+   for(let i=0;i<a.children.length;i++){
+    const peer=a.children[i],other=b.children[i];
+    if(!identity(peer,other)||i!==index&&identity(peer,old)&&!peer.isEqualNode(other))return false;
+   }
+  }
+  a=old;b=next;
+ }
+ return true;
+}
+function codeReloadView(next){
+ // A running document may have changed its DOM or active page. Do not
+ // carry those unverified paths into a sanitized, script-stopped preview.
+ if(trusted)return {position:null,keepPage:false};
+ const position=validScrollSnapshot(previewScroll)?previewScroll:null;
+ if(!pageState&&!position?.items.length)return {position,keepPage:false};
+ try{
+  const before=parse(source),after=parse(next);
+  let keepPage=false;
+  if(pageState){
+   const old=staticSlideRoots(before),updated=staticSlideRoots(after),index=pageState.index;
+   const slide=old?.pages[index],nextSlide=updated?.pages[index];
+   // startPreview additionally verifies the complete root signature.
+   // Never guess a new index after a deletion or ambiguous reorder.
+   keepPage=!!slide&&!!nextSlide&&old.pages.length===updated.pages.length&&
+    JSON.stringify(tableElementPath(slide))===JSON.stringify(tableElementPath(nextSlide))&&
+    sameCodePath(before,after,tableElementPath(slide));
+   if(!keepPage)return {position:null,keepPage:false};
+  }
+  if(!position?.items.length)return {position,keepPage};
+  sanitizePreview(before,false);sanitizePreview(after,false);
+  return {keepPage,position:{...position,items:position.items.filter(item=>sameCodePath(before,after,item.path))}};
+ }catch{
+  // View restoration is optional; a failed match must not block a valid edit or history move.
+  return {position:null,keepPage:false};
+ }
+}
+function applyCode(group=null){
+ cancelCode();
+ if(textBoxDirty()||editingBlocked()||designDirty()||pending||codeComposing||tableDirty()||tableComposing||!codeDirty())return;
+ if(codeBase!==source){$('codeStatus').textContent='元のソースが変わりました。コード入力をクリアしてから再編集してください。';return}
+ try{
+  const box=$('code'),next=codeCandidate(source,box.value);
+  validateInput(next);
+  const {position,keepPage}=codeReloadView(next),hadPage=!!pageState;
+  const {selectionStart,selectionEnd,selectionDirection,scrollTop,scrollLeft}=box;
+  // Only source edits may restore the page on a history move; original reset keeps pageReset.
+  commitChange(next,group,null,false,null,null,true);
+  if(!keepPage)pageState=null;
+  trusted=false;
+  render('コードを反映しました。プレビューを再読み込みし、資料のJSを停止しました。'+
+   (hadPage&&!keepPage?' ページ構造が変わったため初期表示に戻しました。':''),true,position);
+  // Do not focus the textarea on manual apply or interrupt live input.
+  if(box.selectionStart!==selectionStart||box.selectionEnd!==selectionEnd||box.selectionDirection!==selectionDirection)
+   box.setSelectionRange(selectionStart,selectionEnd,selectionDirection);
+  box.scrollTop=scrollTop;box.scrollLeft=scrollLeft;
+  $('codeStatus').textContent='コードを反映しました（資料のJSは停止）。';
+ }catch(err){$('codeStatus').textContent='反映できません：'+err.message;refreshEditState()}
+}
 function findCode(direction){const box=$('code'),q=$('codeSearch').value;if(!q){$('codeStatus').textContent='検索する文字列を入力してください。';return}const v=box.value;let at=direction>0?v.indexOf(q,box.selectionEnd):box.selectionStart>0?v.lastIndexOf(q,box.selectionStart-1):-1;if(at<0)at=direction>0?v.indexOf(q):v.lastIndexOf(q);if(at<0){$('codeStatus').textContent='一致する文字列がありません。';return}box.focus();box.setSelectionRange(at,at+q.length);const line=v.slice(0,at).split('\n').length;box.scrollTop=Math.max(0,(line-3)*parseFloat(getComputedStyle(box).lineHeight||'16')||0);$('codeStatus').textContent=line+'行目に一致（文字列の完全一致）。'}
  function showSelectedCode(){
   if(!selected||pending||draftDirty())return;
@@ -1169,9 +1238,10 @@ function moveHistory(direction){
  try{next=editHistory[direction](source,transition)}
  catch(err){$('status').textContent=err.message;return}
  if(next===null)return;
- const position=remapDeletionScroll(tableScrollPosition(previewScroll,transition.tablePath),transition.removedElement,direction==='undo');
+ const view=transition.codeReload?codeReloadView(next):null;
+ const position=view?view.position:remapDeletionScroll(tableScrollPosition(previewScroll,transition.tablePath),transition.removedElement,direction==='undo');
  source=next;
- if(transition.pageReset||transition.deletedPage)pageState=null;
+ if(transition.pageReset||transition.deletedPage||view&&!view.keepPage)pageState=null;
  render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',
   false,position,transition.deletedPage?.[direction]);
 }
