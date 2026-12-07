@@ -973,7 +973,9 @@ function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）
 }
 const editSizeError='変更後のHTMLが'+maxLabel+'を超えるため中止しました。';
 document.querySelector('.file').title='編集中の資料。自己完結型のUTF-8 HTML（'+maxLabel+'まで）。信頼できる資料だけを開いてください。';
-let showSpaces=false,spaceCountNotice=false;
+let showSpaces=false;
+ const spaceCountNotice='表示範囲内に空白がありません。';
+ function clearSpaceCountNotice(){if($('status').textContent===spaceCountNotice)$('status').textContent=''}
 let hasDocument=false,source='', original='', name='', saved='', trusted=false, session='', attr='', pending=null, selected=null, ready=false, loadEpoch=0, rendered=null, baseNotice='', readyMessage='';
  let directEdit=null,rangeFormat=null,restoreFormatRange=null,rangeColorComposing=false;
  // Interaction state is preview-only; independent of page visibility and source.
@@ -3198,6 +3200,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
  function syncImagePlacementButton(){
    const spaceControlsBlocked=imagePlacementBlocked()||!!imagePlacement||imageReadInProgress()||!!directEdit;
    const showing=showSpaces&&!trusted&&!referencePreview;
+    if(!showing)clearSpaceCountNotice();
    $('spaceShowToggle').disabled=spaceControlsBlocked;
    $('spaceShowToggle').setAttribute('aria-pressed',String(showing));
    $('spaceSelectNext').hidden=!showing;
@@ -3676,9 +3679,9 @@ function validScrollSnapshot(v){
    if(count!==null)send('space-count',{count});
   }
  }
- function pickVisibleSpace(e){
+ function pickVisibleSpace(e,container=null){
   if(!spaceMarksEnabled||trustedPreview||referencePreview||mode!=='edit'||placement||resizeDrag||e.button!==0)return false;
-  const hits=visibleSpaces().filter(({id,el,rect:r})=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom&&unique(id)===el);
+  const hits=visibleSpaces().filter(({id,el,rect:r})=>(!container||container.contains(el))&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom&&unique(id)===el);
   if(!hits.length)return false;
   const current=hits.findIndex(({el})=>el===targets.sel);
   return reportSelection(hits[(current+1)%hits.length].el);
@@ -4328,8 +4331,11 @@ SOFTWARE.
  document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
  let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics();placeMarks()})});
   function pickClick(e,hit=hitFragment(e)){
-   // Normal editable content wins; transparent markers never intercept clicks.
-   if(hit?reportSelection(hit.el,undefined,false,hit.index):reportSelection(e.target))return;
+   // Real text and foreground objects win. A container's own background
+   // must not hide its descendant spaces, which have pointer-events:none.
+   if(hit&&reportSelection(hit.el,undefined,false,hit.index))return;
+   if(!hit&&kinds.get(e.target.getAttribute?.(attribute))==='box'&&pickVisibleSpace(e,e.target))return;
+   if(!hit&&reportSelection(e.target))return;
    if(pickVisibleSpace(e))return;
    send('unselected',{table:!!e.target.closest?.('table')});
   }
@@ -5621,7 +5627,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    if(d.kind==='highlight'){
     // The host sends highlights only for a ready preview. Never add editing
     // overlays to a candidate whose layout is still being verified.
-    spaceMarksEnabled=!trustedPreview&&!referencePreview&&d.showSpaces===true;
+    const nextSpaceMarks=!trustedPreview&&!referencePreview&&d.showSpaces===true;
+    if(nextSpaceMarks!==spaceMarksEnabled)lastSpaceCount=null;
+    spaceMarksEnabled=nextSpaceMarks;
     const el=typeof d.id==='string'?originals.get(d.id):null;
     if(resizeDrag&&el!==resizeDrag.geometry.element)finishResize();
     targets.sel=el&&unique(d.id)===el?(Number.isInteger(d.node)?fragmentNode(el,d.node):el):null;
@@ -6078,7 +6086,8 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    if(['selected','unselected','parent-unavailable'].includes(d.kind)&&(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision)))return;
   if(ready&&!pending){
    if(d.kind==='space-count'&&!trusted&&showSpaces&&d.revision===pageRevision&&!editingBlocked()&&Number.isSafeInteger(d.count)&&d.count>=0){
-     if(spaceCountNotice){spaceCountNotice=false;if(!d.count)$('status').textContent='表示範囲内に空白がありません。'}
+     if(d.count===0)$('status').textContent=spaceCountNotice;
+     else clearSpaceCountNotice();
      return;
     }
     if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='プレビューの表示範囲内に選択できるスペースがありません。';return}
@@ -6428,7 +6437,7 @@ function setStartupView(editing){
 function acceptInput(s,inputName){
  const first=!hasDocument;
  hasDocument=true;
- showSpaces=false;spaceCountNotice=false;
+ showSpaces=false;
  editHistory.clear();pageState=null;source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;
  try{render()}catch(err){
   if(first){
@@ -7203,7 +7212,7 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
   };
   $('spaceShowToggle').onclick=()=>{
    if($('spaceShowToggle').disabled)return;
-   showSpaces=!showSpaces;spaceCountNotice=showSpaces;
+   showSpaces=!showSpaces;
    syncImagePlacementButton();syncHighlight();
   };
   $('spaceSelectNext').onclick=()=>{
