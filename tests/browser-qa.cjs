@@ -9666,9 +9666,124 @@ test('182 子要素の文字欠け・ページ境界・重なりを拒否し数�
   assert.equal((await moveBounds(box))[3],before[3]);
 });
 
+test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=>{
+  const raw=html('<style>td,th{min-width:80px;height:36px}</style><table id="cells"><tr><th id="a">一</th><th id="b"></th></tr><tr><td id="c">三</td><td id="d">四</td></tr><tr><td id="e"><b>複雑</b></td><td>六</td></tr></table><p id="other">別の文章</p>');
+  await loadPayload(page,'cell-tab.html',raw);
+  const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue'),empty=field(page,'tableValue');
+  const focus=async el=>until(async()=>assert.equal(await el.evaluate(node=>document.activeElement===node),true));
+  const direct=async value=>until(async()=>{
+    assert.equal(await dialog.isVisible(),true);
+    assert.equal(await input.inputValue(),value);
+    assert.equal(await input.evaluate(node=>document.activeElement===node),true);
+  });
+  await doubleClickText(page,'#a');await direct('一');
+  // Passing through an unchanged empty cell and back must be history-free.
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});await focus(empty);
+  await empty.press('Shift+Tab');await direct('一');await history(page,0,0);
+  assert.equal(await source(page),raw);
+  await input.fill('第一 <&>');
+  await input.dispatchEvent('compositionstart');
+  await input.press('Tab');
+  assert.equal(await dialog.isVisible(),true);assert.equal(await source(page),raw);
+  await input.dispatchEvent('compositionend');
+  await input.press('Tab');
+  await dialog.waitFor({state:'hidden'});await focus(empty);
+  await history(page,1,0);
+  assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
+  await empty.fill('第二');
+  await empty.dispatchEvent('compositionstart');await empty.press('Tab');
+  assert.equal(await empty.inputValue(),'第二');
+  assert.deepEqual(await page.evaluate(()=>{const h=editHistory.state();return [h.undo,h.redo]}),[1,0]);
+  assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
+  await empty.dispatchEvent('compositionend');await empty.press('Tab');
+  await direct('三');await history(page,2,0);
+  const changed=raw.replace('>一<','>第一 &lt;&amp;&gt;<').replace('id="b"></th>','id="b">第二</th>');
+  assert.equal(await source(page),changed);
+  // Unchanged navigation does not create a history entry.
+  await input.press('Shift+Tab');await direct('第二');await history(page,2,0);
+  await input.press('Shift+Tab');await direct('第一 <&>');await history(page,2,0);
+  // A rejected edit never advances or loses the draft.
+  await input.fill('');await input.press('Tab');
+  await until(async()=>assert.match(await field(page,'directTextError').innerText(),/空の文章/));
+  assert.equal(await input.inputValue(),'');assert.equal(await dialog.isVisible(),true);
+  assert.equal(await source(page),changed);
+  await input.fill('第一 <&>');await input.press('Shift+Tab');
+  await dialog.waitFor({state:'hidden'});await status(page,'status',/表の端/);await history(page,2,0);
+  await doubleClickText(page,'#d');await direct('四');
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});await status(page,'status',/対応していません/);
+  await history(page,2,0);assert.equal(await source(page),changed);
+  await click(page,'undo');await ready(page);assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
+  await click(page,'redo');await ready(page);assert.equal(await source(page),changed);
+  assert.equal((await download(page,'cell-tab_編集済.html')).toString(),changed);
+  // Normal paragraph Tab remains native dialog focus navigation, not table commit.
+  await doubleClickText(page,'#other');await direct('別の文章');await input.press('Tab');
+  assert.equal(await dialog.isVisible(),true);assert.equal(await source(page),changed);
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await history(page,2,0);
+
+  // A cell may intersect the viewport but be entirely clipped by an ancestor.
+  const clipped=html('<style>body{margin:0}#clip{width:120px;overflow:clip}table{border-collapse:collapse;table-layout:fixed;width:240px}td{padding:0;height:36px;text-align:left}</style><div id="clip"><table><tr><td id="visible">見える</td><td id="clipped">見えない</td></tr></table></div>');
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'cell-clip.html',clipped)]);
+  await doubleClickText(page,'#visible');await direct('見える');
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});
+  await status(page,'status',/安全に照合できない/);
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await source(page),clipped);await history(page,0,0);
+  // An empty cell behind the same clip must not receive the inspector focus.
+  const clippedEmpty=clipped.replace('>見えない</td>','></td>');
+  await loadPayload(page,'cell-clip-empty.html',clippedEmpty);
+  await doubleClickText(page,'#visible');await direct('見える');
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});
+  await status(page,'status',/安全に照合できない/);
+  assert.equal(await empty.isVisible(),false);
+  assert.equal(await source(page),clippedEmpty);await history(page,0,0);
+  // A genuinely scrollable table must remain navigable.
+  const scrollable=clipped.replace('overflow:clip','overflow:auto');
+  await loadPayload(page,'cell-scroll.html',scrollable);
+  await doubleClickText(page,'#visible');await direct('見える');
+  await input.press('Tab');await direct('見えない');
+  assert.ok(await preview(page).locator('#clip').evaluate(el=>el.scrollLeft)>0);
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await history(page,0,0);assert.equal(await source(page),scrollable);
+
+  // Hold the single token-bound reply, then select the SAME destination
+  // by a new user action. Replaying stale and duplicate replies must do nothing.
+  const race=html('<style>td{min-width:100px;height:36px}</style><table><tr><td id="first">元のセル</td><td id="next">隣のセル</td></tr></table>');
+  await loadPayload(page,'cell-race.html',race);
+  await page.evaluate(()=>{window.qaHoldCellReply=true});
+  await doubleClickText(page,'#first');await direct('元のセル');
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>window.qaCellReplies.length===1);
+  // Prove the reply was held before the application could consume it.
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await page.evaluate(()=>selected?.old),'元のセル');
+  assert.equal(await page.evaluate(()=>cellEditRequest?.token===window.qaCellReplies[0].data.cellToken),true);
+  await pick(page,'#next','隣のセル');
+  assert.equal(await page.evaluate(()=>cellEditRequest===null),true);
+  await page.evaluate(()=>{window.dispatchEvent(window.qaCellReplies[0]);window.dispatchEvent(window.qaCellReplies[0])});
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await source(page),race);await history(page,0,0);
+  // A current reply is accepted exactly once.
+  await doubleClickText(page,'#first');await direct('元のセル');
+  await page.evaluate(()=>{window.qaHoldCellReply=true});
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>window.qaCellReplies.length===2);
+  assert.equal(await dialog.isVisible(),false);
+  // An old token must not consume or invalidate the current request.
+  await page.evaluate(()=>window.dispatchEvent(window.qaCellReplies[0]));
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await page.evaluate(()=>cellEditRequest?.token===window.qaCellReplies[1].data.cellToken),true);
+  await page.evaluate(()=>window.dispatchEvent(window.qaCellReplies[1]));
+  await direct('隣のセル');
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await page.evaluate(()=>{window.dispatchEvent(window.qaCellReplies[1]);window.dispatchEvent(window.qaCellReplies[0])});
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await source(page),race);await history(page,0,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
@@ -9741,6 +9856,17 @@ async function runCases(queue) {
               e.data?.key!==session||e.data?.kind!=='patched'||!pending?.direct||e.data.seq!==pending.seq)return;
             window.qaDirectReplies.push(new MessageEvent('message',{data:e.data,source:e.source,origin:e.origin}));
             window.qaDropDirectResponse=false;window.qaDroppedDirectResponse=true;e.stopImmediatePropagation();
+          },true);
+        });
+        // Register before product JS, as with cases 94, 127 and 133.
+        // Adding a listener during the test is too late for window message events.
+        if(name.startsWith('183 '))await page.addInitScript(()=>{
+          window.qaCellReplies=[];
+          window.addEventListener('message',e=>{
+            if(!window.qaHoldCellReply||e.source!==document.getElementById('preview')?.contentWindow||
+              e.data?.kind!=='cell-edit-selected'||e.data.key!==session||e.data.cellToken!==cellEditRequest?.token)return;
+            window.qaCellReplies.push(new MessageEvent('message',{data:e.data,source:e.source,origin:e.origin}));
+            window.qaHoldCellReply=false;e.stopImmediatePropagation();
           },true);
         });
         await page.goto(pathToFileURL(app).href, { timeout: 15000 });
