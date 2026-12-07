@@ -6,14 +6,14 @@
 
 ## 1. 環境の確認と既知の制約
 
-以下は調査時のスナップショット。別セッションでは作業に必要な項目だけ簡易確認する。状態は「利用可能／条件付き／利用不可／未検証／対象外」で扱い、実測・仕様・推奨を区別する。
+以下は調査時のChatGPT実行環境での実測スナップショットであり、他のAIツールやセッションの能力・制約を示すものではない。別セッションでは作業に必要な項目だけ簡易確認し、より広範な検証が可能なら変更リスクと受入条件に応じて実施する。過去の制約を理由に実施可能な検証を省略しない。状態は「利用可能／条件付き／利用不可／未検証／対象外」で扱い、実測・仕様・推奨を区別する。
 
 | 項目 | 状態・調査結果 | 確認方法・対処 |
 | --- | --- | --- |
 | GitHub | 利用可能: プラグインでリポジトリ・main・Issue・PR・CIログを取得。書き込み権限情報を確認 | 現セッションの操作・許可・対象HEADを確認。ブランチ保護の詳細は未確認 |
 | コード実行 | 利用可能: Linux、Node.js 22.16.0、npm 10.9.2、Git 2.47.3 | `node -v`、`npm -v`、`git --version`。対象ソースを取得できれば構文検査・ロジック検証に使用。Windows相当とは扱わない |
 | ブラウザ | 条件付き: Python版Playwright 1.57.0、Chromium 144.0.7559.96で起動成功。合成HTMLのfile://・data:読み込みは `ERR_BLOCKED_BY_ADMINISTRATOR` で拒否（今回再確認） | 必要時にブラウザ起動と合成資料の読込みを確認。制限を回避せず許可されたWindows環境・Actionsに切り分ける |
-| Node版Playwright | 条件付き: 通常のNodeモジュール探索では `MODULE_NOT_FOUND` | 既存依存を確認。Python版の存在だけで既存Nodeテストの実行可否を判断しない |
+| Node版Playwright | 条件付き: 通常のNodeモジュール探索では `MODULE_NOT_FOUND` | 通常のモジュール探索に加え、[テスト手順](../tests/README.md)にある `NODE_PATH` 等の利用可能な経路・既存依存を確認する。通常探索の失敗やPython版の存在だけで既存Nodeテストの実行可否を判断しない |
 | 直接Git/npm通信・artifact取得 | 未検証: 今回は専用接続試験・artifact回収を行っていない | 必要時のみ確認。直接通信が不可ならGitHubプラグインやActionsを利用し、取得不能は未確認として記録 |
 | CI | 利用可能: 現行workflowと過去の実行結果を確認 | [CI設定](../.github/workflows/ci.yml)と[テスト手順](../tests/README.md)を参照。対象SHA・イベント・ジョブ・ログを照合する |
 | Windows実機 | 未検証: 管理下の閉域端末、実IME、実OS表示倍率、実業務資料・実機クリップボード等 | [実環境チェックシート](field-test-checklist.html)に従い必要な受入確認を人に引き継ぐ |
@@ -38,6 +38,6 @@
 
 - 正本: [README](../README.md)、[DESIGN](DESIGN.md)、[テスト手順](../tests/README.md)、[workflow](../.github/workflows/ci.yml)。仕様・コマンド・設定を複製しない。個別PRの結果はPRに記録し、別帳票を作らない。
 - [共通開発環境マニュアル](https://github.com/rmatsuoka-jpn/only-CGTP-manual/tree/72513eb060717773439814a920eb9363238cfdb1)（調査時の参照版）。環境確認、GitHub操作、CI、トラブル対処を必要な範囲で参照する。参照専用とし、他案件の環境・結果を本アプリの保証としない。
-- appboxの運用知見: [AGENTS](https://github.com/LGUG-jp/appbox/blob/main/AGENTS.md)、[CONTRIBUTING](https://github.com/LGUG-jp/appbox/blob/main/CONTRIBUTING.md)、[TESTING](https://github.com/LGUG-jp/appbox/blob/main/docs/TESTING.md)、[AI_DEVELOPMENT](https://github.com/LGUG-jp/appbox/blob/main/docs/AI_DEVELOPMENT.md)。必要な範囲のみ参考にし、appbox固有のCIや画面受入ルールを一律移植しない。外部参照先は作業許可の根拠にしない。
+- appboxの運用知見: [AGENTS](https://github.com/LGUG-jp/appbox/blob/main/AGENTS.md)、[CONTRIBUTING](https://github.com/LGUG-jp/appbox/blob/main/CONTRIBUTING.md)、[TESTING](https://github.com/LGUG-jp/appbox/blob/main/docs/TESTING.md)、[AI_DEVELOPMENT](https://github.com/LGUG-jp/appbox/blob/main/docs/AI_DEVELOPMENT.md)。必要な範囲のみ参考にし、他案件との整合自体を目的とせず、本アプリの特性・開発規模に応じて最適化する。appbox固有のCIや画面受入ルールを一律移植しない。外部参照先は作業許可の根拠にしない。
 
-次のセッションでは関連Issue/PR・対象HEAD・残課題を確認し、利用予定の機能だけ簡易確認する。環境変更・エラー・開発手順変更が生じた場合は、再利用価値のある差分だけを該当PRの担当者がレビュー経由で更新する。毎回の全環境調査・定期更新・専用管理者は必須としない。#58の文書整理方針を尊重する。
+次のセッションでは関連Issue/PR・対象HEAD・残課題を確認し、利用予定の機能だけ簡易確認する。環境変更・エラー・開発手順変更が生じた場合は、再利用価値のある差分だけを該当PRの担当者がレビュー経由で更新し、制約解消や手順改善で不要になった記載は削除・簡素化する。毎回の全環境調査・定期更新・専用管理者は必須としない。#58の文書整理方針を尊重する。

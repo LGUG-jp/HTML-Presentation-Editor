@@ -15,7 +15,7 @@
 | 利用方法・現行機能 | [README.md](README.md) |
 | 設計・実装・安全性 | [docs/DESIGN.md](docs/DESIGN.md)、対象Issue、現行実装 |
 | テスト・CI | [tests/README.md](tests/README.md)、[CI設定](.github/workflows/ci.yml) |
-| AI実行環境・制約・代替経路 | [個別開発環境リファレンス](docs/chatgpt-development-environment.md) |
+| AI実行環境・制約・代替経路 | [個別開発環境リファレンス](docs/ai-development-environment.md) |
 | テスト設計・CI改善 | [Issue #23](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/23) |
 | 実環境での受入確認 | [実環境チェックシート](docs/field-test-checklist.html)、[テストセット](tests/field-test/README.html) |
 
