@@ -691,7 +691,8 @@ SOFTWARE.
   <button id="spaceFlowPick" type="button" title="選択した段落の直後に空白を追加（ドラッグで寸法指定）" aria-pressed="false" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-space-flow"/></svg>段落の後に空白</button>
  </div>
  <div class="zoom" role="group" aria-label="表示倍率"><button id="zoomOut" class="icon sm" title="縮小" aria-label="縮小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><select id="zoomLevel" aria-label="表示倍率" title="表示倍率"><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button id="zoomIn" class="icon sm" title="拡大" aria-label="拡大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="zoomFit" class="icon sm" title="資料の幅に合わせる" aria-label="資料の幅に合わせる"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
- <button id="spaceSelectNext" type="button" title="プレビューに見えているスペースを順番に選択（重複していても選択可能）" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">次のスペース</span></button>
+ <button id="spaceShowToggle" type="button" title="プレビューの空白を表示・非表示（資料のJS停止中）" aria-pressed="false" disabled><svg class="ic" aria-hidden="true"><use href="#i-space"/></svg><span class="toolbarLabel">空白を表示</span></button>
+ <button id="spaceSelectNext" class="icon" type="button" title="表示中の空白を順に選択（重複時やキーボード操作用）" aria-label="空白を順に選択" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button>
  <button id="fullscreenOpen" class="ghost" type="button" aria-controls="stageWrap" title="全画面プレビューで資料の見た目を確認（参考表示）"><svg class="ic" aria-hidden="true"><use href="#i-fullscreen"/></svg><span class="toolbarLabel">全画面プレビュー</span></button>
 </div>
 <main inert>
@@ -910,7 +911,7 @@ SOFTWARE.
    <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
-   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［次のスペース］で既存の空白を順に選択し、大きさを調整したり削除したりできます。</li></ul>
+   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［空白を表示］をオンにすると既存の空白が点線で表示されます。空白をクリックすると編集でき、文章・画像等が重なる場合やキーボード操作では隣の［空白を順に選択］を利用できます。オフにすると空白の一覧表示を隠します。選択済みの編集枠は維持します。</li></ul>
   </section>
   <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
    <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>スライド一覧と編集パネルの矢印ボタンで、それぞれ独立して折りたたみ・展開できます。折りたたんだ側の端に展開ボタンが残り、編集中の選択や未反映の入力は保持されます。狭い画面では編集パネルの操作ボタンは下部に表示されます。</li><li>表ではセルの文章や表全体のサイズが先に表示されます。罫線は［罫線］から変更します。行・列の追加や削除は、プレビューでセルを選び［行・列の操作］を開きます。未反映の入力があると設定欄が開いたままになり、パネル上部に［未反映］が表示されます。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
@@ -972,6 +973,17 @@ function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）
 }
 const editSizeError='変更後のHTMLが'+maxLabel+'を超えるため中止しました。';
 document.querySelector('.file').title='編集中の資料。自己完結型のUTF-8 HTML（'+maxLabel+'まで）。信頼できる資料だけを開いてください。';
+let showSpaces=false,deferredSpaceCount=null;
+ const spaceCountNotice='表示範囲内に空白がありません。';
+ function clearSpaceCountNotice(){if($('status').textContent===spaceCountNotice)$('status').textContent=''}
+ function applySpaceCount(count){if(count===0)$('status').textContent=spaceCountNotice;else clearSpaceCountNotice()}
+ function flushSpaceCount(){
+  const notice=deferredSpaceCount;
+  if(!notice)return;
+  if(notice.session!==session||notice.revision!==pageRevision||!showSpaces||trusted||referencePreview){deferredSpaceCount=null;return}
+  if(!ready||pending||editingBlocked())return;
+  deferredSpaceCount=null;applySpaceCount(notice.count);
+ }
 let hasDocument=false,source='', original='', name='', saved='', trusted=false, session='', attr='', pending=null, selected=null, ready=false, loadEpoch=0, rendered=null, baseNotice='', readyMessage='';
  let directEdit=null,rangeFormat=null,restoreFormatRange=null,rangeColorComposing=false;
  // Interaction state is preview-only; independent of page visibility and source.
@@ -2973,8 +2985,8 @@ function patchDesign(s,index,oldText,pairs){
  }catch(err){$('spaceStatus').textContent=err.message}
 }
 function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragraphIndex)}
- function insertionBlocked(){
-  return !ready||!!pending||editingBlocked()||rendered!==source||draftDirty()||codeComposing||tableComposing;
+ function insertionBlocked(displayOnly=false){
+  return !ready||!!pending||editingBlocked()||rendered!==source||(!displayOnly&&draftDirty())||codeComposing||tableComposing;
  }
  function imageInsertBlocked(){
   return !imageInsertScope()||insertionBlocked();
@@ -3190,11 +3202,22 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
  }
  const placementPrompt='画像を置く範囲をスライド上でドラッグしてください。Escで取消。';
  const placementRetry='スライド内で画像を置く範囲をドラッグしてください。Escで取消。';
- function imagePlacementBlocked(){
-  return trusted||!!imageReading||!!resizeLoading||document.hidden||insertionBlocked()||!!document.querySelector('dialog[open]');
+ function imagePlacementBlocked(displayOnly=false){
+  return trusted||!!imageReading||!!resizeLoading||document.hidden||insertionBlocked(displayOnly)||!!document.querySelector('dialog[open]');
  }
  function syncImagePlacementButton(){
-   $('spaceSelectNext').disabled=imagePlacementBlocked()||!!imagePlacement||imageReadInProgress()||!!directEdit;
+   const spaceInteractionBlocked=!!imagePlacement||imageReadInProgress()||!!directEdit;
+   const spaceControlsBlocked=imagePlacementBlocked()||spaceInteractionBlocked;
+   const showing=showSpaces&&!trusted&&!referencePreview;
+    if(!showing){deferredSpaceCount=null;clearSpaceCountNotice()}
+   else flushSpaceCount();
+   // Showing markers is display-only: do not discard or block uncommitted inputs.
+   // Sequential selection still uses the full draft guard below.
+   $('spaceShowToggle').disabled=imagePlacementBlocked(true)||spaceInteractionBlocked;
+   $('spaceShowToggle').setAttribute('aria-pressed',String(showSpaces));
+   $('spaceShowToggle').title=showSpaces&&!showing?'空白表示はON（資料のJS実行・全画面表示中は一時非表示）':'プレビューの空白を表示・非表示（資料のJS停止中）';
+   $('spaceSelectNext').hidden=!showing;
+   $('spaceSelectNext').disabled=!showing||spaceControlsBlocked;
   for(const [id,kind,mode] of [['imagePlacementPick','image',null],['textPlacementPick','text',null],
    ['spaceFlowPick','space','flow']]){
     const button=$(id),active=imagePlacement?.kind===kind&&imagePlacement.space===mode;
@@ -3614,7 +3637,7 @@ function validScrollSnapshot(v){
   const {host,label}=selLabel,cell=name!=='表',r=el.getBoundingClientRect();
   label.textContent=name;label.style.cssText='display:block;white-space:nowrap;font:600 11.5px/18px system-ui,"Segoe UI","Yu Gothic UI",sans-serif;padding:0 7px;border-radius:4px;'+(cell?'background:#fff;color:#164c9e;border:1.5px solid #1d5fc4':'background:#1d5fc4;color:#fff;border:1.5px solid #1d5fc4');
   host.style.display='block';const s=1/selZoom,h=host.offsetHeight*s;host.style.transform='scale('+s+')';host.style.left=(r.left-2)+'px';host.style.top=Math.max(0,r.top-4-h)+'px'}
- let spaceOverlay=null,spaceMarksEnabled=false;const spaceMarks=new Map(),spaceIds=candidates.filter(([,kind])=>kind==='space').map(([id])=>id);
+ let spaceOverlay=null,spaceMarksEnabled=false,lastSpaceCount=null;const spaceMarks=new Map(),spaceIds=candidates.filter(([,kind])=>kind==='space').map(([id])=>id);
  function visibleSpaceRect(el,canvases){
   if(!el||!pageVisible(el.parentElement))return null;
   const root=placementRootOf(el.parentElement);
@@ -3627,14 +3650,19 @@ function validScrollSnapshot(v){
    r.left<canvas.left-epsilon||r.top<canvas.top-epsilon||r.right>canvas.right+epsilon||r.bottom>canvas.bottom+epsilon)return null;
   return r;
  }
+ function visibleSpaces(){
+  const canvases=new Map(),items=[];
+  for(const id of spaceIds){
+   const el=originals.get(id),rect=visibleSpaceRect(el,canvases);
+   if(rect)items.push({id,el,rect});
+  }
+  return items;
+ }
  function placeSpaceMarks(){
-  if(trustedPreview||!spaceIds.length)return;
-  const enabled=spaceMarksEnabled&&mode==='edit'&&!placement,visible=new Set();
+  if(trustedPreview)return;
+  const enabled=spaceMarksEnabled&&mode==='edit'&&!referencePreview&&!placement,visible=new Set();
   if(enabled){
-   const canvases=new Map();
-   for(const id of spaceIds){
-    const r=visibleSpaceRect(originals.get(id),canvases);
-    if(!r)continue;
+   for(const {id,rect:r} of visibleSpaces()){
     visible.add(id);
     let mark=spaceMarks.get(id);
     if(!mark){
@@ -3657,6 +3685,19 @@ function validScrollSnapshot(v){
    }
   }
   for(const [id,mark] of spaceMarks)if(!visible.has(id)){mark.remove();spaceMarks.delete(id)}
+  if(!spaceMarks.size&&spaceOverlay){spaceOverlay.remove();spaceOverlay=null}
+  const count=enabled?visible.size:null;
+  if(count!==lastSpaceCount){
+   lastSpaceCount=count;
+   if(count!==null)send('space-count',{count});
+  }
+ }
+ function pickVisibleSpace(e,container=null){
+  if(!spaceMarksEnabled||trustedPreview||referencePreview||mode!=='edit'||placement||resizeDrag||e.button!==0)return false;
+  const hits=visibleSpaces().filter(({id,el,rect:r})=>(!container||container.contains(el))&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom&&unique(id)===el);
+  if(!hits.length)return false;
+  const current=hits.findIndex(({el})=>el===targets.sel);
+  return reportSelection(hits[(current+1)%hits.length].el);
  }
 let insertionTarget=null,lastGuide='';
  function placeInsertionGuide(){
@@ -4302,7 +4343,19 @@ SOFTWARE.
   document.addEventListener('mousemove',hoverTarget,true);
  document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
  let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics();placeMarks()})});
-  function pickClick(e,hit=hitFragment(e)){if(!(hit?reportSelection(hit.el,undefined,false,hit.index):reportSelection(e.target)))send('unselected',{table:!!e.target.closest?.('table')})}
+  function pickClick(e,hit=hitFragment(e)){
+   // Real text and foreground objects win. A container's own background
+   // must not hide its descendant spaces, which have pointer-events:none.
+   const kind=kinds.get(e.target.getAttribute?.(attribute));
+   const background=!kind||['box','block','fragmentHost'].includes(kind);
+   const textHit=hit||background&&Array.from(e.target.childNodes??[]).some(node=>node.nodeType===3&&node.data.trim()&&textRectAt(node,e));
+   const foreground=!background||textHit||e.target.closest?.('img,svg,canvas,video,table,button,a,input,textarea,select');
+   if(hit&&reportSelection(hit.el,undefined,false,hit.index))return;
+   if(!foreground&&kind==='box'&&pickVisibleSpace(e,e.target))return;
+   if(!hit&&reportSelection(e.target))return;
+   if(!foreground&&pickVisibleSpace(e,kind==='box'?e.target:null))return;
+   send('unselected',{table:!!e.target.closest?.('table')});
+  }
   // Read the native drag selection without making the slide editable. The
   // highlight stays visible across focus changes without adding elements.
   let formatPointer=null,skipFormatClick=false,pickedFormat=null,formatToken=0,formatSheet=null;
@@ -4781,7 +4834,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     const root=parent.closest('['+pageAttribute+']')??parent.closest('.slide,.page')??document.body;
     const needsParagraph=!space||!space.delete&&!resizing;
     if(!pageVisible(root)||needsParagraph&&paragraph?.localName!=='p')return {error:'layout'};
-    if(space&&(parent!==root||root!==placementRootOf(parent)||!['block','flow-root'].includes(getComputedStyle(parent).display)||
+    // A flow space may likewise be nested in a container inside the slide;
+    // the layout comparison below covers the whole root either way.
+    if(space&&(root!==placementRootOf(parent)||!['block','flow-root'].includes(getComputedStyle(parent).display)||
      getComputedStyle(parent).columnCount!=='auto'||!verifiedSpaceBox(element,space)||
      needsParagraph&&(!['static','relative'].includes(getComputedStyle(paragraph).position)||getComputedStyle(paragraph).cssFloat!=='none')))return {error:'layout'};
     const epsilon=1/32;
@@ -5067,11 +5122,20 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    }
    function absolutePlacementError(element,spec,space=null){
     const moving=spec.move,resizingText=spec.textResize,changing=moving||resizingText,root=changing?placementRootOf(element):element.parentElement;
-    if(!root||root!==placementRootOf(root))return space?'placement-root':'placement';
+    // An existing space may be nested in a positioned container inside the
+    // slide. Its style coordinates are relative to that parent, which must
+    // be the offset parent (checked below); the canvas, containment and
+    // whole-document before/after comparisons still verify the change.
+    if(!root||(space?!placementRootOf(root):root!==placementRootOf(root)))return space?'placement-root':'placement';
     if(!changing&&!space&&!spec.text)finishImageSizeTransitions(element);
     const canvas=placementCanvas(root),rect=element.getBoundingClientRect(),css=getComputedStyle(element),epsilon=1/32;
     const near=(a,b)=>Math.abs(a-b)<=epsilon;
     if(!canvas||element.offsetParent!==root||css.position!=='absolute'||!placementContains(canvas,rect))return space?'placement-box':'placement';
+    // The nested parent may be larger than the slide itself. The space must
+    // also stay inside the slide root's canvas: growing past the slide edge
+    // inside an oversized container moves nothing else, so the before/after
+    // comparison below cannot prove the boundary on its own.
+    if(space&&!placementContains(placementCanvas(placementRootOf(root)),rect))return 'placement-box';
     if(!changing){
       // Check both the frame and the content. Author CSS can override either.
      if(!near(rect.left-canvas.x,spec.left)||!near(rect.top-canvas.y,spec.top)||
@@ -5488,7 +5552,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   function showPreviewPage(d){
    if(trustedPreview||typeof d.seq!=='string'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
    const previous=activeIndex;
-   revision=d.revision;
+   revision=d.revision;lastSpaceCount=null;
    const ok=d.restore?[...new Set([d.index,d.fallback,pageConfig?.initial])].some(displayPage):displayPage(d.index);
    if(d.restore&&!ok&&activeRule){activeRule.selectorText=activeSelector;activeRule=null;activeIndex=null}
    if(!d.restore||activeIndex!==previous){
@@ -5563,14 +5627,10 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      previewRangeFormat(d);return;
     }
     if(d.kind==='space-select-next'){
-     if(trustedPreview||placement||resizeDrag||d.revision!==revision)return;
-     const canvases=new Map();
-     const items=spaceIds.filter(id=>{
-      const el=originals.get(id);
-      return visibleSpaceRect(el,canvases)&&unique(id)===el;
-     });
+     if(trustedPreview||referencePreview||mode!=='edit'||!spaceMarksEnabled||placement||resizeDrag||d.revision!==revision)return;
+     const items=visibleSpaces().filter(({id,el})=>unique(id)===el);
      if(!items.length){send('space-selection-empty');return}
-     reportSelection(originals.get(items[(items.indexOf(d.id)+1)%items.length]));
+     reportSelection(items[(items.findIndex(({id})=>id===d.id)+1)%items.length].el);
      return;
     }
     if(d.kind==='resize-config'){configureResize(d);return}
@@ -5595,7 +5655,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    if(d.kind==='highlight'){
     // The host sends highlights only for a ready preview. Never add editing
     // overlays to a candidate whose layout is still being verified.
-    spaceMarksEnabled=true;
+    const nextSpaceMarks=!trustedPreview&&!referencePreview&&d.showSpaces===true;
+    if(nextSpaceMarks!==spaceMarksEnabled)lastSpaceCount=null;
+    spaceMarksEnabled=nextSpaceMarks;
     const el=typeof d.id==='string'?originals.get(d.id):null;
     if(resizeDrag&&el!==resizeDrag.geometry.element)finishResize();
     targets.sel=el&&unique(d.id)===el?(Number.isInteger(d.node)?fragmentNode(el,d.node):el):null;
@@ -5789,7 +5851,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    if(pageWanted===null)pageState=null;
   position=validScrollSnapshot(position)&&(!previousPage||pageWanted!==null)?position:null;
    const tableMarkup=tableIndex===null?null:tableIndex==='body'?doc.body.outerHTML:elements[tableIndex].outerHTML;
-  session=nextSession;attr=nextAttribute;baseNotice=notice;ready=false;previewScroll=position;
+  session=nextSession;attr=nextAttribute;baseNotice=notice;ready=false;previewScroll=position;deferredSpaceCount=null;
   readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
    if(!trusted&&previousPage&&pageWanted===null)readyMessage+=' ページ構造が変わったため初期表示に戻しました。';
   const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
@@ -6050,8 +6112,15 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
     $('status').textContent=interactionMode==='operate'?'資料操作中。編集するには［編集］へ切り替えてください。':'文章をクリックしてください。';refresh();return;
    }
    if(['selected','unselected','parent-unavailable'].includes(d.kind)&&(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision)))return;
+  if(d.kind==='space-count'){
+   if(ready&&!trusted&&!referencePreview&&showSpaces&&d.revision===pageRevision&&Number.isSafeInteger(d.count)&&d.count>=0){
+    // Retain the latest count until the edit/page request settles.
+    deferredSpaceCount={session,revision:d.revision,count:d.count};flushSpaceCount();
+   }
+   return;
+  }
   if(ready&&!pending){
-   if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='プレビューの表示範囲内に選択できるスペースがありません。';return}
+    if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='プレビューの表示範囲内に選択できるスペースがありません。';return}
    if(d.kind==='selected'){
     restoreFormatRange=null;cancelResize();const accepted=acceptSelection(d);syncResize();
     // Trusted edit mode suppresses the pointer events that would focus the frame.
@@ -6398,6 +6467,7 @@ function setStartupView(editing){
 function acceptInput(s,inputName){
  const first=!hasDocument;
  hasDocument=true;
+ showSpaces=false;
  editHistory.clear();pageState=null;source=original=saved=s;name=inputName;trusted=false;$('codeLive').checked=false;
  try{render()}catch(err){
   if(first){
@@ -7170,8 +7240,13 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
    if(imagePlacementBlocked()||imageReadInProgress()||!selected?.paragraphInsertAllowed)return;
    armImagePlacement(beginPlacement('space','flow'));
   };
+  $('spaceShowToggle').onclick=()=>{
+   if($('spaceShowToggle').disabled)return;
+   showSpaces=!showSpaces;
+   syncImagePlacementButton();syncHighlight();
+  };
   $('spaceSelectNext').onclick=()=>{
-   if($('spaceSelectNext').disabled||imagePlacementBlocked()||imagePlacement)return;
+   if(!showSpaces||$('spaceSelectNext').disabled||imagePlacementBlocked()||imagePlacement)return;
    frame.contentWindow.postMessage({key:session,kind:'space-select-next',id:selected?.id??null,revision:pageRevision},'*');
   };
   for(const id of ['spaceWidth','spaceHeight'])$(id).addEventListener('input',()=>{cancelCode();$('spaceStatus').textContent='';refreshEditState()});
@@ -7586,11 +7661,11 @@ function syncHighlight(){
  const marker=$('insertMarker');
  if(!ready||editingBlocked()||!frame.contentWindow){marker.hidden=true;return}
  const id=rangeFormat?null:selected?.id??null,node=rangeFormat?null:selected?.node??null;
- const insert=!rangeFormat&&!imagePlacement&&!paragraphInsertBlocked(),k=session+'|'+id+'|'+node+'|'+zoom+'|'+insert;
+ const insert=!rangeFormat&&!imagePlacement&&!paragraphInsertBlocked(),spaces=showSpaces&&!trusted,k=session+'|'+id+'|'+node+'|'+zoom+'|'+insert+'|'+spaces;
  if(k===highlighted)return;
  highlighted=k;
  marker.hidden=true;
- frame.contentWindow.postMessage({key:session,kind:'highlight',id,node,zoom,insertion:insert?k:null},'*');
+ frame.contentWindow.postMessage({key:session,kind:'highlight',id,node,zoom,showSpaces:spaces,insertion:insert?k:null},'*');
 }
 function showInsertionGuide(d){
  if(d.target!==highlighted||d.revision!==pageRevision||imagePlacement||paragraphInsertBlocked())return;
