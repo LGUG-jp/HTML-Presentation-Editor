@@ -40,7 +40,12 @@ function inspectorProxyId(id){
 async function openSelectionPath(page){
   if(!(await field(page,'selectionPath').isVisible()))await field(page,'selectionPathToggle').click();
 }
+async function showSpaceMarks(page) {
+  const toggle=field(page,'spaceShowToggle');
+  if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();
+}
 async function click(page, id) {
+  if(id==='spaceSelectNext')await showSpaceMarks(page);
   if(['directTextApply','directTextCancel'].includes(id)&&
      await field(page,'directTextDialog').isVisible()&&!(await field(page,id).isVisible())){
     return page.keyboard.press(id==='directTextApply'?'Control+Enter':'Escape');
@@ -7068,19 +7073,95 @@ test('140 スペースによる疑似要素と他スライドの外観変更を�
 });
 
 test('141 重複スペースを個別に選び、文章のクリックを妨げない', async page => {
-  const raw=html('<style>body{margin:0;width:640px;height:400px;position:relative;overflow:hidden}p{margin:0;height:30px}</style><p id="anchor">先頭の文章</p>');
+  const image='data:image/png;base64,'+(await fs.readFile(path.join(root,'tests/field-test/replacement.png'))).toString('base64');
+  const raw=html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}section{position:relative;width:640px;height:400px}p{margin:0;height:30px}#overlapImage{position:absolute;left:75px;top:35px;width:20px;height:20px}</style>'+
+    '<section id="container"><p id="anchor">先頭の文章</p><img id="overlapImage" src="'+image+'" width="20" height="20"></section>');
   const legacy = legacyAbsoluteSpace(0,0,100,60);
   await loadPayload(page,'space-overlap.html',raw.replace('</p>','</p>'+legacy+legacy));
-  const p=preview(page);
-  await click(page,'spaceSelectNext');
+  const p=preview(page),toggle=field(page,'spaceShowToggle'),marks=p.locator('hpe-space-marks span');
+  const original=await source(page);
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  assert.equal(await marks.count(),0);
+  assert.equal(await field(page,'spaceSelectNext').isHidden(),true);
+  await showSpaceMarks(page);
+  await until(async()=>assert.equal(await marks.count(),2));
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  const box=await p.locator('[data-hpe-space="1"]').first().boundingBox();
+  assert.ok(box&&box.width>0&&box.height>0);
+  // An image overlapping the transparent spaces still wins.
+  await p.locator('#overlapImage').click();
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.kind),'image'));
+  // A foreground image with an ambiguous preview ID must not select a space behind it.
+  const markerAttr=await page.evaluate(()=>attr),doc=await frame(page);
+  const imageMarker=await p.locator('#overlapImage').getAttribute(markerAttr);
+  const anchorMarker=await p.locator('#anchor').getAttribute(markerAttr);
+  await doc.evaluate(({markerAttr,imageMarker})=>document.querySelector('#anchor').setAttribute(markerAttr,imageMarker),{markerAttr,imageMarker});
+  await p.locator('#overlapImage').click();
+  await status(page,'status',/この要素は直接編集できません/);
+  assert.equal(await page.evaluate(()=>selected===null),true);
+  await doc.evaluate(({markerAttr,anchorMarker})=>document.querySelector('#anchor').setAttribute(markerAttr,anchorMarker),{markerAttr,anchorMarker});
+  // Outside the spaces, the same section background remains selectable.
+  await page.mouse.click(box.x+box.width*1.8,box.y+box.height*1.5);
+  await until(async()=>assert.deepEqual(await page.evaluate(()=>[selected?.kind,selected?.tag]),['box','section']));
+  // Inside a descendant space, the section's background no longer wins.
+  await page.mouse.click(box.x+box.width/2,box.y+box.height*0.8);
   await selectedSpace(page,2);
   await history(page,0,0);
   const first=await page.evaluate(()=>selected.id);
   await click(page,'spaceSelectNext');
   await until(async()=>assert.notEqual(await page.evaluate(()=>selected.id),first));
-  await click(page,'spaceSelectNext');
+  await field(page,'spaceSelectNext').click();
   await until(async()=>assert.equal(await page.evaluate(()=>selected.id),first));
+  await field(page,'spaceWidth').fill('125');
+  await field(page,'spaceHeight').fill('75');
+  assert.equal(await toggle.isEnabled(),true);
+  assert.equal(await field(page,'spaceSelectNext').isDisabled(),true);
+  await toggle.click();
+  await until(async()=>assert.equal(await marks.count(),0));
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  assert.equal(await field(page,'spaceSelectNext').isHidden(),true);
+  await selectedSpace(page,2);
+  assert.equal(await page.evaluate(()=>selected.id),first);
+  assert.equal(await field(page,'spaceWidth').inputValue(),'125');
+  assert.equal(await field(page,'spaceHeight').inputValue(),'75');
+  assert.deepEqual(await page.evaluate(()=>{const h=editHistory.state();return [h.undo,h.redo]}),[0,0]);
+  assert.equal(await source(page),original);
+  await toggle.click();
+  await until(async()=>assert.equal(await marks.count(),2));
+  assert.equal(await field(page,'spaceSelectNext').isDisabled(),true);
+  assert.equal(await field(page,'spaceWidth').inputValue(),'125');
+  assert.equal(await field(page,'spaceHeight').inputValue(),'75');
+  await toggle.click();
+  await until(async()=>assert.equal(await marks.count(),0));
+  assert.equal(await source(page),original);
+  assert.deepEqual(await page.evaluate(()=>{const h=editHistory.state();return [h.undo,h.redo]}),[0,0]);
+  await click(page,'spaceClear');
+  await until(async()=>assert.ok(await p.locator('hpe-mark:visible').evaluateAll(nodes=>
+    nodes.some(el=>el.style.outlineWidth==='2px'&&el.style.outlineStyle==='solid'))));
+  assert.equal(await source(page),original);
+  await history(page,0,0);
+  await showSpaceMarks(page);
   await until(async()=>assert.equal(await p.locator('hpe-space-marks span').count(),2));
+  await field(page,'zoomLevel').selectOption('0.75');
+  await until(async()=>assert.equal(await marks.count(),2));
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  await field(page,'zoomLevel').selectOption('1');
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  await until(async()=>assert.equal(await marks.count(),0));
+  await click(page,'fullscreenExit');
+  await fullscreenState(page,false);
+  await until(async()=>assert.equal(await marks.count(),2));
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  await trusted(page);
+  assert.equal(await marks.count(),0);
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(await toggle.isDisabled(),true);
+  assert.equal(await field(page,'spaceSelectNext').isHidden(),true);
+  await click(page,'safe');
+  await ready(page);
+  await until(async()=>assert.equal(await marks.count(),2));
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
   assert.equal(await p.locator('hpe-space-marks span').first().evaluate(el=>getComputedStyle(el).pointerEvents),'none');
   const label=await p.locator('hpe-space-marks span').first().boundingBox();
   await page.mouse.click(label.x+label.width/2,label.y+label.height/2);
@@ -7095,6 +7176,63 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   await click(page,'spaceDelete');
   await history(page,2,0);
   assert.equal(await source(page),raw);
+  // A flow space nested in the same container is editable too: deletion is
+  // verified against the whole slide, so the parent need not be its root.
+  const flowSpace='<div data-hpe-space="1" aria-hidden="true" style="display: block; position: static; box-sizing: border-box; margin: 0; padding: 0; border: 0; min-width: 0; min-height: 0; max-width: none; max-height: none; float: none; flex: none; overflow: hidden; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; width: 100.0000px; height: 60.0000px;"></div>';
+  const flowRaw=html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}section{position:relative;width:640px;height:400px}p{margin:0;height:30px}</style><section id="container"><p id="anchor">先頭の文章</p></section>');
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'space-flow-nested.html',flowRaw.replace('</p>','</p>'+flowSpace))]);
+  await showSpaceMarks(page);
+  await click(page,'spaceSelectNext');
+  await selectedSpace(page,1);
+  await click(page,'spaceDelete');
+  await history(page,1,0);
+  assert.equal(await source(page),flowRaw);
+  // A nested container may be larger than the slide. Resizing its space
+  // past the slide edge must still be rejected: nothing else moves, so the
+  // before/after comparison alone cannot prove the slide boundary.
+  const overflowRaw=html('<style>body{margin:0}.slide{position:relative;width:640px;height:400px}p{margin:0;height:30px}#container{position:relative;width:900px;height:500px}</style>'+
+    '<div class="slide"><p id="anchor">先頭の文章</p><section id="container"></section></div>');
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'space-overflow.html',
+    overflowRaw.replace('</section>',legacyAbsoluteSpace(500,300,100,60)+'</section>'))]);
+  await showSpaceMarks(page);
+  await click(page,'spaceSelectNext');
+  await selectedSpace(page,1);
+  await field(page,'spaceWidth').fill('120');
+  await click(page,'spaceApply');
+  await history(page,1,0);
+  const overflowResized=await source(page);
+  assert.ok(overflowResized.includes('width: 120.0000px'));
+  await field(page,'spaceWidth').fill('300');
+  await click(page,'spaceApply');
+  await status(page,'spaceStatus',/変更できません/);
+  assert.equal(await source(page),overflowResized);
+  assert.deepEqual(await page.evaluate(()=>{
+    const h=editHistory.state();
+    return [h.undo,h.redo];
+  }),[1,0]);
+  await click(page,'spaceClear');
+  await history(page,1,0);
+  assert.equal(await source(page),overflowResized);
+  await click(page,'spaceDelete');
+  await history(page,2,0);
+  assert.equal(await source(page),overflowRaw);
+  // Static page changes must preserve the setting and refresh the count without re-toggling.
+  const deck=staticDeck('<p>2枚目</p>'+legacyAbsoluteSpace(80,80,100,60),
+    '<style>.slide{display:none;width:640px;height:400px;position:relative;overflow:hidden}.slide.on{display:block}p{margin:0;height:30px}</style>');
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'space-page-switch.html',deck)]);
+  await staticPage(page,1,3);
+  await showSpaceMarks(page);
+  await status(page,'status',/表示範囲内に空白がありません。/);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  await until(async()=>{assert.equal(await marks.count(),1);assert.doesNotMatch(await field(page,'status').innerText(),/表示範囲内に空白がありません。/)});
+  assert.equal(await field(page,'spaceSelectNext').isVisible(),true);
+  await field(page,'spaceSelectNext').click();await selectedSpace(page,1);
+  await click(page,'pageNext');await staticPage(page,3,3);
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  await until(async()=>assert.equal(await marks.count(),0));
+  await status(page,'status',/表示範囲内に空白がありません。/);
+  assert.equal(await source(page),deck);await history(page,0,0);
 });
 
 async function deletionGeometry(page, selectors) {
@@ -8149,6 +8287,7 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   assert.ok(await firstSpace.evaluate(el => el.getBoundingClientRect().bottom <= 0 &&
     el.parentElement.getBoundingClientRect().bottom > 0));
   const marks = p.locator('hpe-space-marks span');
+  await showSpaceMarks(page);
   await until(async () => assert.equal(await marks.count(), 1));
   await click(page, 'spaceSelectNext');
   await status(page, 'spaceCurrent', /120 × 70 px/);
@@ -8179,13 +8318,40 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   assert.equal(await secondSpace.count(), 0);
   assert.deepEqual(await dimensions(), originalDimensions);
   const afterDelete = await source(page);
+  const noSpaces=/表示範囲内に空白がありません。/;
+  const toggle=field(page,'spaceShowToggle');
+  await scrollTo(770);
+  await until(async()=>assert.equal(await marks.count(),0));
+  await status(page,'status',noSpaces);
+  await scrollTo(600);
+  await until(async()=>{
+    assert.equal(await marks.count(),1);
+    assert.doesNotMatch(await field(page,'status').innerText(),noSpaces);
+  });
+  await scrollTo(770);
+  await status(page,'status',noSpaces);
+  await toggle.click();
+  await until(async()=>assert.doesNotMatch(await field(page,'status').innerText(),noSpaces));
+  await toggle.click();
+  await status(page,'status',noSpaces);
+  await click(page,'spaceSelectNext');
+  const selectionNotice=/表示範囲内に選択できるスペースがありません。/;
+  await status(page,'status',selectionNotice);
+  await toggle.click();
+  await status(page,'status',selectionNotice);
+  await toggle.click();
+  await status(page,'status',noSpaces);
   await click(page, 'undo');
   await history(page, 2, 1);
   assert.equal(await source(page), beforeDelete);
   assert.equal(await secondSpace.count(), 1);
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  await until(async()=>assert.equal(await marks.count(),1));
   await click(page, 'redo');
   await history(page, 3, 0);
   assert.equal(await source(page), afterDelete);
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  await until(async()=>assert.equal(await marks.count(),0));
   assert.equal(await secondSpace.count(), 0);
   await click(page, 'undo');
   await history(page, 2, 1);
@@ -8194,6 +8360,8 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   assert.equal(saved.toString(), beforeDelete);
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'flow-space-reopened.html', saved)]);
   await scrollTo(770);
+  assert.equal(await field(page,'spaceShowToggle').getAttribute('aria-pressed'),'false');
+  assert.equal(await marks.count(),0);
   await click(page, 'spaceSelectNext');
   await status(page, 'spaceCurrent', /120 × 70 px/);
   await field(page, 'spaceHeight').fill('80');
