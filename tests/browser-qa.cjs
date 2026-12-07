@@ -9874,9 +9874,107 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   assert.equal(await source(page),race);await history(page,0,0);
 });
 
+// Issue #65: source reloads preserve the work location, but must not
+// restore an unrelated nested scroller or deleted page.
+test('184 HTMLソースの手動・自動反映と履歴でスクロール・入力位置を維持する',async page=>{
+  const raw=html('<style>body{margin:0;min-width:2400px;min-height:3200px}'+
+    '.scroll{width:240px;height:120px;overflow:auto}.content{width:750px;height:650px}</style>\n'+
+    '<div style="height:600px"></div>\n<div id="scroller" class="scroll"><div class="content"><p id="edit">初期値</p></div></div>\n'+
+    Array.from({length:100},(_,i)=>'<p>確認 '+i+' '+ '長い文章'.repeat(30)+'</p>').join('\n'));
+  await loadPayload(page,'code-scroll.html',raw);
+  await openDetails(page,'codePanel');
+  await field(page,'zoomLevel').selectOption('1');
+  await settledLoad(page);
+  const code=field(page,'code');
+  const offsets=()=>frame(page).then(f=>f.evaluate(()=>[scrollX,scrollY,document.querySelector('#scroller').scrollLeft,document.querySelector('#scroller').scrollTop]));
+  const expectOffsets=expected=>until(async()=>assert.deepEqual(await offsets(),expected));
+  const f=await frame(page);
+  await f.evaluate(()=>{
+    window.scrollTo(120,650);
+    document.querySelector('#scroller').scrollTo(100,180);
+  });
+  await expectOffsets([120,650,100,180]);
+  await page.waitForFunction(()=>previewScroll?.x===120&&previewScroll?.y===650&&
+    previewScroll.items.some(item=>item.id==='scroller'&&item.x===100&&item.y===180));
+  const setDraft=async value=>{
+    await code.focus();
+    return code.evaluate((el,value)=>{
+      el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));
+      const start=value.indexOf('確認 60');
+      el.setSelectionRange(start,start+4,'backward');
+      el.scrollTop=500;el.scrollLeft=80;
+      return [el.selectionStart,el.selectionEnd,el.selectionDirection,el.scrollTop,el.scrollLeft];
+    },value);
+  };
+  const inputPosition=()=>code.evaluate(el=>[el.selectionStart,el.selectionEnd,el.selectionDirection,el.scrollTop,el.scrollLeft]);
+  const first=raw.replace('初期値','手動更新');
+  const manualPosition=await setDraft(first);
+  assert.ok(manualPosition[3]>0);
+  await click(page,'codeApply');await settledLoad(page);
+  assert.equal(await source(page),first);
+  await expectOffsets([120,650,100,180]);
+  assert.deepEqual(await inputPosition(),manualPosition);
+  await field(page,'codeLive').check();
+  let previous=first;
+  for(const value of ['自動更新','自動更新の続き']){
+    const next=first.replace('手動更新',value);
+    const livePosition=await setDraft(next);
+    await until(async()=>assert.equal(await source(page),next));
+    await settledLoad(page);
+    await expectOffsets([120,650,100,180]);
+    assert.deepEqual(await inputPosition(),livePosition);
+    assert.equal(await code.evaluate(el=>document.activeElement===el),true);
+    previous=next;
+  }
+  await field(page,'codeLive').uncheck();
+  await click(page,'undo');await settledLoad(page);
+  assert.notEqual(await source(page),previous);
+  await expectOffsets([120,650,100,180]);
+  await click(page,'redo');await settledLoad(page);
+  assert.equal(await source(page),previous);
+  await expectOffsets([120,650,100,180]);
+  // Insert another scroller at the old path. Do not transfer its offsets.
+  const shifted=previous.replace('<div id="scroller"','<div id="new" class="scroll"><div class="content">別の枠</div></div><div id="scroller"');
+  await code.fill(shifted);await click(page,'codeApply');await settledLoad(page);
+  await until(async()=>assert.deepEqual(await (await frame(page)).evaluate(()=>['new','scroller'].map(id=>{
+    const el=document.getElementById(id);return [el.scrollLeft,el.scrollTop];
+  })),[[0,0],[0,0]]));
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'code-scroll-new.html',raw)]);
+  await expectOffsets([0,0,0,0]);
+});
+
+test('185 HTMLソース反映で静的ページを維持し構造変更時は初期表示に戻す',async page=>{
+  const middle='<section class="slide"><p id="p2">2枚目</p></section>';
+  const raw=staticDeck('<p id="p2">2枚目</p>');
+  await loadPayload(page,'code-pages.html',raw);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await openDetails(page,'codePanel');
+  const code=field(page,'code'),edited=raw.replace('2枚目','2枚目・更新');
+  await code.fill(edited);await click(page,'codeApply');await settledLoad(page);
+  await staticPage(page,2,3);
+  assert.equal(await preview(page).locator('#p2').innerText(),'2枚目・更新');
+  await click(page,'undo');await settledLoad(page);await staticPage(page,2,3);
+  assert.equal(await source(page),raw);
+  await click(page,'redo');await settledLoad(page);await staticPage(page,2,3);
+  assert.equal(await source(page),edited);
+  await field(page,'codeLive').check();
+  const live=edited.replace('2枚目・更新','2枚目・自動');
+  await code.fill(live);await until(async()=>assert.equal(await source(page),live));
+  await settledLoad(page);await staticPage(page,2,3);
+  await field(page,'codeLive').uncheck();
+  const deleted=live.replace(middle.replace('2枚目','2枚目・自動'),'');
+  assert.notEqual(deleted,live);
+  await code.fill(deleted);await click(page,'codeApply');await settledLoad(page);
+  await staticPage(page,1,2);
+  assert.equal(await source(page),deleted);
+  assert.equal(await preview(page).locator('#p2').count(),0);
+  await status(page,'status',/ページ構造が変わったため初期表示/);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
