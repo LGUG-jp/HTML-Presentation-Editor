@@ -40,7 +40,12 @@ function inspectorProxyId(id){
 async function openSelectionPath(page){
   if(!(await field(page,'selectionPath').isVisible()))await field(page,'selectionPathToggle').click();
 }
+async function showSpaceMarks(page) {
+  const toggle=field(page,'spaceShowToggle');
+  if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();
+}
 async function click(page, id) {
+  if(id==='spaceSelectNext')await showSpaceMarks(page);
   if(['directTextApply','directTextCancel'].includes(id)&&
      await field(page,'directTextDialog').isVisible()&&!(await field(page,id).isVisible())){
     return page.keyboard.press(id==='directTextApply'?'Control+Enter':'Escape');
@@ -7071,8 +7076,18 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   const raw=html('<style>body{margin:0;width:640px;height:400px;position:relative;overflow:hidden}p{margin:0;height:30px}</style><p id="anchor">先頭の文章</p>');
   const legacy = legacyAbsoluteSpace(0,0,100,60);
   await loadPayload(page,'space-overlap.html',raw.replace('</p>','</p>'+legacy+legacy));
-  const p=preview(page);
-  await click(page,'spaceSelectNext');
+  const p=preview(page),toggle=field(page,'spaceShowToggle'),marks=p.locator('hpe-space-marks span');
+  const original=await source(page);
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  assert.equal(await marks.count(),0);
+  assert.equal(await field(page,'spaceSelectNext').isHidden(),true);
+  await showSpaceMarks(page);
+  await until(async()=>assert.equal(await marks.count(),2));
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  const box=await p.locator('[data-hpe-space="1"]').first().boundingBox();
+  assert.ok(box&&box.width>0&&box.height>0);
+  // Click below the paragraph, inside the overlapping empty objects.
+  await page.mouse.click(box.x+box.width/2,box.y+box.height*0.8);
   await selectedSpace(page,2);
   await history(page,0,0);
   const first=await page.evaluate(()=>selected.id);
@@ -7080,6 +7095,13 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   await until(async()=>assert.notEqual(await page.evaluate(()=>selected.id),first));
   await click(page,'spaceSelectNext');
   await until(async()=>assert.equal(await page.evaluate(()=>selected.id),first));
+  await toggle.click();
+  await until(async()=>assert.equal(await marks.count(),0));
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  assert.equal(await field(page,'spaceSelectNext').isHidden(),true);
+  assert.equal(await source(page),original);
+  await history(page,0,0);
+  await showSpaceMarks(page);
   await until(async()=>assert.equal(await p.locator('hpe-space-marks span').count(),2));
   assert.equal(await p.locator('hpe-space-marks span').first().evaluate(el=>getComputedStyle(el).pointerEvents),'none');
   const label=await p.locator('hpe-space-marks span').first().boundingBox();
@@ -8149,6 +8171,7 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   assert.ok(await firstSpace.evaluate(el => el.getBoundingClientRect().bottom <= 0 &&
     el.parentElement.getBoundingClientRect().bottom > 0));
   const marks = p.locator('hpe-space-marks span');
+  await showSpaceMarks(page);
   await until(async () => assert.equal(await marks.count(), 1));
   await click(page, 'spaceSelectNext');
   await status(page, 'spaceCurrent', /120 × 70 px/);
@@ -8194,6 +8217,8 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   assert.equal(saved.toString(), beforeDelete);
   await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'flow-space-reopened.html', saved)]);
   await scrollTo(770);
+  assert.equal(await field(page,'spaceShowToggle').getAttribute('aria-pressed'),'false');
+  assert.equal(await marks.count(),0);
   await click(page, 'spaceSelectNext');
   await status(page, 'spaceCurrent', /120 × 70 px/);
   await field(page, 'spaceHeight').fill('80');
