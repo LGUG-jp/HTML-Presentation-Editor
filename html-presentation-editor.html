@@ -12,8 +12,6 @@
  --ok:#1d7a46;--ok-weak:#e7f5ed;
  --run:#8a3d00;--run-fill:#fde7cf;--run-line:#e9b07a;
  --focus:#1d5fc4;
- /* former names kept for existing rules */
- --bg:var(--chrome);--warn:var(--pending);--warn-strong:var(--pending-fill);--warn-weak:var(--pending-weak);
  --radius:8px;--r-ctl:6px;--ctl:34px;--ctl-s:28px;--panel:clamp(288px,22vw,360px);--slides:clamp(150px,16vw,252px);--folded-panel:36px;
  --shadow-pop:0 6px 24px rgb(20 30 45 / .14),0 1px 3px rgb(20 30 45 / .08);
  color-scheme:light}
@@ -420,8 +418,6 @@ summary.sub .subHint{font-size:11px;font-weight:400;color:var(--muted)}
 #formatTooltip{position:fixed;z-index:90;width:max-content;max-width:calc(100vw - 24px);padding:8px 11px;border:1px solid #4c5867;border-radius:8px;background:#29313e;color:#fff;box-shadow:0 5px 18px rgba(0,0,0,.18);font-size:12px;line-height:1.5;overflow-wrap:anywhere;pointer-events:none}
 @media(forced-colors:active){#formatTooltip{background:Canvas;color:CanvasText;border-color:CanvasText}#basicDecorations .formatToggle button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}}
 .inspectorActions{flex-wrap:wrap}
-#inspector .deleteActions{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
-#inspector .deleteActions:not(:has(button:not([hidden]))){display:none}
 summary.sub .chev{flex:none;margin-left:auto;width:16px;height:16px;color:var(--muted);transition:transform .15s}
 details[open]>summary.sub .chev{transform:rotate(180deg)}
 .actLabel{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:12px;font-weight:700;color:var(--pending);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;visibility:hidden}
@@ -1101,7 +1097,8 @@ const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let codeTimer=null,codeComposing=false,tableComposing=false,codeGroup=null,groupCounter=0,lastCodeInput=0,codeBase=null;
  function textSelection(){return selected?.kind==='text'||selected?.kind==='fragment'}
 function codeDirty(){return codeBase!==null&&$('code').value!==normalizeText(codeBase)}
-function tableDirty(){return tableSizeDirty()||tableBorderDirty()||!!selected?.table?.empty&&$('tableValue').value!==''}
+function tableInputDirty(){return !!selected?.table?.empty&&$('tableValue').value!==''}
+function tableDirty(){return tableSizeDirty()||tableBorderDirty()||tableInputDirty()}
 function otherDraftDirty(){return codeDirty()||designDirty()||tableDirty()||tableComposing}
 function draftDirty(){return otherDraftDirty()||textBoxDirty()}
 function cancelCode(){clearTimeout(codeTimer);codeTimer=null}
@@ -7557,6 +7554,11 @@ $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('red
 
 // UI presentation layer: reflects editor state into attributes and styles only. It never changes source, history or the preview.
 const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:'見出し',h6:'見出し',p:'段落',li:'箇条書き',dt:'用語',dd:'説明',table:'表',tr:'行',td:'表のセル',th:'表の見出しセル',span:'文字',strong:'強調',b:'太字',em:'強調',i:'斜体',u:'下線',small:'小さい文字',label:'ラベル',blockquote:'引用',figcaption:'図の説明',caption:'表の題',div:'ブロック',section:'セクション',article:'記事',header:'ヘッダー',footer:'フッター',main:'本文',aside:'補足',figure:'図',img:'画像',hr:'区切り線'};
+function selectionLabel(selection){
+ if(selection.kind==='fragment')return '文章の一部分';
+ if(selection.kind==='space')return 'スペース';
+ return tagLabels[selection.tag]||'要素';
+}
  function closeSelectionPath(focus=false){
   $('selectionPath').hidden=true;$('selectionPathToggle').setAttribute('aria-expanded','false');
   if(focus&&!$('selectionPathToggle').hidden)$('selectionPathToggle').focus({preventScroll:true});
@@ -7602,25 +7604,33 @@ const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:
    path.append(button,separator);
   }
   const current=document.createElement('span');
-  current.textContent=selected.kind==='fragment'?'文章の一部分':selected.kind==='space'?'スペース':tagLabels[selected.tag]||'要素';
+  current.textContent=selectionLabel(selected);
   current.setAttribute('aria-current','true');
   path.append(current);
  }
 function syncSwatch(id){const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id],wrap=document.querySelector('.swatch[data-for="'+id+'"]');const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;wrap.classList.toggle('unset',!show);wrap.classList.toggle('current',!ok&&!!show);if(show)$(id+'Pick').value=show}
-// Keep original controls and inherited fieldset guards; expose only one
-// context-specific command pair and one delete icon in the header.
+// The header delegates to the original controls and their fieldset guards.
+const inspectorCommands={
+ design:{applyId:'styleApply',clearId:'styleClear',label:'文字書式',dirty:designDirty},
+ image:{applyId:'imageApply',clearId:'imageClear',label:'画像',dirty:imageDirty},
+ space:{applyId:'spaceApply',clearId:'spaceClear',label:'サイズ',dirty:spaceDirty},
+ textBox:{applyId:'textBoxApply',clearId:'textBoxClear',label:'配置・サイズ',dirty:textBoxDirty},
+ tableSize:{applyId:'tableSizeApply',clearId:'tableSizeClear',label:'表のサイズ',dirty:tableSizeDirty},
+ tableBorder:{applyId:'tableBorderApply',clearId:'tableBorderClear',label:'罫線',dirty:tableBorderDirty},
+ tableInput:{applyId:'tableApply',clearId:'tableClear',label:'セルの文章',dirty:tableInputDirty}
+};
 function inspectorCommandTarget(){
  if(!selected&&!rangeFormat)return null;
- if(textBoxDirty())return ['textBoxApply','textBoxClear','配置・サイズ'];
- if(selected?.kind==='image')return ['imageApply','imageClear','画像'];
- if(selected?.kind==='space')return ['spaceApply','spaceClear','サイズ'];
- if(tableSizeDirty())return ['tableSizeApply','tableSizeClear','表のサイズ'];
- if(tableBorderDirty())return ['tableBorderApply','tableBorderClear','罫線'];
- if(selected?.table?.empty&&$('tableValue').value!=='')return ['tableApply','tableClear','セルの文章'];
- if(rangeFormat||designableSelection())return ['styleApply','styleClear',selected?.kind==='box'&&!rangeFormat?'設定':'文字書式'];
- if(tableSizeScope())return ['tableSizeApply','tableSizeClear','表のサイズ'];
- if(selected?.table?.empty&&!$('tableInput').hidden)return ['tableApply','tableClear','セルの文章'];
- if(tableBorderScope())return ['tableBorderApply','tableBorderClear','罫線'];
+ if(textBoxDirty())return inspectorCommands.textBox;
+ if(selected?.kind==='image')return inspectorCommands.image;
+ if(selected?.kind==='space')return inspectorCommands.space;
+ if(tableSizeDirty())return inspectorCommands.tableSize;
+ if(tableBorderDirty())return inspectorCommands.tableBorder;
+ if(tableInputDirty())return inspectorCommands.tableInput;
+ if(rangeFormat||designableSelection())return inspectorCommands.design;
+ if(tableSizeScope())return inspectorCommands.tableSize;
+ if(selected?.table?.empty&&!$('tableInput').hidden)return inspectorCommands.tableInput;
+ if(tableBorderScope())return inspectorCommands.tableBorder;
  return null;
 }
 function inspectorDeleteTarget(){
@@ -7633,14 +7643,14 @@ function syncInspectorToolbar(){
  const blocked=!!pending||!!pageRequest||!!directEdit||editingBlocked(),focus=document.activeElement;
  commands.hidden=!target;
  if(target){
-  const [a,c,label]=target;
-  apply.dataset.target=a;clear.dataset.target=c;
-  apply.disabled=blocked||$(a).matches(':disabled');
-  clear.disabled=blocked||$(c).matches(':disabled');
+  const {applyId,clearId,dirty}=target;
+  const label=target===inspectorCommands.design&&selected?.kind==='box'&&!rangeFormat?'設定':target.label;
+  apply.dataset.target=applyId;clear.dataset.target=clearId;
+  apply.disabled=blocked||$(applyId).matches(':disabled');
+  clear.disabled=blocked||$(clearId).matches(':disabled');
   apply.setAttribute('aria-label',label+'を反映');clear.setAttribute('aria-label',label+'の入力をクリア');
   $('inspectorActionLabel').textContent=label;
-  const dirty={styleApply:designDirty,imageApply:imageDirty,spaceApply:spaceDirty,textBoxApply:textBoxDirty,tableSizeApply:tableSizeDirty,tableBorderApply:tableBorderDirty,tableApply:()=>!!selected?.table?.empty&&$('tableValue').value!==''};
-  commands.toggleAttribute('data-pending',!!dirty[a]?.());
+  commands.toggleAttribute('data-pending',dirty());
  }else{delete apply.dataset.target;delete clear.dataset.target;apply.disabled=clear.disabled=true;commands.removeAttribute('data-pending')}
  del.hidden=!remove;
  if(remove){
@@ -7683,7 +7693,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
  set('textBoxDirty',textBoxDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());set('imageDirty',imageDirty());$('imagePanel').hidden=selected?.kind!=='image';
  set('tableDirty',tableDirty());set('tableSizeDirty',tableSizeDirty());
  $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
-  $('selKindText').textContent=selected?(selected.kind==='fragment'?'文章の一部分':selected.kind==='space'?'スペース':tagLabels[selected.tag]||'要素')+'（'+selected.tag+'）':'未選択';
+  $('selKindText').textContent=selected?selectionLabel(selected)+'（'+selected.tag+'）':'未選択';
   $('inspectorHeading').textContent=inspectorTitle();
   $('inspectorPending').hidden=!(textBoxDirty()||designDirty()||tableDirty());
   $('showElementCode').hidden=!selected||textSelection();$('showCode').hidden=!textSelection();
@@ -7691,7 +7701,7 @@ function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';els
   $('stylePanelLabel').hidden=selected?.kind==='box'&&!rangeFormat;
   $('stylePanelLabel').textContent=rangeFormat?'選択文字の書式':'文字書式';
   $('styleActLabel').textContent='未反映：'+(selected?.kind==='box'&&!rangeFormat?'設定':$('stylePanelLabel').textContent);
-  set('tableInputDirty',!!selected?.table?.empty&&$('tableValue').value!=='');set('tableBorderDirty',!!selected?.table&&tableBorderDirty());
+  set('tableInputDirty',tableInputDirty());set('tableBorderDirty',!!selected?.table&&tableBorderDirty());
  syncSwatch('fontColor');syncSwatch('bgColor');syncSwatch('rangeBgColor');syncCurrent();syncBorder();syncHighlight();syncResize();syncPanelScroll();syncInspectorDisclosures();syncLayout();syncInspectorToolbar()}
 // A new selection starts at the top of the panel, so the first card is always in view.
 let panelSelection='';
