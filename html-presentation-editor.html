@@ -1042,9 +1042,9 @@ function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
  const cost=v=>2*(v.removed.length+v.inserted.length)+64+(v.tablePath?.length||0)*8+(v.removedElement?(v.removedElement.parentPath.length+1)*8:0);
  // Detach short slices from the large source string (preserve even lone UTF-16 surrogates).
  const copy=s=>JSON.parse(JSON.stringify(s));
- function delta(before,after,tablePath,pageReset,removedElement,deletedPage){
+ function delta(before,after,tablePath,pageReset,removedElement,deletedPage,codeReload){
   const d=diffRange(before,after);
-  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset,removedElement,deletedPage};
+  return {start:d.start,removed:copy(before.slice(d.start,d.endA)),inserted:copy(after.slice(d.start,d.endB)),tablePath,pageReset,removedElement,deletedPage,codeReload};
  }
  function trim(){while(past.length+future.length>maxEntries||bytes>maxBytes&&past.length+future.length>1){const list=past.length?past:future;if(!list.length)break;bytes-=cost(list.shift())}}
  function pop(list){const v=list.pop();bytes-=cost(v);return v}
@@ -1060,16 +1060,16 @@ function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
   if(!from.length)return null;
   const v=from.at(-1),next=apply(current,v,undo);
   from.pop();to.push(v); // The same delta moves; its retained byte cost is unchanged.
-  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;transition.removedElement=v.removedElement;transition.deletedPage=v.deletedPage;}
+  if(transition){transition.tablePath=v.tablePath;transition.pageReset=v.pageReset;transition.removedElement=v.removedElement;transition.deletedPage=v.deletedPage;transition.codeReload=v.codeReload;}
   return next;
  }
  return {
   clear(){past.length=future.length=0;bytes=0;lastGroup=null},
-  commit(before,after,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null){
+  commit(before,after,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null,codeReload=false){
    if(before===after)return false;
    const merged=group!==null&&lastGroup===group&&past.length?past.at(-1):null;
    const initial=merged?apply(before,merged,true):before;
-   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset,removedElement,deletedPage);
+   const v=initial===after?null:delta(initial,after,merged?merged.tablePath:tablePath,merged?merged.pageReset||pageReset:pageReset,removedElement,deletedPage,merged?merged.codeReload||codeReload:codeReload);
    for(const entry of future)bytes-=cost(entry);future.length=0;
    if(merged)pop(past);
    if(v)push(past,v);
@@ -1091,7 +1091,7 @@ function diffRange(before,after){
  return {start,endA,endB}
 }
 const editHistory=makeHistory();
-function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset,removedElement,deletedPage);source=next;return true}
+function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null,codeReload=false){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset,removedElement,deletedPage,codeReload);source=next;return true}
 // UI drafts are separate from the committed source. Textarea normalizes CRLF/CR to LF.
 const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let codeTimer=null,codeComposing=false,tableComposing=false,codeGroup=null,groupCounter=0,lastCodeInput=0,codeBase=null;
@@ -1165,7 +1165,8 @@ function applyCode(group=null){
   validateInput(next);
   const {position,keepPage}=codeReloadView(next),hadPage=!!pageState;
   const {selectionStart,selectionEnd,selectionDirection,scrollTop,scrollLeft}=box;
-  commitChange(next,group,null,true);
+  // Only source edits may restore the page on a history move; original reset keeps pageReset.
+  commitChange(next,group,null,false,null,null,true);
   if(!keepPage)pageState=null;
   trusted=false;
   render('コードを反映しました。プレビューを再読み込みし、資料のJSを停止しました。'+
@@ -1237,10 +1238,10 @@ function moveHistory(direction){
  try{next=editHistory[direction](source,transition)}
  catch(err){$('status').textContent=err.message;return}
  if(next===null)return;
- const view=transition.pageReset?codeReloadView(next):null;
+ const view=transition.codeReload?codeReloadView(next):null;
  const position=view?view.position:remapDeletionScroll(tableScrollPosition(previewScroll,transition.tablePath),transition.removedElement,direction==='undo');
  source=next;
- if(transition.deletedPage||view&&!view.keepPage)pageState=null;
+ if(transition.pageReset||transition.deletedPage||view&&!view.keepPage)pageState=null;
  render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',
   false,position,transition.deletedPage?.[direction]);
 }

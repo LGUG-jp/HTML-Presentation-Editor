@@ -4241,7 +4241,8 @@ test('84 大容量画像付き資料・30MiB境界・容量超過時の原本と
     return canvas.toDataURL();
   });
   const deck = html('<style>#photo{width:60px;height:60px;background-image:url(' + png +
-    ')}</style><h1 id="heading">編集前</h1><div id="photo"></div><table><tr><td id="cell"></td></tr></table>');
+    ')}</style><h1 id="heading">編集前</h1><div id="photo"></div><table><tr><td id="cell"></td></tr></table>'+
+    '<div id="perf-scroll" style="width:100px;height:60px;overflow:auto"><div style="height:250px"></div></div>');
   assert.ok(Buffer.byteLength(deck) > 2 * 1024 * 1024);
   const recommended=20*1024*1024;
   const atRecommended=deck+'<!--'+'a'.repeat(recommended-Buffer.byteLength(deck)-7)+'-->';
@@ -4331,10 +4332,20 @@ test('84 大容量画像付き資料・30MiB境界・容量超過時の原本と
   assert.equal(await field(page,'undo').isDisabled(),true);
   const boundaryEdit = exact.replace('編集前','更新済');
   await setTextarea('code',boundaryEdit);
+  await settledLoad(page);
+  await (await frame(page)).evaluate(()=>document.getElementById('perf-scroll').scrollTop=100);
+  await page.waitForFunction(()=>previewScroll?.items.some(item=>item.id==='perf-scroll'&&item.y===100));
+  const beforeCodeHeap=await heap();
+  start=Date.now();
   await click(page,'codeApply');
   await status(page,'codeStatus', /コードを反映しました/);
+  await settledLoad(page);
+  await until(async()=>assert.equal(await preview(page).locator('#perf-scroll').evaluate(el=>el.scrollTop),100));
+  const codeEditMs=Date.now()-start;
+  const afterCodeHeap=await heap();
   await history(page,1,0);
   assert.deepEqual(await download(page,'pasted_編集済.html'),Buffer.from(boundaryEdit));
+  console.log('  30MiB source apply with nested scroll: '+codeEditMs+' ms; editor renderer JS heap after GC (before / after): '+beforeCodeHeap+' / '+afterCodeHeap+' MiB');
   console.log('  30MiB load / text edit: '+loadMs+' / '+editMs+' ms; editor renderer JS heap after GC (start / loaded / edited): '+startHeap+' / '+loadedHeap+' / '+editedHeap+' MiB; retained history estimate '+(historySize/1048576).toFixed(1)+' MiB');
 });
 
@@ -9963,6 +9974,19 @@ test('185 HTMLソース反映で静的ページを維持し構造変更時は初
   await code.fill(live);await until(async()=>assert.equal(await source(page),live));
   await settledLoad(page);await staticPage(page,2,3);
   await field(page,'codeLive').uncheck();
+  // Original reset is a different history operation: both directions reset the page.
+  await Promise.all([answer(page,true,/原本に戻しますか/),clickReset(page)]);
+  await settledLoad(page);await staticPage(page,1,3);
+  assert.equal(await source(page),raw);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await click(page,'undo');await settledLoad(page);await staticPage(page,1,3);
+  assert.equal(await source(page),live);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await click(page,'redo');await settledLoad(page);await staticPage(page,1,3);
+  assert.equal(await source(page),raw);
+  await click(page,'undo');await settledLoad(page);await staticPage(page,1,3);
+  assert.equal(await source(page),live);
+  await click(page,'pageNext');await staticPage(page,2,3);
   const deleted=live.replace(middle.replace('2枚目','2枚目・自動'),'');
   assert.notEqual(deleted,live);
   await code.fill(deleted);await click(page,'codeApply');await settledLoad(page);
