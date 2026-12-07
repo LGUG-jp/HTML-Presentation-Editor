@@ -4328,7 +4328,7 @@ SOFTWARE.
    }
    return found;
   }
-  function reportSelection(el,from,tableChild=false,nodeIndex=null,cellToken=null){
+  function reportSelection(el,from,tableChild=false,nodeIndex=null,cellToken=null,cellDirect=null){
    if(!selectable(el))return false;
    const id=el.getAttribute(attribute);
    if(unique(id)!==el)return false;
@@ -4337,7 +4337,7 @@ SOFTWARE.
    const selection=fragment?'fragment':kinds.get(id);
    if(selection==='fragmentHost'||selection==='block'&&(from===undefined||!fragmentChildren(el,id)))return false;
    const value=fragment?fragment.data:selection==='text'?el.textContent:null;
-   send(cellToken===null?'selected':'cell-edit-selected',{id,selection,value,node:fragment?nodeIndex:null,from,tableChild,cellToken,size:selection==='table'&&el.localName==='table'?tableDimensions(el):null,current:['image','table','fragment'].includes(selection)?null:currentStyle(el)});
+   send(cellToken===null?'selected':'cell-edit-selected',{id,selection,value,node:fragment?nodeIndex:null,from,tableChild,cellToken,cellDirect,size:selection==='table'&&el.localName==='table'?tableDimensions(el):null,current:['image','table','fragment'].includes(selection)?null:currentStyle(el)});
    return true;
   }
   function hoverTarget(e){if(referencePreview||mode!=='edit'||placement)return;const fragment=hitFragment(e),el=fragment?.node??(selectable(e.target)&&!['fragmentHost','block'].includes(kinds.get(e.target.getAttribute(attribute)))?e.target:null);targets.hover=el!==targets.sel?el:null;placeMarks()}
@@ -4693,17 +4693,53 @@ SOFTWARE.
      lineHeight,letterSpacing:parseFloat(style.letterSpacing)||0,
      caret:caret?.startContainer===target.textNode?caret.startOffset:null};
    }
-   function requestDirectText(target,clickX,clickY,keyboard=false){
-    if(!target||unique(target.id)!==target.el||!selectable(target.el))return false;
+   function directTextDetails(target,clickX,clickY,keyboard=false){
+    if(!target||unique(target.id)!==target.el||!selectable(target.el))return null;
     const range=document.createRange();range.selectNodeContents(target.textNode);
     const {left,top,width,height}=target.rect,bounds=range.getBoundingClientRect();
-    window.getSelection()?.removeAllRanges();
     target.clickX=clickX;target.clickY=clickY;
     const inline=trustedPreview?null:inlineTextGeometry(target,bounds);
     if(inline&&keyboard)inline.caret=null;
-    send('direct-text',{id:target.id,node:target.node,value:target.value,
-     rect:[left,top,width,height],clickX,textSize:[bounds.width,bounds.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline});
-    return true;
+    return {id:target.id,node:target.node,value:target.value,
+     rect:[left,top,width,height],clickX,textSize:[bounds.width,bounds.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline};
+   }
+   function requestDirectText(target,clickX,clickY,keyboard=false){
+    if(!target||unique(target.id)!==target.el||!selectable(target.el))return false;
+    window.getSelection()?.removeAllRanges();
+    const details=directTextDetails(target,clickX,clickY,keyboard);
+    if(!details)return false;
+    send('direct-text',details);return true;
+   }
+   // Intersect viewport and clipping ancestors, then require an actual hit.
+   function cellVisiblePoint(cell,rect,text=false){
+    let left=Math.max(0,rect.left),top=Math.max(0,rect.top),
+     right=Math.min(innerWidth,rect.right),bottom=Math.min(innerHeight,rect.bottom);
+    for(let el=text?cell:cell.parentElement;el&&el!==document.documentElement;el=el.parentElement){
+     const css=getComputedStyle(el);
+     if(css.overflowX==='visible'&&css.overflowY==='visible')continue;
+     // Hit testing handles transformed shapes without treating client
+     // dimensions as viewport coordinates.
+     if([css.transform,css.scale,css.rotate,css.translate,css.perspective].some(v=>v&&v!=='none')||
+      css.zoom&&css.zoom!=='normal'&&Number(css.zoom)!==1)continue;
+     const b=el.getBoundingClientRect(),x=b.left+el.clientLeft,y=b.top+el.clientTop;
+     if(css.overflowX!=='visible'){left=Math.max(left,x);right=Math.min(right,x+el.clientWidth)}
+     if(css.overflowY!=='visible'){top=Math.max(top,y);bottom=Math.min(bottom,y+el.clientHeight)}
+    }
+    if(right<=left||bottom<=top)return null;
+    for(const fx of [.5,.2,.8])for(const fy of [.5,.2,.8]){
+     const x=left+(right-left)*fx,y=top+(bottom-top)*fy;
+     if(cell.contains(document.elementFromPoint(x,y)))return {x,y};
+    }
+    return null;
+   }
+   function cellDirectDetails(cell,id){
+    const node=cell.firstChild;
+    if(node?.nodeType!==3||!node.data.trim())return null;
+    for(const rect of textRects(node)){
+     const point=cellVisiblePoint(cell,rect,true);
+     if(point)return directTextDetails({id,node:null,value:node.data,el:cell,textNode:node,rect},point.x,point.y,true);
+    }
+    return null;
    }
    function directDouble(e){
     const target=directTextTarget(e);
@@ -5625,8 +5661,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       (kind==='text'||kind==='table'&&Array.from(cell.childNodes).every(n=>n.nodeType===3&&/^[\t\n\f\r ]*$/.test(n.data)))&&
       pageVisible(cell)&&cell.checkVisibility({opacityProperty:true,visibilityProperty:true})){
       cell.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-      const rect=cell.getBoundingClientRect();
-      if(rect.right>0&&rect.left<innerWidth&&rect.bottom>0&&rect.top<innerHeight&&reportSelection(cell,undefined,false,null,d.token))return;
+      const details=kind==='text'?cellDirectDetails(cell,d.id):null;
+      if((kind==='text'?details:cellVisiblePoint(cell,cell.getBoundingClientRect()))&&
+       reportSelection(cell,undefined,false,null,d.token,details))return;
      }
      send('cell-edit-unavailable',{cellToken:d.token});return;
     }
@@ -6280,12 +6317,17 @@ function applyText(direct){
   cancelCellEditRequest();
   if(request.session!==session||request.revision!==pageRevision||d.revision!==pageRevision||request.source!==source||request.selected!==selected||
    document.activeElement!==$('stage')||directEdit||!directTextAvailable()||document.querySelector('dialog[open]'))return;
-  if(d.kind==='cell-edit-unavailable'||d.id!==request.id||!['text','table'].includes(d.selection)||!acceptSelection(d)||selected?.table?.index!==request.table){
+  const details=d.cellDirect;
+  if(d.kind==='cell-edit-unavailable'||d.id!==request.id||!['text','table'].includes(d.selection)||
+   (d.selection==='text'?(!details||details.id!==d.id||details.node!==null||details.value!==d.value):details!==null)||
+   !acceptSelection(d)||selected?.table?.index!==request.table){
    $('status').textContent='隣のセルを安全に照合できないため連続編集を終了しました。';return;
   }
   if(selected.kind==='text'){
+   // One token covers both selection and edit geometry. No second reply.
    frame.focus({preventScroll:true});
-   frame.contentWindow.postMessage({key:session,kind:'direct-text-start',id:selected.id,node:null,revision:pageRevision},'*');
+   beginDirectText({...details,revision:d.revision});
+   if(!directEdit)$('status').textContent='隣のセルの入力欄を開けないため連続編集を終了しました。';
   }else if(selected.table.empty){
    if('panelClosed' in document.body.dataset)setPanel(true);
    $('tableValue').focus();
@@ -6295,6 +6337,7 @@ function applyText(direct){
  for(const type of ['pointerdown','keydown','focusin'])document.addEventListener(type,e=>{
   if(type!=='focusin'||e.target!==$('stage'))cancelCellEditRequest();
  },true);
+ window.addEventListener('blur',()=>{if(cellEditRequest)cancelCellEditRequest()});
  function validateInlineText(d){
   const v=d.inline;
   if(!v||typeof v!=='object'||!Array.isArray(v.rect)||v.rect.length!==4||

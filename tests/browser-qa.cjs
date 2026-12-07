@@ -9720,6 +9720,63 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   assert.equal(await dialog.isVisible(),true);assert.equal(await source(page),changed);
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   await history(page,2,0);
+
+  // A cell may intersect the viewport but be entirely clipped by an ancestor.
+  const clipped=html('<style>body{margin:0}#clip{width:120px;overflow:clip}table{border-collapse:collapse;table-layout:fixed;width:240px}td{padding:0;height:36px;text-align:left}</style><div id="clip"><table><tr><td id="visible">見える</td><td id="clipped">見えない</td></tr></table></div>');
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'cell-clip.html',clipped)]);
+  await doubleClickText(page,'#visible');await direct('見える');
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});
+  await status(page,'status',/安全に照合できない/);
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await source(page),clipped);await history(page,0,0);
+  // An empty cell behind the same clip must not receive the inspector focus.
+  const clippedEmpty=clipped.replace('>見えない</td>','></td>');
+  await loadPayload(page,'cell-clip-empty.html',clippedEmpty);
+  await doubleClickText(page,'#visible');await direct('見える');
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});
+  await status(page,'status',/安全に照合できない/);
+  assert.equal(await empty.isVisible(),false);
+  assert.equal(await source(page),clippedEmpty);await history(page,0,0);
+  // A genuinely scrollable table must remain navigable.
+  const scrollable=clipped.replace('overflow:clip','overflow:auto');
+  await loadPayload(page,'cell-scroll.html',scrollable);
+  await doubleClickText(page,'#visible');await direct('見える');
+  await input.press('Tab');await direct('見えない');
+  assert.ok(await preview(page).locator('#clip').evaluate(el=>el.scrollLeft)>0);
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await history(page,0,0);assert.equal(await source(page),scrollable);
+
+  // Hold the single token-bound reply, then select the SAME destination
+  // by a new user action. Replaying stale and duplicate replies must do nothing.
+  const race=html('<style>td{min-width:100px;height:36px}</style><table><tr><td id="first">元のセル</td><td id="next">隣のセル</td></tr></table>');
+  await loadPayload(page,'cell-race.html',race);
+  await page.evaluate(()=>{
+    window.qaCellReplies=[];window.qaHoldCellReply=true;
+    window.addEventListener('message',e=>{
+      if(!window.qaHoldCellReply||e.source!==document.getElementById('preview')?.contentWindow||
+       e.data?.kind!=='cell-edit-selected'||!e.data.cellToken)return;
+      window.qaCellReplies.push(new MessageEvent('message',{data:e.data,source:e.source,origin:e.origin}));
+      window.qaHoldCellReply=false;e.stopImmediatePropagation();
+    },true);
+  });
+  await doubleClickText(page,'#first');await direct('元のセル');
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>window.qaCellReplies.length===1);
+  await pick(page,'#next','隣のセル');
+  await page.evaluate(()=>{window.dispatchEvent(window.qaCellReplies[0]);window.dispatchEvent(window.qaCellReplies[0])});
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await source(page),race);await history(page,0,0);
+  // A current reply is accepted exactly once.
+  await doubleClickText(page,'#first');await direct('元のセル');
+  await page.evaluate(()=>{window.qaHoldCellReply=true});
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>window.qaCellReplies.length===2);
+  await page.evaluate(()=>window.dispatchEvent(window.qaCellReplies[1]));
+  await direct('隣のセル');
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await page.evaluate(()=>{window.dispatchEvent(window.qaCellReplies[1]);window.dispatchEvent(window.qaCellReplies[0])});
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await source(page),race);await history(page,0,0);
 });
 
 async function main() {
