@@ -9666,9 +9666,65 @@ test('182 子要素の文字欠け・ページ境界・重なりを拒否し数�
   assert.equal((await moveBounds(box))[3],before[3]);
 });
 
+test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=>{
+  const raw=html('<style>td,th{min-width:80px;height:36px}</style><table id="cells"><tr><th id="a">一</th><th id="b"></th></tr><tr><td id="c">三</td><td id="d">四</td></tr><tr><td id="e"><b>複雑</b></td><td>六</td></tr></table><p id="other">別の文章</p>');
+  await loadPayload(page,'cell-tab.html',raw);
+  const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue'),empty=field(page,'tableValue');
+  const focus=async el=>until(async()=>assert.equal(await el.evaluate(node=>document.activeElement===node),true));
+  const direct=async value=>until(async()=>{
+    assert.equal(await dialog.isVisible(),true);
+    assert.equal(await input.inputValue(),value);
+    assert.equal(await input.evaluate(node=>document.activeElement===node),true);
+  });
+  await doubleClickText(page,'#a');await direct('一');
+  // Passing through an unchanged empty cell and back must be history-free.
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});await focus(empty);
+  await empty.press('Shift+Tab');await direct('一');await history(page,0,0);
+  assert.equal(await source(page),raw);
+  await input.fill('第一 <&>');
+  await input.dispatchEvent('compositionstart');
+  await input.press('Tab');
+  assert.equal(await dialog.isVisible(),true);assert.equal(await source(page),raw);
+  await input.dispatchEvent('compositionend');
+  await input.press('Tab');
+  await dialog.waitFor({state:'hidden'});await focus(empty);
+  await history(page,1,0);
+  assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
+  await empty.fill('第二');
+  await empty.dispatchEvent('compositionstart');await empty.press('Tab');
+  assert.equal(await empty.inputValue(),'第二');
+  assert.deepEqual(await page.evaluate(()=>{const h=editHistory.state();return [h.undo,h.redo]}),[1,0]);
+  assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
+  await empty.dispatchEvent('compositionend');await empty.press('Tab');
+  await direct('三');await history(page,2,0);
+  const changed=raw.replace('>一<','>第一 &lt;&amp;&gt;<').replace('id="b"></th>','id="b">第二</th>');
+  assert.equal(await source(page),changed);
+  // Unchanged navigation does not create a history entry.
+  await input.press('Shift+Tab');await direct('第二');await history(page,2,0);
+  await input.press('Shift+Tab');await direct('第一 <&>');await history(page,2,0);
+  // A rejected edit never advances or loses the draft.
+  await input.fill('');await input.press('Tab');
+  await until(async()=>assert.match(await field(page,'directTextError').innerText(),/空の文章/));
+  assert.equal(await input.inputValue(),'');assert.equal(await dialog.isVisible(),true);
+  assert.equal(await source(page),changed);
+  await input.fill('第一 <&>');await input.press('Shift+Tab');
+  await dialog.waitFor({state:'hidden'});await status(page,'status',/表の端/);await history(page,2,0);
+  await doubleClickText(page,'#d');await direct('四');
+  await input.press('Tab');await dialog.waitFor({state:'hidden'});await status(page,'status',/対応していません/);
+  await history(page,2,0);assert.equal(await source(page),changed);
+  await click(page,'undo');await ready(page);assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
+  await click(page,'redo');await ready(page);assert.equal(await source(page),changed);
+  assert.equal((await download(page,'cell-tab_編集済.html')).toString(),changed);
+  // Normal paragraph Tab remains native dialog focus navigation, not table commit.
+  await doubleClickText(page,'#other');await direct('別の文章');await input.press('Tab');
+  assert.equal(await dialog.isVisible(),true);assert.equal(await source(page),changed);
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await history(page,2,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
