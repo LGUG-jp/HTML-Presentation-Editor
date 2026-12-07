@@ -7114,6 +7114,8 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   await until(async()=>assert.equal(await page.evaluate(()=>selected.id),first));
   await field(page,'spaceWidth').fill('125');
   await field(page,'spaceHeight').fill('75');
+  assert.equal(await toggle.isEnabled(),true);
+  assert.equal(await field(page,'spaceSelectNext').isDisabled(),true);
   await toggle.click();
   await until(async()=>assert.equal(await marks.count(),0));
   assert.equal(await toggle.getAttribute('aria-pressed'),'false');
@@ -7124,6 +7126,15 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   assert.equal(await field(page,'spaceHeight').inputValue(),'75');
   assert.deepEqual(await page.evaluate(()=>{const h=editHistory.state();return [h.undo,h.redo]}),[0,0]);
   assert.equal(await source(page),original);
+  await toggle.click();
+  await until(async()=>assert.equal(await marks.count(),2));
+  assert.equal(await field(page,'spaceSelectNext').isDisabled(),true);
+  assert.equal(await field(page,'spaceWidth').inputValue(),'125');
+  assert.equal(await field(page,'spaceHeight').inputValue(),'75');
+  await toggle.click();
+  await until(async()=>assert.equal(await marks.count(),0));
+  assert.equal(await source(page),original);
+  assert.deepEqual(await page.evaluate(()=>{const h=editHistory.state();return [h.undo,h.redo]}),[0,0]);
   await click(page,'spaceClear');
   await until(async()=>assert.ok(await p.locator('hpe-mark:visible').evaluateAll(nodes=>
     nodes.some(el=>el.style.outlineWidth==='2px'&&el.style.outlineStyle==='solid'))));

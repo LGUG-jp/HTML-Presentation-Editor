@@ -2985,8 +2985,8 @@ function patchDesign(s,index,oldText,pairs){
  }catch(err){$('spaceStatus').textContent=err.message}
 }
 function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragraphIndex)}
- function insertionBlocked(){
-  return !ready||!!pending||editingBlocked()||rendered!==source||draftDirty()||codeComposing||tableComposing;
+ function insertionBlocked(displayOnly=false){
+  return !ready||!!pending||editingBlocked()||rendered!==source||(!displayOnly&&draftDirty())||codeComposing||tableComposing;
  }
  function imageInsertBlocked(){
   return !imageInsertScope()||insertionBlocked();
@@ -3202,15 +3202,18 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
  }
  const placementPrompt='画像を置く範囲をスライド上でドラッグしてください。Escで取消。';
  const placementRetry='スライド内で画像を置く範囲をドラッグしてください。Escで取消。';
- function imagePlacementBlocked(){
-  return trusted||!!imageReading||!!resizeLoading||document.hidden||insertionBlocked()||!!document.querySelector('dialog[open]');
+ function imagePlacementBlocked(displayOnly=false){
+  return trusted||!!imageReading||!!resizeLoading||document.hidden||insertionBlocked(displayOnly)||!!document.querySelector('dialog[open]');
  }
  function syncImagePlacementButton(){
-   const spaceControlsBlocked=imagePlacementBlocked()||!!imagePlacement||imageReadInProgress()||!!directEdit;
+   const spaceInteractionBlocked=!!imagePlacement||imageReadInProgress()||!!directEdit;
+   const spaceControlsBlocked=imagePlacementBlocked()||spaceInteractionBlocked;
    const showing=showSpaces&&!trusted&&!referencePreview;
     if(!showing){deferredSpaceCount=null;clearSpaceCountNotice()}
    else flushSpaceCount();
-   $('spaceShowToggle').disabled=spaceControlsBlocked;
+   // Showing markers is display-only: do not discard or block uncommitted inputs.
+   // Sequential selection still uses the full draft guard below.
+   $('spaceShowToggle').disabled=imagePlacementBlocked(true)||spaceInteractionBlocked;
    $('spaceShowToggle').setAttribute('aria-pressed',String(showSpaces));
    $('spaceShowToggle').title=showSpaces&&!showing?'空白表示はON（資料のJS実行・全画面表示中は一時非表示）':'プレビューの空白を表示・非表示（資料のJS停止中）';
    $('spaceSelectNext').hidden=!showing;
