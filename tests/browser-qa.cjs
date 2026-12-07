@@ -3118,15 +3118,15 @@ test('61 F1対象タグ・対象外の既存操作・開始タグの拒否', asy
   await status(page, 'selKindText', /ブロック（div）/);
   assert.equal(await field(page, 'boxLayout').isVisible(), true);
   await pickFragment(page, '#inline', 0, '前 ');
-  assert.deepEqual(await field(page, 'selectionPath').locator('button').allTextContents(), ['セクション']);
-  await status(page, 'fragmentHint', /^この部分の文字だけを変えます。$/);
+  assert.deepEqual(await field(page, 'selectionPath').locator('button').allTextContents(), ['セクション', '段落']);
+  await status(page, 'fragmentHint', /^この部分の文字だけを変えます。全体の書式は、［親要素を選択］の［段落］から変更できます。$/);
   await pickFragment(page, '#cell', 0, '前 ');
   await status(page, 'fragmentHint', /^この部分の文字だけを変えます。$/);
   await openSelectionPath(page); await tableSelection(page, '表のセル').click();
   await status(page, 'selKindText', /表のセル（td）/);
   assert.equal(await field(page, 'tablePanel').isVisible(), true);
   await pick(page, '#decorated strong', '重要なお知らせ');
-  assert.deepEqual(await field(page, 'selectionPath').locator('button').allTextContents(), ['セクション']);
+  assert.deepEqual(await field(page, 'selectionPath').locator('button').allTextContents(), ['セクション', '段落']);
   assert.equal(await field(page, 'stylePanel').isVisible(), true);
   await field(page, 'fontSize').fill('31'); await click(page, 'styleApply');
   await status(page, 'styleStatus', /デザインを反映しました/);
@@ -3541,7 +3541,8 @@ test('71 倍率・選択・資料切替・JS切替・未反映入力と再描画
   await resizeHandle(page, 'both').waitFor({ state: 'hidden' });
   assert.equal(await field(page, 'tableWidth').inputValue(), '430');
   await click(page, 'tableSizeClear');
-  await exerciseResizeCancellation(page, () => tableSelection(page, 'ブロック').evaluate(el => el.click()), 1.5);
+  // The selection path is closed during the drag, so getByRole cannot see its buttons; use a CSS locator.
+  await exerciseResizeCancellation(page, () => field(page, 'selectionPath').locator('button', { hasText: /^ブロック$/ }).evaluate(el => el.click()), 1.5);
   await status(page, 'selKindText', /ブロック/);
   await selectResizeTable(page);
   page.once('dialog', dialog => dialog.accept());
