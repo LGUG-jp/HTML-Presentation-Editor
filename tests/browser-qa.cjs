@@ -148,7 +148,7 @@ async function settledLoad(page) {
 }
 async function openFile(page, file = fixture, expectOpen = true) {
   const chooser = page.waitForEvent('filechooser');
-  await click(page, await field(page,'startup').isVisible() ? 'startupChoose' : 'open');
+  await click(page, await field(page,'startup').isVisible() ? 'startupDrop' : 'open');
   await (await chooser).setFiles(file);
   if (expectOpen) {
     const name = typeof file === 'string' ? path.basename(file) : file.name;
@@ -367,9 +367,14 @@ test('01 初期画面・ファイル選択・ドラッグ＆ドロップ', async
   assert.equal(await source(page),'');
   assert.equal(await field(page,'save').isDisabled(),true);
   assert.equal(await field(page,'startupLimits').innerText(),'対応形式：HTML（推奨20 MiB以下）');
+  assert.equal(await field(page,'startupChoose').count(),0);
+  assert.equal(await field(page,'startupNotice').isVisible(),true);
+  assert.match(await field(page,'startupNotice').innerText(),/元のHTML資料の構造をできる限り維持するため、一部の編集操作に制限を設けています。/);
+  assert.match(await field(page,'startupNotice').innerText(),/HTML資料の作り方によっては、正しく表示・編集できない場合があります。/);
   await screenshot(page,'01-initial');
   const chooser=page.waitForEvent('filechooser');
-  await click(page,'startupChoose');
+  await field(page,'startupDrop').focus();
+  await page.keyboard.press('Enter');
   await (await chooser).setFiles([]);
   assert.equal(await field(page,'startup').isVisible(),true);
   await loadPayload(page,'wrong.pdf','not HTML',false);
@@ -2516,7 +2521,7 @@ test('52 キー操作・保存の抑止・入力欄の標準動作・直接編�
 });
 
 test('54 未選択・編集不可・サンプル表示の案内', async (page) => {
-  // Start-up sample.
+  // The sample is a real editable document. Reopening via Help must protect unsaved work.
   assert.equal(await field(page, 'sampleBadge').isVisible(), true);
   assert.equal(await field(page, 'emptyTitle').innerText(), 'サンプル資料を表示しています');
   assert.equal(await field(page, 'emptyOpen').isVisible(), true);
@@ -2526,6 +2531,77 @@ test('54 未選択・編集不可・サンプル表示の案内', async (page) =
   await click(page, 'emptyPaste');
   assert.equal(await field(page, 'pasteDialog').isVisible(), true);
   await page.keyboard.press('Escape');
+  await field(page,'pasteDialog').waitFor({state:'hidden'});
+  await settledLoad(page);
+  const sampleSource=await source(page);
+  const pickPracticeText=async(selector,expected)=>{
+    await settledLoad(page);
+    await clickPreviewPoint(page,selector,Number(await field(page,'zoomLevel').inputValue()),true);
+    await until(async()=>assert.equal(await page.evaluate(()=>selected?.old??null),expected,
+      selector+' selection: '+await field(page,'status').innerText()));
+  };
+  await staticPage(page,1,5);
+  await pickPracticeText('#practiceWelcome','ここを編集してみましょう。');
+  await fillDesign(page,{fontSize:'26'});
+  await click(page,'helpOpen');
+  await Promise.all([answer(page,false,/破棄/),click(page,'helpSample')]);
+  assert.equal(await source(page),sampleSource);
+  await click(page,'helpClose');
+  await field(page,'helpDialog').waitFor({state:'hidden'});
+  await until(async()=>assert.equal(await field(page,'helpOpen').evaluate(el=>el===document.activeElement),true));
+  assert.equal(await field(page,'fontSize').inputValue(),'26');
+  await click(page,'styleClear');
+  await pickPracticeText('#practiceWelcome','ここを編集してみましょう。');
+  await manualText(page,'練習しました。');
+  assert.match(await source(page),/練習しました。/);
+  await history(page,1,0);
+  await click(page,'undo');await until(async()=>assert.equal(await source(page),sampleSource));
+  await click(page,'redo');await until(async()=>assert.match(await source(page),/練習しました。/));
+  await click(page,'helpOpen');
+  await Promise.all([answer(page,false,/破棄/),click(page,'helpSample')]);
+  assert.equal(await field(page,'helpDialog').isVisible(),true);
+  assert.match(await source(page),/練習しました。/);
+  await Promise.all([answer(page,true,/破棄/),click(page,'helpSample')]);
+  await field(page,'helpDialog').waitFor({state:'hidden'});
+  await settledLoad(page);
+  await until(async()=>assert.equal(await source(page),sampleSource));
+  await history(page,0,0);await staticPage(page,1,5);
+  await click(page,'pageNext');await staticPage(page,2,5);
+  await pickPracticeText('#practiceText','窓口の受付時間をお知らせします。');
+  await fillDesign(page,{fontSize:'26'});
+  await click(page,'styleApply');await history(page,1,0);
+  assert.equal(await preview(page).locator('#practiceText').evaluate(el=>getComputedStyle(el).fontSize),'26px');
+  await click(page,'pageNext');await staticPage(page,3,5);
+  const image=preview(page).locator('#practiceImage');
+  await image.evaluate(el=>el.decode());
+  await settledLoad(page);
+  await clickPreviewPoint(page,'#practiceImage',Number(await field(page,'zoomLevel').inputValue()));
+  await status(page,'inspectorHeading',/^画像$/);
+  const replacement=await imageData(page,'image/png',30,20);
+  await chooseImage(page,replacement,'practice.png');
+  await field(page,'imageSize').fill('200');
+  await click(page,'imageApply');await status(page,'imageStatus',/画像を反映しました/);
+  assert.equal(await image.getAttribute('src'),replacement);
+  await history(page,2,0);
+  await click(page,'pageNext');await staticPage(page,4,5);
+  await pickPracticeText('#practiceBox','移動できる文章');
+  await openTextBoxLayout(page);
+  await field(page,'textBoxWidth').fill('320');
+  await click(page,'textBoxApply');await history(page,3,0);
+  assert.equal(await preview(page).locator('#practiceBox').evaluate(el=>el.getBoundingClientRect().width),320);
+  await pickPracticeText('#practiceSpaceAnchor','この段落を選び、［段落の後に空白］で高さ30px程度の空白を追加してみましょう。');
+  await until(async()=>assert.equal(await field(page,'spaceFlowPick').isEnabled(),true));
+  await click(page,'pageNext');await staticPage(page,5,5);
+  assert.equal(await preview(page).locator('#practiceSave').isVisible(),true);
+  const editedSample=await source(page);
+  const downloaded=await download(page,'sample_編集済.html');
+  assert.equal(downloaded.toString('utf8'),editedSample);
+  assert.doesNotMatch(editedSample,/id="startupNotice"|hpe-mark/);
+  await click(page,'helpOpen');
+  await Promise.all([answer(page,true,/破棄/),click(page,'helpSample')]);
+  await settledLoad(page);await staticPage(page,1,5);
+  assert.equal(await source(page),sampleSource);
+  await history(page,0,0);
   const raw = uiDeck.replace('</section>', '<button id="b">詳細</button></section>');
   await paste(page, raw);
   assert.equal(await field(page, 'sampleBadge').isVisible(), false);
@@ -3173,18 +3249,31 @@ async function framePoint(page, selector, zoom, scroll = false) {
   return { x: box.x + point.x * zoom, y: box.y + point.y * zoom };
 }
 
-async function clickPreviewPoint(page, selector, zoom = 1) {
+async function clickPreviewPoint(page, selector, zoom = 1, textPoint = false) {
   const target = preview(page).locator(selector);
   await target.scrollIntoViewIfNeeded();
   // Verify both sides of the iframe boundary and wait for stable geometry.
   // Only pre-click checks are retried; the real click is sent exactly once.
   const snapshot=async()=>{
-    const inner=await target.evaluate(el=>{
-      const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+    const inner=await target.evaluate((el,textPoint)=>{
+      const r=el.getBoundingClientRect();
+      let point=r;
+      if(textPoint){
+        // Long block boxes can extend far beyond the rendered text or viewport.
+        // Use a visible text rectangle rather than the center of the block.
+        const node=el.firstChild;
+        if(node?.nodeType!==3)throw Error('Expected a text node');
+        const range=document.createRange();range.selectNodeContents(node);
+        point=Array.from(range.getClientRects()).find(b=>b.width>0&&b.height>0&&
+          b.right>0&&b.left<innerWidth&&b.bottom>0&&b.top<innerHeight);
+        if(!point)throw Error('No visible text rectangle');
+      }
+      const x=textPoint?(Math.max(0,point.left)+Math.min(innerWidth,point.right))/2:r.left+r.width/2;
+      const y=textPoint?(Math.max(0,point.top)+Math.min(innerHeight,point.bottom))/2:r.top+r.height/2;
       const hit=document.elementFromPoint(x,y);
       return {rect:[r.left,r.top,r.width,r.height],x,y,hit:hit===el||el.contains(hit),
         hovered:el.matches(':hover'),hitTarget:hit?hit.localName+(hit.id?'#'+hit.id:''):null};
-    });
+    },textPoint);
     const outer=await field(page,'preview').evaluate((el,{inner,zoom})=>{
       const r=el.getBoundingClientRect(),x=r.left+inner.x*zoom,y=r.top+inner.y*zoom;
       const hit=document.elementFromPoint(x,y);
@@ -3201,6 +3290,7 @@ async function clickPreviewPoint(page, selector, zoom = 1) {
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const after=await snapshot();
     assert.deepEqual(after.inner.rect,before.inner.rect,'Document target moved: '+selector);
+    assert.deepEqual([after.inner.x,after.inner.y],[before.inner.x,before.inner.y],'Click point moved: '+selector);
     assert.deepEqual(after.outer.rect,before.outer.rect,'Preview moved: '+selector);
     assert.ok(after.inner.hit&&after.outer.hit&&after.inner.hovered&&Math.abs(after.outer.scale-zoom)<.01,
       'Pointer did not reach '+selector+': '+JSON.stringify(after));
@@ -9291,8 +9381,11 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   };
   await checkEmpty();
   await page.setViewportSize({width:390,height:844});
-  assert.equal(await reachable(page,'startupChoose'),true);
+  assert.equal(await reachable(page,'startupDrop'),true);
   assert.equal(await reachable(page,'startupSample'),true);
+  assert.equal(await field(page,'startupNotice').isVisible(),true);
+  const noticeBox=await boxOf(page,'startupNotice'),dropBox=await boxOf(page,'startupDrop');
+  assert.ok(noticeBox.y>=dropBox.bottom-0.5,'Notice overlaps drop target');
   await click(page,'helpOpen');assert.equal(await field(page,'helpDialog').isVisible(),true);
   await click(page,'helpClose');await checkEmpty();
   let downloaded=false;page.on('download',()=>{downloaded=true});
@@ -9315,7 +9408,7 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   await page.evaluate(()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){return new Promise(resolve=>{window.qaResumeStartup=()=>resolve(read.call(this))})}});
   await dropFiles(['dropped.htm'],raw);
   await until(async()=>assert.equal(await field(page,'startupSample').isDisabled(),true));
-  assert.equal(await field(page,'startupChoose').isDisabled(),true);
+  assert.equal(await field(page,'startupDrop').isDisabled(),true);
   assert.equal(await field(page,'paste').isDisabled(),true);
   assert.equal(await field(page,'helpOpen').isDisabled(),true);await checkEmpty();
   await page.evaluate(()=>window.qaResumeStartup());
@@ -9345,7 +9438,7 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   await click(page,'startupSample');await status(page,'status',/QA preview failure/);
   await checkEmpty();
   await click(page,'startupSample');await ready(page);await checkViewport();
-  await staticPage(page,1,4);
+  await staticPage(page,1,5);
   assert.equal(await field(page,'fileName').innerText(),'sample.html');
   assert.equal(await field(page,'sampleBadge').isVisible(),true);await history(page,0,0);
   await page.reload();await checkEmpty();
@@ -9783,7 +9876,7 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
 
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
