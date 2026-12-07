@@ -2534,6 +2534,14 @@ test('54 未選択・編集不可・サンプル表示の案内', async (page) =
   const sampleSource=await source(page);
   await staticPage(page,1,5);
   await pick(page,'#practiceWelcome','ここを編集してみましょう。');
+  await fillDesign(page,{fontSize:'26'});
+  await click(page,'helpOpen');
+  await Promise.all([answer(page,false,/破棄/),click(page,'helpSample')]);
+  assert.equal(await source(page),sampleSource);
+  await click(page,'helpClose');
+  assert.equal(await field(page,'fontSize').inputValue(),'26');
+  await click(page,'styleClear');
+  await pick(page,'#practiceWelcome','ここを編集してみましょう。');
   await manualText(page,'練習しました。');
   assert.match(await source(page),/練習しました。/);
   await history(page,1,0);
@@ -2547,11 +2555,41 @@ test('54 未選択・編集不可・サンプル表示の案内', async (page) =
   await settledLoad(page);
   await until(async()=>assert.equal(await source(page),sampleSource));
   await history(page,0,0);await staticPage(page,1,5);
-  const practicePages=[[2,'#practiceText'],[3,'#practiceImage'],[4,'#practiceBox'],[5,'#practiceSave']];
-  for(const [index,id] of practicePages){
-    await click(page,'pageNext');await staticPage(page,index,5);
-    assert.equal(await preview(page).locator(id).isVisible(),true);
-  }
+  await click(page,'pageNext');await staticPage(page,2,5);
+  await pick(page,'#practiceText','窓口の受付時間をお知らせします。');
+  await fillDesign(page,{fontSize:'26'});
+  await click(page,'styleApply');await history(page,1,0);
+  assert.equal(await preview(page).locator('#practiceText').evaluate(el=>getComputedStyle(el).fontSize),'26px');
+  await click(page,'pageNext');await staticPage(page,3,5);
+  const image=preview(page).locator('#practiceImage');
+  await image.evaluate(el=>el.decode());
+  await clickPreviewPoint(page,'#practiceImage',Number(await field(page,'zoomLevel').inputValue()));
+  await status(page,'inspectorHeading',/^画像$/);
+  const replacement=await imageData(page,'image/png',30,20);
+  await chooseImage(page,replacement,'practice.png');
+  await field(page,'imageSize').fill('200');
+  await click(page,'imageApply');await status(page,'imageStatus',/画像を反映しました/);
+  assert.equal(await image.getAttribute('src'),replacement);
+  await history(page,2,0);
+  await click(page,'pageNext');await staticPage(page,4,5);
+  await clickPreviewPoint(page,'#practiceBox',Number(await field(page,'zoomLevel').inputValue()));
+  await openTextBoxLayout(page);
+  await field(page,'textBoxWidth').fill('320');
+  await click(page,'textBoxApply');await history(page,3,0);
+  assert.equal(await preview(page).locator('#practiceBox').evaluate(el=>el.getBoundingClientRect().width),320);
+  await pick(page,'#practiceSpaceAnchor','この段落を選び、［段落の後に空白］で高さ30px程度の空白を追加してみましょう。');
+  await until(async()=>assert.equal(await field(page,'spaceFlowPick').isEnabled(),true));
+  await click(page,'pageNext');await staticPage(page,5,5);
+  assert.equal(await preview(page).locator('#practiceSave').isVisible(),true);
+  const editedSample=await source(page);
+  const downloaded=await download(page,'sample_編集済.html');
+  assert.equal(downloaded.toString('utf8'),editedSample);
+  assert.doesNotMatch(editedSample,/id="startupNotice"|hpe-mark/);
+  await click(page,'helpOpen');
+  await Promise.all([answer(page,true,/破棄/),click(page,'helpSample')]);
+  await settledLoad(page);await staticPage(page,1,5);
+  assert.equal(await source(page),sampleSource);
+  await history(page,0,0);
   const raw = uiDeck.replace('</section>', '<button id="b">詳細</button></section>');
   await paste(page, raw);
   assert.equal(await field(page, 'sampleBadge').isVisible(), false);
@@ -9812,7 +9850,7 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
 
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

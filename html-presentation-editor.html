@@ -923,7 +923,7 @@ SOFTWARE.
   <section aria-labelledby="helpStart"><h3 id="helpStart">基本の使い方</h3>
    <ol><li>起動画面のドロップ領域にHTMLファイルをドロップするか、クリックして選択します。［サンプルで使い方を学ぶ］では練習用資料を編集できます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>文章はプレビューでダブルクリック（または選択後Enter）して入力し、枠外クリック・Ctrl+Enterで反映します。書式やその他の設定は右の編集パネルで変更します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
-  <section aria-labelledby="helpPractice"><h3 id="helpPractice">体験型ヘルプ</h3><p>練習用のサンプルを通常の編集画面で開きます。編集中の資料がある場合は切り替えます。未保存の変更がある場合は確認します。</p><button id="helpSample" type="button">サンプルで使い方を学ぶ</button></section>
+  <section aria-labelledby="helpPractice"><h3 id="helpPractice">体験型ヘルプ</h3><p>練習用のサンプルを通常の編集画面で開きます。編集中の資料がある場合は切り替えます。未保存の変更がある場合は確認します。</p><button id="helpSample" type="button">サンプルで使い方を学ぶ</button><p id="helpSampleError" role="alert"></p></section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
    <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
@@ -989,17 +989,17 @@ p{margin:10px 0}
 <h1>画像を編集してみよう</h1>
 <p>画像をクリックし、右の［画像］から差し替え、またはサイズ調整を試します。</p>
 <img id="practiceImage" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 248 120'%3E%3Crect width='248' height='120' fill='%23fff'/%3E%3Cg fill='%231d4ed8'%3E%3Crect x='22' y='70' width='30' height='36' rx='3' opacity='.45'/%3E%3Crect x='66' y='52' width='30' height='54' rx='3' opacity='.6'/%3E%3Crect x='110' y='40' width='30' height='66' rx='3' opacity='.75'/%3E%3Crect x='154' y='22' width='30' height='84' rx='3'/%3E%3C/g%3E%3Cpath d='M14 106h220' stroke='%2394a3b8'/%3E%3C/svg%3E" alt="練習用の棒グラフ" style="position:absolute;left:48px;top:194px;width:248px;height:120px">
-<p class="hint" style="position:absolute;left:355px;top:185px;width:530px">画像のハンドルで大きさを調整できます。移動ハンドルが表示されたら、空いている場所へ移動してみましょう。</p>
-<p id="practiceImageAnchor" style="position:absolute;left:48px;top:382px;width:840px">［画像を追加］→［範囲を指定して配置］で空いている場所に画像を追加できます。PNG・JPEG・WebPに対応します。</p>
+<p class="hint" style="position:absolute;left:355px;top:185px;width:530px">右下のハンドルで大きさを調整できます。移動ハンドルが表示されたら、画像を少し右下へ移動してみましょう。</p>
+<p id="practiceImageAnchor" style="position:absolute;left:48px;top:382px;width:840px">［画像を追加］→［範囲を指定して配置］で、画像と説明の間の空いている場所に小さな画像を追加できます。PNG・JPEG・WebPに対応します。</p>
 </section>
 <section class="slide">
 <p class="step">04 / 05　配置と空白</p>
 <h1>レイアウトを調整してみよう</h1>
 <p>［文章を追加］→［範囲を指定して配置］で、空いている場所をドラッグして文章を追加できます。</p>
-<p id="practiceBox" style="position:absolute;left:48px;top:190px;width:300px;height:70px;padding:10px;box-sizing:border-box;background:#e4f1f2;border:1px solid #a8c6c9">移動できる文章</p>
-<p class="hint" style="position:absolute;left:390px;top:180px;width:500px">練習用の文章を選び、移動・サイズ変更ハンドルや［配置・サイズ］を試しましょう。</p>
-<p id="practiceSpaceAnchor" style="margin-top:170px">この段落を選び、［段落の後に空白］で空白を追加してみましょう。</p>
-<p id="practiceSpaceAfter">［空白を表示］をオンにすると、追加した空白を選択して調整できます。</p>
+<p id="practiceBox" style="position:absolute;left:48px;top:205px;width:300px;height:70px;margin:0;padding:10px;box-sizing:border-box;background:#e4f1f2;border:1px solid #a8c6c9">移動できる文章</p>
+<p class="hint" style="position:absolute;left:390px;top:200px;width:500px;margin:0">練習用の文章を選び、移動・サイズ変更ハンドルや［配置・サイズ］を試しましょう。幅を320pxにしてみてください。</p>
+<p id="practiceSpaceAnchor" style="margin:155px 0 0">この段落を選び、［段落の後に空白］で高さ30px程度の空白を追加してみましょう。</p>
+<p id="practiceSpaceAfter" style="margin:0">［空白を表示］をオンにすると、追加した空白を選択して調整できます。</p>
 </section>
 <section class="slide">
 <p class="step">05 / 05　確認と保存</p>
@@ -6693,10 +6693,15 @@ $('pasteLoad').onclick=()=>{if(pending||pageRequest){pasteError.textContent='処
 function chooseHtml(){if(!pageRequest&&(!resizeLoading||hasDocument)){if(!imageReadInProgress())endImagePlacement();$('file').click()}}
 $('open').onclick=$('startupDrop').onclick=chooseHtml;
 function openSample(){
- if(resizeLoading||pending||pageRequest||directEdit||referencePreview||imagePlacement||imageReadInProgress()||codeComposing||tableComposing||rangeColorComposing||(modeRequest&&modeRequest.timer!==null))return false;
+ const message=$('helpDialog').open?$('helpSampleError'):$('status');
+ message.textContent='';
+ if(resizeLoading||pending||pageRequest||directEdit||referencePreview||imagePlacement||imageReadInProgress()||codeComposing||tableComposing||rangeColorComposing||(modeRequest&&modeRequest.timer!==null)){
+  message.textContent='処理を完了するか取り消してからサンプルを開いてください。';return false;
+ }
+ try{validateInput(fixture)}catch(err){message.textContent='読み込みできません：'+err.message;return false}
  if(!discardOK())return false;
- try{validateInput(fixture);++loadEpoch;acceptInput(fixture,'sample.html');return true}
- catch(err){$('status').textContent='読み込みできません：'+err.message;return false}
+ try{++loadEpoch;acceptInput(fixture,'sample.html');return true}
+ catch(err){message.textContent='読み込みできません：'+err.message;return false}
 }
 $('startupSample').onclick=()=>{if(!hasDocument)openSample()};
 const startupDrop=$('startupDrop');
@@ -7539,7 +7544,7 @@ $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('red
    $('status').textContent='処理を完了するか範囲指定を取り消してからヘルプを開いてください。';return;
   }
   cancelCode();
-  helpDialog.showModal();helpDialog.querySelector('.helpContent').scrollTop=0;
+  $('helpSampleError').textContent='';helpDialog.showModal();helpDialog.querySelector('.helpContent').scrollTop=0;
   refreshSpaceControls();refreshDeleteControls();syncImagePlacementButton();syncResize();
  };
  $('helpClose').onclick=()=>helpDialog.close();
