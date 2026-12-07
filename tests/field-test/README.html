@@ -13,19 +13,17 @@ h2{font-size:1.2rem}a{color:#175a82}li{margin:.4rem 0}dt{font-weight:bold;margin
 <body>
 <h1>HTML Presentation Editor（開発版）<br>実環境テストセット</h1>
 <ol>
-<li>ZIPをすべて展開し、WindowsのChromeまたはEdgeで<a href="html-presentation-editor.html">エディター本体</a>を開きます。</li>
-<li><a href="quick-operation-guide.html">操作ガイド</a>を参照し、<a href="field-test-checklist.html">チェックシート</a>に結果を記録します。両資料を印刷する場合はA4縦・倍率100%・ヘッダーとフッターなしを指定します。</li>
-<li>エディターの［開く］で <code>samples</code> フォルダーから資料を選びます。［保存］で編集結果をダウンロードし、保存したHTMLをブラウザーで直接開いて確認します。</li>
+<li>開発版のリポジトリZIPをフォルダー構成のまま展開し、WindowsのChromeまたはEdgeで<a href="../../html-presentation-editor.html">エディター本体</a>を開きます。固定配布版はその版の同梱ガイドを使用してください。</li>
+<li>操作はアプリ内の［ヘルプ］と［サンプルで使い方を学ぶ］で確認し、<a href="../../docs/field-test-checklist.html">チェックシート</a>に結果を記録します。印刷はA4縦・倍率100%・ヘッダーとフッターなしを指定します。</li>
+<li>エディターの［開く］でこのフォルダーの資料、または下記の共用フィクスチャを選びます。［保存］で編集結果をダウンロードし、保存したHTMLをブラウザーで直接開いて確認します。</li>
 </ol>
 <h2>サンプルと確認内容</h2>
 <dl>
-<dt><code>a4-portrait.html</code></dt><dd>A4縦2ページ。装飾を保つ文章編集、段落の書式、保存後の印刷と改ページ。</dd>
-<dt><code>a4-landscape.html</code></dt><dd>A4横3ページ。行・列・罫線、表の数値入力とドラッグ、画像の差し替え・保存後の印刷。表は第2ページ、画像は第3ページ。</dd>
-<dt><code>review-deck.html</code></dt><dd>16:9の3ページ。表示倍率、幅合わせ、画像や表の選択。</dd>
-<dt><code>preview-interaction-demo.html</code></dt><dd>資料のJSを実行し、［資料操作］で第2ページへ。［編集］で静的な文章を選び、JSを停止して同じページを確認。停止中は上部の［次へ］で第3ページを編集。保存後も資料内のページ送りと第2ページの回転演出を確認。</dd>
-<dt><code>zoom-overlap-demo.html</code></dt><dd>右下固定のページ送り。JS実行・［資料操作］で110%表示にし、倍率欄と重ならず前後のページへ移動できることを確認。</dd>
-<dt><code>optional-tags.html</code></dt><dd>html・head・bodyタグを省略したUTF-8 HTML。読み込み、文章編集、［保存］。</dd>
-<dt><code>replacement.png</code></dt><dd>差し替え用の模様画像。画像を選び、このPNGに変更して幅または高さを調整。</dd>
+<dt><a href="a4-portrait.html"><code>a4-portrait.html</code></a></dt><dd>A4縦2ページ。装飾を保つ文章編集、段落の書式、保存後の印刷と改ページ。</dd>
+<dt><a href="a4-landscape.html"><code>a4-landscape.html</code></a></dt><dd>A4横3ページ。行・列・罫線、表の数値入力とドラッグ、画像の差し替え・保存後の印刷。表は第2ページ、画像は第3ページ。</dd>
+<dt><a href="../fixtures/preview-interaction-demo.html"><code>preview-interaction-demo.html</code></a></dt><dd>資料のJSを実行し、［資料操作］で第2ページへ。［編集］で静的な文章を選び、JSを停止して同じページを確認。停止中はプレビュー下部の［次へ］で第3ページを編集。表示倍率・幅合わせやページ送りと倍率欄の重なりも確認。保存後も資料内のページ送りと第2ページの回転演出を確認。</dd>
+<dt><a href="optional-tags.html"><code>optional-tags.html</code></a></dt><dd>html・head・bodyタグを省略したUTF-8 HTML。読み込み、文章編集、［保存］。</dd>
+<dt><a href="replacement.png"><code>replacement.png</code></a></dt><dd>差し替え用の模様画像。画像を選び、このPNGに変更して幅または高さを調整。</dd>
 </dl>
 <p>サンプルはすべて架空の資料です。元のサンプルを残し、閉域端末では組織の運用ルールに従ってください。製品・同梱資料の利用にインターネット接続は不要です。</p>
 </body>
