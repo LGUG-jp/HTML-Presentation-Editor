@@ -15,16 +15,16 @@
 </header>
 <p class="small">実施日＿＿＿＿＿＿　担当＿＿＿＿＿＿　ブラウザー □ Chrome □ Edge　版＿＿＿＿＿＿</p>
 <p class="small">端末・OS＿＿＿＿＿＿＿＿　表示倍率＿＿＿%　閉域 □ はい □ いいえ</p>
-<div class="note">ZIPを展開し、同梱の架空資料と差し替え画像で実施します。ブラウザーごとに1部使用します。<br>○＝合格、×＝不具合、−＝対象外・未実施。×・−は2ページ目に理由を記録します。</div>
+<div class="note">開発版のZIPを展開し、tests/field-test/README.html の案内に従って実施します。ブラウザーごとに1部使用します。<br>○＝合格、×＝不具合、−＝対象外・未実施。×・−は2ページ目に理由を記録します。</div>
 <h2>起動・編集・保存</h2>
 <table><colgroup><col style="width:9mm"><col style="width:82mm"><col><col style="width:22mm"></colgroup><thead><tr><th scope="col" class="num">No</th><th scope="col">操作</th><th scope="col">合格の目安</th><th scope="col">結果</th></tr></thead><tbody>
-<tr><td class="num">1</td><td>同梱本体をWindows版ChromeまたはEdgeで開く。ファイル選択・ドロップ・サンプル・貼り付けを試す。</td><td>初期画面が表示され、読み込み成功後に編集画面へ移る。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
+<tr><td class="num">1</td><td>同梱本体をWindows版ChromeまたはEdgeで開く。ファイル選択・ドロップ・貼り付けと［サンプルで使い方を学ぶ］を試す。</td><td>初期画面が表示され、読み込み成功後に編集画面へ移る。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">2</td><td>タグ省略HTMLを開き、文章を1か所変更して［保存］する。</td><td>読み込み・編集ができ、末尾が「_編集済.html」の保存ファイルにも変更が見える。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
-<tr><td class="num">3</td><td>A4縦資料で太字の前後を個別に修正し、階層から段落全体の書式を変える。</td><td>既存の太字と他の文章が残り、親の書式が反映される。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
-<tr><td class="num">4</td><td>A4横または16:9資料の画像を同梱PNGに差し替え、幅または高さを指定する。</td><td>縦横比を保って変更でき、保存後も画像が表示される。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
+<tr><td class="num">3</td><td>A4縦資料で太字の前後を個別に修正し、［親要素を選択］で段落全体の書式を変える。</td><td>既存の太字と他の文章が残り、親の書式が反映される。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
+<tr><td class="num">4</td><td>A4横資料の画像を同梱PNGに差し替え、幅または高さを指定する。</td><td>縦横比を保って変更でき、保存後も画像が表示される。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">5</td><td>A4横資料でセルの文章、行・列の追加や削除、罫線を試す。</td><td>指定した位置に反映され、元に戻せる。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">6</td><td>表全体の横幅・高さを入力して反映。続けて表を選び、右端・下端・右下を順にドラッグする。</td><td>入力で寸法を指定でき、ドラッグは幅・高さ・両方を調整できる。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
-<tr><td class="num">7</td><td>16:9資料で表示倍率と幅合わせを使い、拡大・縮小後に文字を選ぶ。</td><td>狙った文字を選べ、編集後も設定した倍率を維持する。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
+<tr><td class="num">7</td><td>JSデモ（停止中）で表示倍率と幅合わせを使い、拡大・縮小後に文字を選ぶ。</td><td>狙った文字を選べ、編集後も設定した倍率を維持する。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">8</td><td>A4縦・横の資料を［保存］し、保存したHTMLを直接開いて印刷プレビューを見る。</td><td>意図した用紙方向と改ページで、文字・表・画像の欠けがない。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">9</td><td>元に戻す・やり直す・差分を試し、［保存］して再度開く。</td><td>履歴と差分が一致し、修正を再現できる。元ファイルは変わらない。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 </tbody></table>
@@ -40,7 +40,7 @@
 <table><colgroup><col style="width:9mm"><col style="width:82mm"><col><col style="width:22mm"></colgroup><thead><tr><th scope="col" class="num">No</th><th scope="col">操作</th><th scope="col">合格の目安</th><th scope="col">結果</th></tr></thead><tbody>
 <tr><td class="num">10</td><td>JSデモを開き、資料のJSを実行。［資料操作］で資料内の［次へ］、［編集］で第2ページの静的な文章を選ぶ。</td><td>資料操作で送りボタンが動き、編集に戻して静的な文章を選べる。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">11</td><td>第2ページを開いたまま、資料のJSを停止する。</td><td>第2ページが復元され、プレビュー下部に［前へ］［次へ］とページ番号が出る。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
-<tr><td class="num">12</td><td>停止中に［次へ］で第3ページへ移動。リアルタイム更新をOFFにし、文章を修正してから［前へ］を押す。破棄確認をキャンセルする。</td><td>第3ページと未反映入力が保持される。［反映］後に往復しても修正が残る。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
+<tr><td class="num">12</td><td>停止中に［次へ］で第3ページへ移動。文章の書式を未反映のまま［前へ］を押し、破棄確認をキャンセル。</td><td>第3ページと未反映設定を保持。［反映］後、文章を直接編集して確定し、往復しても変更が残る。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">13</td><td>JSデモを［保存］して直接開き、資料内の送りボタンで第2・第3ページまで進む。</td><td>元のページ送りと第2ページの回転演出が動き、変更した文章も表示される。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">14</td><td>Windowsの日本語IMEで実際に候補を選択・確定する。</td><td>変換途中で意図せず反映されず、確定した文言が残る。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
 <tr><td class="num">15</td><td>Windowsのディスプレイ設定で拡大率を125%にし、選択・入力・反映・ページ送りを試す。</td><td>右下のページ送りと倍率欄が重ならず、選択・反映できる。</td><td class="result">□ ○ □ ×<br>□ −</td></tr>
