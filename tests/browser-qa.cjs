@@ -148,7 +148,7 @@ async function settledLoad(page) {
 }
 async function openFile(page, file = fixture, expectOpen = true) {
   const chooser = page.waitForEvent('filechooser');
-  await click(page, await field(page,'startup').isVisible() ? 'startupChoose' : 'open');
+  await click(page, await field(page,'startup').isVisible() ? 'startupDrop' : 'open');
   await (await chooser).setFiles(file);
   if (expectOpen) {
     const name = typeof file === 'string' ? path.basename(file) : file.name;
@@ -367,9 +367,14 @@ test('01 初期画面・ファイル選択・ドラッグ＆ドロップ', async
   assert.equal(await source(page),'');
   assert.equal(await field(page,'save').isDisabled(),true);
   assert.equal(await field(page,'startupLimits').innerText(),'対応形式：HTML（推奨20 MiB以下）');
+  assert.equal(await field(page,'startupChoose').count(),0);
+  assert.equal(await field(page,'startupNotice').isVisible(),true);
+  assert.match(await field(page,'startupNotice').innerText(),/元のHTML資料の構造をできる限り維持するため、一部の編集操作に制限を設けています。/);
+  assert.match(await field(page,'startupNotice').innerText(),/HTML資料の作り方によっては、正しく表示・編集できない場合があります。/);
   await screenshot(page,'01-initial');
   const chooser=page.waitForEvent('filechooser');
-  await click(page,'startupChoose');
+  await field(page,'startupDrop').focus();
+  await page.keyboard.press('Enter');
   await (await chooser).setFiles([]);
   assert.equal(await field(page,'startup').isVisible(),true);
   await loadPayload(page,'wrong.pdf','not HTML',false);
@@ -2516,7 +2521,7 @@ test('52 キー操作・保存の抑止・入力欄の標準動作・直接編�
 });
 
 test('54 未選択・編集不可・サンプル表示の案内', async (page) => {
-  // Start-up sample.
+  // The sample is a real editable document. Reopening via Help must protect unsaved work.
   assert.equal(await field(page, 'sampleBadge').isVisible(), true);
   assert.equal(await field(page, 'emptyTitle').innerText(), 'サンプル資料を表示しています');
   assert.equal(await field(page, 'emptyOpen').isVisible(), true);
@@ -2526,6 +2531,27 @@ test('54 未選択・編集不可・サンプル表示の案内', async (page) =
   await click(page, 'emptyPaste');
   assert.equal(await field(page, 'pasteDialog').isVisible(), true);
   await page.keyboard.press('Escape');
+  const sampleSource=await source(page);
+  await staticPage(page,1,5);
+  await pick(page,'#practiceWelcome','ここを編集してみましょう。');
+  await manualText(page,'練習しました。');
+  assert.match(await source(page),/練習しました。/);
+  await history(page,1,0);
+  await click(page,'undo');await until(async()=>assert.equal(await source(page),sampleSource));
+  await click(page,'redo');await until(async()=>assert.match(await source(page),/練習しました。/));
+  await click(page,'helpOpen');
+  await Promise.all([answer(page,false,/破棄/),click(page,'helpSample')]);
+  assert.equal(await field(page,'helpDialog').isVisible(),true);
+  assert.match(await source(page),/練習しました。/);
+  await Promise.all([answer(page,true,/破棄/),click(page,'helpSample')]);
+  await settledLoad(page);
+  await until(async()=>assert.equal(await source(page),sampleSource));
+  await history(page,0,0);await staticPage(page,1,5);
+  const practicePages=[[2,'#practiceText'],[3,'#practiceImage'],[4,'#practiceBox'],[5,'#practiceSave']];
+  for(const [index,id] of practicePages){
+    await click(page,'pageNext');await staticPage(page,index,5);
+    assert.equal(await preview(page).locator(id).isVisible(),true);
+  }
   const raw = uiDeck.replace('</section>', '<button id="b">詳細</button></section>');
   await paste(page, raw);
   assert.equal(await field(page, 'sampleBadge').isVisible(), false);
@@ -9291,8 +9317,11 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   };
   await checkEmpty();
   await page.setViewportSize({width:390,height:844});
-  assert.equal(await reachable(page,'startupChoose'),true);
+  assert.equal(await reachable(page,'startupDrop'),true);
   assert.equal(await reachable(page,'startupSample'),true);
+  assert.equal(await field(page,'startupNotice').isVisible(),true);
+  const noticeBox=await boxOf(page,'startupNotice'),dropBox=await boxOf(page,'startupDrop');
+  assert.ok(noticeBox.y>=dropBox.bottom-0.5,'Notice overlaps drop target');
   await click(page,'helpOpen');assert.equal(await field(page,'helpDialog').isVisible(),true);
   await click(page,'helpClose');await checkEmpty();
   let downloaded=false;page.on('download',()=>{downloaded=true});
@@ -9315,7 +9344,7 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   await page.evaluate(()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){return new Promise(resolve=>{window.qaResumeStartup=()=>resolve(read.call(this))})}});
   await dropFiles(['dropped.htm'],raw);
   await until(async()=>assert.equal(await field(page,'startupSample').isDisabled(),true));
-  assert.equal(await field(page,'startupChoose').isDisabled(),true);
+  assert.equal(await field(page,'startupDrop').isDisabled(),true);
   assert.equal(await field(page,'paste').isDisabled(),true);
   assert.equal(await field(page,'helpOpen').isDisabled(),true);await checkEmpty();
   await page.evaluate(()=>window.qaResumeStartup());
@@ -9345,7 +9374,7 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
   await click(page,'startupSample');await status(page,'status',/QA preview failure/);
   await checkEmpty();
   await click(page,'startupSample');await ready(page);await checkViewport();
-  await staticPage(page,1,4);
+  await staticPage(page,1,5);
   assert.equal(await field(page,'fileName').innerText(),'sample.html');
   assert.equal(await field(page,'sampleBadge').isVisible(),true);await history(page,0,0);
   await page.reload();await checkEmpty();
