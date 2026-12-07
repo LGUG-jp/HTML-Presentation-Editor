@@ -973,9 +973,17 @@ function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）
 }
 const editSizeError='変更後のHTMLが'+maxLabel+'を超えるため中止しました。';
 document.querySelector('.file').title='編集中の資料。自己完結型のUTF-8 HTML（'+maxLabel+'まで）。信頼できる資料だけを開いてください。';
-let showSpaces=false;
+let showSpaces=false,deferredSpaceCount=null;
  const spaceCountNotice='表示範囲内に空白がありません。';
  function clearSpaceCountNotice(){if($('status').textContent===spaceCountNotice)$('status').textContent=''}
+ function applySpaceCount(count){if(count===0)$('status').textContent=spaceCountNotice;else clearSpaceCountNotice()}
+ function flushSpaceCount(){
+  const notice=deferredSpaceCount;
+  if(!notice)return;
+  if(notice.session!==session||notice.revision!==pageRevision||!showSpaces||trusted||referencePreview){deferredSpaceCount=null;return}
+  if(!ready||pending||editingBlocked())return;
+  deferredSpaceCount=null;applySpaceCount(notice.count);
+ }
 let hasDocument=false,source='', original='', name='', saved='', trusted=false, session='', attr='', pending=null, selected=null, ready=false, loadEpoch=0, rendered=null, baseNotice='', readyMessage='';
  let directEdit=null,rangeFormat=null,restoreFormatRange=null,rangeColorComposing=false;
  // Interaction state is preview-only; independent of page visibility and source.
@@ -3200,9 +3208,11 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
  function syncImagePlacementButton(){
    const spaceControlsBlocked=imagePlacementBlocked()||!!imagePlacement||imageReadInProgress()||!!directEdit;
    const showing=showSpaces&&!trusted&&!referencePreview;
-    if(!showing)clearSpaceCountNotice();
+    if(!showing){deferredSpaceCount=null;clearSpaceCountNotice()}
+   else flushSpaceCount();
    $('spaceShowToggle').disabled=spaceControlsBlocked;
-   $('spaceShowToggle').setAttribute('aria-pressed',String(showing));
+   $('spaceShowToggle').setAttribute('aria-pressed',String(showSpaces));
+   $('spaceShowToggle').title=showSpaces&&!showing?'空白表示はON（資料のJS実行・全画面表示中は一時非表示）':'プレビューの空白を表示・非表示（資料のJS停止中）';
    $('spaceSelectNext').hidden=!showing;
    $('spaceSelectNext').disabled=!showing||spaceControlsBlocked;
   for(const [id,kind,mode] of [['imagePlacementPick','image',null],['textPlacementPick','text',null],
@@ -4333,10 +4343,14 @@ SOFTWARE.
   function pickClick(e,hit=hitFragment(e)){
    // Real text and foreground objects win. A container's own background
    // must not hide its descendant spaces, which have pointer-events:none.
+   const kind=kinds.get(e.target.getAttribute?.(attribute));
+   const background=!kind||['box','block','fragmentHost'].includes(kind);
+   const textHit=hit||background&&Array.from(e.target.childNodes??[]).some(node=>node.nodeType===3&&node.data.trim()&&textRectAt(node,e));
+   const foreground=!background||textHit||e.target.closest?.('img,svg,canvas,video,table,button,a,input,textarea,select');
    if(hit&&reportSelection(hit.el,undefined,false,hit.index))return;
-   if(!hit&&kinds.get(e.target.getAttribute?.(attribute))==='box'&&pickVisibleSpace(e,e.target))return;
+   if(!foreground&&kind==='box'&&pickVisibleSpace(e,e.target))return;
    if(!hit&&reportSelection(e.target))return;
-   if(pickVisibleSpace(e))return;
+   if(!foreground&&pickVisibleSpace(e,kind==='box'?e.target:null))return;
    send('unselected',{table:!!e.target.closest?.('table')});
   }
   // Read the native drag selection without making the slide editable. The
@@ -5535,7 +5549,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   function showPreviewPage(d){
    if(trustedPreview||typeof d.seq!=='string'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;
    const previous=activeIndex;
-   revision=d.revision;
+   revision=d.revision;lastSpaceCount=null;
    const ok=d.restore?[...new Set([d.index,d.fallback,pageConfig?.initial])].some(displayPage):displayPage(d.index);
    if(d.restore&&!ok&&activeRule){activeRule.selectorText=activeSelector;activeRule=null;activeIndex=null}
    if(!d.restore||activeIndex!==previous){
@@ -5834,7 +5848,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    if(pageWanted===null)pageState=null;
   position=validScrollSnapshot(position)&&(!previousPage||pageWanted!==null)?position:null;
    const tableMarkup=tableIndex===null?null:tableIndex==='body'?doc.body.outerHTML:elements[tableIndex].outerHTML;
-  session=nextSession;attr=nextAttribute;baseNotice=notice;ready=false;previewScroll=position;
+  session=nextSession;attr=nextAttribute;baseNotice=notice;ready=false;previewScroll=position;deferredSpaceCount=null;
   readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
    if(!trusted&&previousPage&&pageWanted===null)readyMessage+=' ページ構造が変わったため初期表示に戻しました。';
   const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
@@ -6095,12 +6109,14 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
     $('status').textContent=interactionMode==='operate'?'資料操作中。編集するには［編集］へ切り替えてください。':'文章をクリックしてください。';refresh();return;
    }
    if(['selected','unselected','parent-unavailable'].includes(d.kind)&&(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision)))return;
+  if(d.kind==='space-count'){
+   if(ready&&!trusted&&!referencePreview&&showSpaces&&d.revision===pageRevision&&Number.isSafeInteger(d.count)&&d.count>=0){
+    // Retain the latest count until the edit/page request settles.
+    deferredSpaceCount={session,revision:d.revision,count:d.count};flushSpaceCount();
+   }
+   return;
+  }
   if(ready&&!pending){
-   if(d.kind==='space-count'&&!trusted&&showSpaces&&d.revision===pageRevision&&!editingBlocked()&&Number.isSafeInteger(d.count)&&d.count>=0){
-     if(d.count===0)$('status').textContent=spaceCountNotice;
-     else clearSpaceCountNotice();
-     return;
-    }
     if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='プレビューの表示範囲内に選択できるスペースがありません。';return}
    if(d.kind==='selected'){
     restoreFormatRange=null;cancelResize();const accepted=acceptSelection(d);syncResize();
