@@ -4817,7 +4817,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     const root=parent.closest('['+pageAttribute+']')??parent.closest('.slide,.page')??document.body;
     const needsParagraph=!space||!space.delete&&!resizing;
     if(!pageVisible(root)||needsParagraph&&paragraph?.localName!=='p')return {error:'layout'};
-    if(space&&(parent!==root||root!==placementRootOf(parent)||!['block','flow-root'].includes(getComputedStyle(parent).display)||
+    // A flow space may likewise be nested in a container inside the slide;
+    // the layout comparison below covers the whole root either way.
+    if(space&&(root!==placementRootOf(parent)||!['block','flow-root'].includes(getComputedStyle(parent).display)||
      getComputedStyle(parent).columnCount!=='auto'||!verifiedSpaceBox(element,space)||
      needsParagraph&&(!['static','relative'].includes(getComputedStyle(paragraph).position)||getComputedStyle(paragraph).cssFloat!=='none')))return {error:'layout'};
     const epsilon=1/32;
@@ -5103,11 +5105,20 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    }
    function absolutePlacementError(element,spec,space=null){
     const moving=spec.move,resizingText=spec.textResize,changing=moving||resizingText,root=changing?placementRootOf(element):element.parentElement;
-    if(!root||root!==placementRootOf(root))return space?'placement-root':'placement';
+    // An existing space may be nested in a positioned container inside the
+    // slide. Its style coordinates are relative to that parent, which must
+    // be the offset parent (checked below); the canvas, containment and
+    // whole-document before/after comparisons still verify the change.
+    if(!root||(space?!placementRootOf(root):root!==placementRootOf(root)))return space?'placement-root':'placement';
     if(!changing&&!space&&!spec.text)finishImageSizeTransitions(element);
     const canvas=placementCanvas(root),rect=element.getBoundingClientRect(),css=getComputedStyle(element),epsilon=1/32;
     const near=(a,b)=>Math.abs(a-b)<=epsilon;
     if(!canvas||element.offsetParent!==root||css.position!=='absolute'||!placementContains(canvas,rect))return space?'placement-box':'placement';
+    // The nested parent may be larger than the slide itself. The space must
+    // also stay inside the slide root's canvas: growing past the slide edge
+    // inside an oversized container moves nothing else, so the before/after
+    // comparison below cannot prove the boundary on its own.
+    if(space&&!placementContains(placementCanvas(placementRootOf(root)),rect))return 'placement-box';
     if(!changing){
       // Check both the frame and the content. Author CSS can override either.
      if(!near(rect.left-canvas.x,spec.left)||!near(rect.top-canvas.y,spec.top)||

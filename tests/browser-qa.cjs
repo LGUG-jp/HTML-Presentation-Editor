@@ -7147,6 +7147,46 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   await click(page,'spaceDelete');
   await history(page,2,0);
   assert.equal(await source(page),raw);
+  // A flow space nested in the same container is editable too: deletion is
+  // verified against the whole slide, so the parent need not be its root.
+  const flowSpace='<div data-hpe-space="1" aria-hidden="true" style="display: block; position: static; box-sizing: border-box; margin: 0; padding: 0; border: 0; min-width: 0; min-height: 0; max-width: none; max-height: none; float: none; flex: none; overflow: hidden; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; width: 100.0000px; height: 60.0000px;"></div>';
+  const flowRaw=html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}section{position:relative;width:640px;height:400px}p{margin:0;height:30px}</style><section id="container"><p id="anchor">先頭の文章</p></section>');
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'space-flow-nested.html',flowRaw.replace('</p>','</p>'+flowSpace))]);
+  await showSpaceMarks(page);
+  await click(page,'spaceSelectNext');
+  await selectedSpace(page,1);
+  await click(page,'spaceDelete');
+  await history(page,1,0);
+  assert.equal(await source(page),flowRaw);
+  // A nested container may be larger than the slide. Resizing its space
+  // past the slide edge must still be rejected: nothing else moves, so the
+  // before/after comparison alone cannot prove the slide boundary.
+  const overflowRaw=html('<style>body{margin:0}.slide{position:relative;width:640px;height:400px}p{margin:0;height:30px}#container{position:relative;width:900px;height:500px}</style>'+
+    '<div class="slide"><p id="anchor">先頭の文章</p><section id="container"></section></div>');
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'space-overflow.html',
+    overflowRaw.replace('</section>',legacyAbsoluteSpace(500,300,100,60)+'</section>'))]);
+  await showSpaceMarks(page);
+  await click(page,'spaceSelectNext');
+  await selectedSpace(page,1);
+  await field(page,'spaceWidth').fill('120');
+  await click(page,'spaceApply');
+  await history(page,1,0);
+  const overflowResized=await source(page);
+  assert.ok(overflowResized.includes('width: 120.0000px'));
+  await field(page,'spaceWidth').fill('300');
+  await click(page,'spaceApply');
+  await status(page,'spaceStatus',/変更できません/);
+  assert.equal(await source(page),overflowResized);
+  assert.deepEqual(await page.evaluate(()=>{
+    const h=editHistory.state();
+    return [h.undo,h.redo];
+  }),[1,0]);
+  await click(page,'spaceClear');
+  await history(page,1,0);
+  assert.equal(await source(page),overflowResized);
+  await click(page,'spaceDelete');
+  await history(page,2,0);
+  assert.equal(await source(page),overflowRaw);
 });
 
 async function deletionGeometry(page, selectors) {
