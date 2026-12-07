@@ -9750,19 +9750,16 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   // by a new user action. Replaying stale and duplicate replies must do nothing.
   const race=html('<style>td{min-width:100px;height:36px}</style><table><tr><td id="first">元のセル</td><td id="next">隣のセル</td></tr></table>');
   await loadPayload(page,'cell-race.html',race);
-  await page.evaluate(()=>{
-    window.qaCellReplies=[];window.qaHoldCellReply=true;
-    window.addEventListener('message',e=>{
-      if(!window.qaHoldCellReply||e.source!==document.getElementById('preview')?.contentWindow||
-       e.data?.kind!=='cell-edit-selected'||!e.data.cellToken)return;
-      window.qaCellReplies.push(new MessageEvent('message',{data:e.data,source:e.source,origin:e.origin}));
-      window.qaHoldCellReply=false;e.stopImmediatePropagation();
-    },true);
-  });
+  await page.evaluate(()=>{window.qaHoldCellReply=true});
   await doubleClickText(page,'#first');await direct('元のセル');
   await input.press('Tab');await dialog.waitFor({state:'hidden'});
   await page.waitForFunction(()=>window.qaCellReplies.length===1);
+  // Prove the reply was held before the application could consume it.
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await page.evaluate(()=>selected?.old),'元のセル');
+  assert.equal(await page.evaluate(()=>cellEditRequest?.token===window.qaCellReplies[0].data.cellToken),true);
   await pick(page,'#next','隣のセル');
+  assert.equal(await page.evaluate(()=>cellEditRequest===null),true);
   await page.evaluate(()=>{window.dispatchEvent(window.qaCellReplies[0]);window.dispatchEvent(window.qaCellReplies[0])});
   assert.equal(await dialog.isVisible(),false);
   assert.equal(await source(page),race);await history(page,0,0);
@@ -9771,6 +9768,11 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   await page.evaluate(()=>{window.qaHoldCellReply=true});
   await input.press('Tab');await dialog.waitFor({state:'hidden'});
   await page.waitForFunction(()=>window.qaCellReplies.length===2);
+  assert.equal(await dialog.isVisible(),false);
+  // An old token must not consume or invalidate the current request.
+  await page.evaluate(()=>window.dispatchEvent(window.qaCellReplies[0]));
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal(await page.evaluate(()=>cellEditRequest?.token===window.qaCellReplies[1].data.cellToken),true);
   await page.evaluate(()=>window.dispatchEvent(window.qaCellReplies[1]));
   await direct('隣のセル');
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
@@ -9854,6 +9856,17 @@ async function runCases(queue) {
               e.data?.key!==session||e.data?.kind!=='patched'||!pending?.direct||e.data.seq!==pending.seq)return;
             window.qaDirectReplies.push(new MessageEvent('message',{data:e.data,source:e.source,origin:e.origin}));
             window.qaDropDirectResponse=false;window.qaDroppedDirectResponse=true;e.stopImmediatePropagation();
+          },true);
+        });
+        // Register before product JS, as with cases 94, 127 and 133.
+        // Adding a listener during the test is too late for window message events.
+        if(name.startsWith('183 '))await page.addInitScript(()=>{
+          window.qaCellReplies=[];
+          window.addEventListener('message',e=>{
+            if(!window.qaHoldCellReply||e.source!==document.getElementById('preview')?.contentWindow||
+              e.data?.kind!=='cell-edit-selected'||e.data.key!==session||e.data.cellToken!==cellEditRequest?.token)return;
+            window.qaCellReplies.push(new MessageEvent('message',{data:e.data,source:e.source,origin:e.origin}));
+            window.qaHoldCellReply=false;e.stopImmediatePropagation();
           },true);
         });
         await page.goto(pathToFileURL(app).href, { timeout: 15000 });
