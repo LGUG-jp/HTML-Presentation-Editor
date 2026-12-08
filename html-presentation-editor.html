@@ -897,7 +897,7 @@ SOFTWARE.
      <label class="fld"><span class="lab">高さ（px）</span><input id="spaceHeight" type="number" min="1" max="10000" step="any" placeholder="変更なし"></label>
     </div>
     <div class="actions localCommands" hidden><div class="row"><span class="grow"></span><button id="spaceClear" type="button" class="ghost">クリア</button><button id="spaceApply" type="button" class="primary" aria-label="空白のサイズを反映">反映</button></div></div>
-    <div class="deleteActions"><button id="spaceDelete" type="button" class="danger">スペースを削除</button></div>
+    <div class="deleteActions"><button id="spaceDelete" type="button" class="danger">空白を削除</button></div>
    </fieldset>
    <p id="spaceStatus" class="msg" role="status"></p>
   </section>
@@ -923,8 +923,8 @@ SOFTWARE.
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
    <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
-  <section aria-labelledby="helpImage"><h3 id="helpImage">画像・スペース</h3>
-   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［空白を表示］をオンにすると既存の空白が点線で表示されます。空白をクリックすると編集でき、文章・画像等が重なる場合やキーボード操作では隣の［空白を順に選択］を利用できます。オフにすると空白の一覧表示を隠します。選択済みの編集枠は維持します。</li></ul>
+  <section aria-labelledby="helpImage"><h3 id="helpImage">画像・空白</h3>
+   <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置の空白を任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれる空白の編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［空白を表示］をオンにすると既存の空白が点線で表示されます。コンテナで隠れた部分は表示・選択しません。変形などで表示範囲を安全に判定できない空白は表示対象外です。空白をクリックすると編集でき、文章・画像等が重なる場合やキーボード操作では隣の［空白を順に選択］を利用できます。オフにすると空白の一覧表示を隠します。選択済みの編集枠は維持します。</li></ul>
   </section>
   <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
    <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>スライド一覧と編集パネルの矢印ボタンで、それぞれ独立して折りたたみ・展開できます。折りたたんだ側の端に展開ボタンが残り、編集中の選択や未反映の入力は保持されます。狭い画面では編集パネルの操作ボタンは下部に表示されます。</li><li>表ではセルの文章や表全体のサイズが先に表示されます。対応する静的な表では、セルの文章を編集中にTabで確定して次のセル、Shift+Tabで前のセルへ移動できます。空欄セルもダブルクリックまたは選択後Enterで直接入力できます。右の入力欄も使用できます。表の端や対応外のセルでは連続編集を終了します。罫線は［罫線］から変更します。行・列の追加や削除は、プレビューでセルを選び［行・列の操作］を開きます。未反映の入力があると設定欄が開いたままになり、パネル上部に［未反映］が表示されます。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
@@ -2503,7 +2503,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    const model=previewModel(source,attr);
    const expected=index==='body'?model.doc.body.outerHTML:model.elements[index].outerHTML;
    const seq=crypto.getRandomValues(new Uint32Array(4)).join('-');
-   const label=deletion?objectDeleteLabel(target):insertion?.kind==='space'?'スペース':insertion?.kind==='image'?'画像':
+   const label=deletion?objectDeleteLabel(target):insertion?.kind==='space'?'空白':insertion?.kind==='image'?'画像':
     insertion?.placement?'テキストボックス':insertion?'段落':index==='body'?'区切り線':'表';
    const statusId=deletion||insertion?.placement?.move||insertion?.placement?.textResize||placedTextInsertion(insertion)?'status':
     insertion?.kind==='space'?'spaceStatus':insertion?'imageInsertStatus':index==='body'?'lineStatus':'tableStatus';
@@ -2556,9 +2556,9 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
      const {parentPath,elementIndex}=change.deletion;
      change.removedElement={parentPath,elementIndex};
     }
-    const message=change.deletion?.object?change.label+'を削除しました。'+(change.insertion?'位置を維持するスペースに置き換えました。':''):
-     change.deletion?(change.insertion?'スペースのサイズを変更しました。':'スペースを削除しました。'):
-     change.insertion?.kind==='space'?(change.insertion.space.delete?'スペースを削除しました。':change.insertion.resize?'スペースのサイズを変更しました。':'スペースを挿入しました。右の［スペース］でサイズを調整できます。'):
+    const message=change.deletion?.object?change.label+'を削除しました。'+(change.insertion?'位置を維持する空白に置き換えました。':''):
+     change.deletion?(change.insertion?'空白のサイズを変更しました。':'空白を削除しました。'):
+     change.insertion?.kind==='space'?(change.insertion.space.delete?'空白を削除しました。':change.insertion.resize?'空白のサイズを変更しました。':'空白を挿入しました。右の［空白］でサイズを調整できます。'):
      change.insertion?.placement?.move?change.label+'を移動しました。':
       change.insertion?.placement?.textResize?'テキストボックスの位置・サイズを変更しました。':
      placedTextInsertion(change.insertion)?'テキストボックスを配置しました。右の［文章］で編集できます。':
@@ -2955,7 +2955,7 @@ function patchDesign(s,index,oldText,pairs){
  function objectDeleteLabel(target=selected){
   if(target?.kind==='image')return '画像';
   if(target?.kind==='text'&&deletableTextTags.has(target.tag))return '文章';
-  if(target?.kind==='space')return 'スペース';
+  if(target?.kind==='space')return '空白';
   return null;
  }
  function objectDeleteBlocked(){
@@ -3050,12 +3050,12 @@ function patchDesign(s,index,oldText,pairs){
  }
  function patchFlowSpace(s,target,spec){
  const doc=parse(s),paragraph=all(doc)[target.paragraphIndex];
- if(paragraph?.localName!=='p'||!lineAllowed(paragraph))throw Error('この位置にはスペースを挿入できません。');
+ if(paragraph?.localName!=='p'||!lineAllowed(paragraph))throw Error('この位置には空白を挿入できません。');
  const end=locateParagraphEnd(s,doc,paragraph,target.paragraphIndex),added=createSpace(doc,spec);
  paragraph.after(added);
  const next=s.slice(0,end)+added.outerHTML+s.slice(end);
  validateInput(next);
- if(!doc.isEqualNode(parse(next)))throw Error('スペース以外のHTML構造が変化するため中止しました。');
+ if(!doc.isEqualNode(parse(next)))throw Error('空白以外のHTML構造が変化するため中止しました。');
  const index=all(doc).indexOf(added);
  locateStartTag(next,doc,index,added);
  return {next,path:null,index:'body',insertion:{kind:'space',index,space:spec}};
@@ -3081,12 +3081,12 @@ function patchDesign(s,index,oldText,pairs){
  if(selected?.kind!=='space'||objectDeleteBlocked())return;
  try{
   const target=selected,doc=parse(source),el=all(doc)[target.index],spec=spaceSpec(el);
-  if(!spec||target.source!==source)throw Error('スペースを選択し直してください。');
+  if(!spec||target.source!==source)throw Error('空白を選択し直してください。');
   const previewEl=previewModel(source,attr).elements[target.index];
   const location=deletionLocation(previewEl),{parentPath,childIndex,elementIndex}=location;
   const {start,end}=locateStartTag(source,doc,target.index,el);
   const closing=new RegExp('^</'+el.localName+'[\\t\\n\\f\\r ]*>','i').exec(source.slice(end));
-  if(!closing)throw Error('スペースの終了タグを確認できません。');
+  if(!closing)throw Error('空白の終了タグを確認できません。');
   const adjacentText=previewEl.previousSibling?.nodeType===3&&previewEl.nextSibling?.nodeType===3;
   if(adjacentText&&!spec.replacement)
    throw Error('隣接するテキストの境界を安全に維持できないため中止しました。');
@@ -3094,7 +3094,7 @@ function patchDesign(s,index,oldText,pairs){
   removePlacementNode(el);
   const next=source.slice(0,start)+source.slice(end+closing[0].length);
   validateInput(next);
-  if(!doc.isEqualNode(parse(next)))throw Error('スペース以外のHTML構造が変化するため中止しました。');
+  if(!doc.isEqualNode(parse(next)))throw Error('空白以外のHTML構造が変化するため中止しました。');
   if(spec.replacement){
    beginTableChange({next,path:null,index:'body',deletion:{...location,joinedText}},target,false);
    return;
@@ -3399,7 +3399,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   if(!((kind==='image'||kind==='text')&&space===null||kind==='space'&&space==='flow'))throw Error('対応していない配置方法です。');
   clearImageInsert();
   autoFit=null;
-  const label=kind==='image'?'画像':kind==='text'?'テキストボックス':'スペース';
+  const label=kind==='image'?'画像':kind==='text'?'テキストボックス':'空白';
   imagePlacement={before:source,target:selected,session,loadEpoch,revision:pageRevision,kind,space,label,
     prompt:space==='flow'?'段落の直後に追加する空白の幅・高さをスライド上でドラッグしてください。Escで取消。':
      kind==='image'?placementPrompt:label+'の範囲をスライド上でドラッグしてください。Escで取消。',
@@ -3441,7 +3441,7 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   try{
     if(request.space==='flow'){
      const width=Number(d.box[2].toFixed(4)),height=Number(d.box[3].toFixed(4));
-     if(![width,height].every(validResizeValue))throw Error('スペースの幅と高さは1〜10000pxで指定してください。');
+     if(![width,height].every(validResizeValue))throw Error('空白の幅と高さは1〜10000pxで指定してください。');
      beginTableChange(patchFlowSpace(source,request.target,{mode:'flow',width,height}),request.target,false);
     }else if(request.kind==='text'){
      showParagraphInput({...request,placement:{path:d.path,box:d.box,addPosition:d.addPosition}});
@@ -3767,17 +3767,54 @@ function validScrollSnapshot(v){
   if(!canvas)return null;
   const r=el.getBoundingClientRect(),epsilon=1/32;
   const viewport=document.documentElement;
+  // Keep the existing slide containment requirement. Only the display/hit
+  // rectangle is clipped; editing and source verification still use the full box.
   if(r.width<=0||r.height<=0||r.right<=0||r.bottom<=0||r.left>=viewport.clientWidth||r.top>=viewport.clientHeight||
    r.left<canvas.left-epsilon||r.top<canvas.top-epsilon||r.right>canvas.right+epsilon||r.bottom>canvas.bottom+epsilon)return null;
-  return r;
+  let left=Math.max(r.left,0),top=Math.max(r.top,0),
+   right=Math.min(r.right,viewport.clientWidth),bottom=Math.min(r.bottom,viewport.clientHeight);
+  for(let node=el;node;node=node.parentElement){
+   const css=getComputedStyle(node);
+   // A space is intentionally transparent. For its ancestors, reject
+   // invisible or complex paint/coordinate systems that a rectangle cannot prove.
+   if([css.transform,css.scale,css.rotate,css.translate,css.perspective,css.offsetPath,css.clipPath,css.maskImage,css.filter].some(v=>v&&v!=='none')||
+    css.zoom&&css.zoom!=='normal'&&Number(css.zoom)!==1||css.clip!=='auto'||css.position==='fixed'||
+    css.contentVisibility==='auto'||/(?:^|\s)(?:paint|strict|content)(?:\s|$)/.test(css.contain)||
+    node!==el&&Number(css.opacity)===0)return null;
+   if(node===el||node===viewport||['contents','inline'].includes(css.display))continue;
+   const clipX=css.overflowX!=='visible',clipY=css.overflowY!=='visible';
+   if(!clipX&&!clipY)continue;
+   // Rounded and non-default clip margins have nontrivial paint bounds.
+   // Also exclude fragmented boxes rather than marking a bounding-box gap.
+   if([css.borderTopLeftRadius,css.borderTopRightRadius,css.borderBottomLeftRadius,css.borderBottomRightRadius]
+    .some(v=>v&&!/^0(?:px|%)?(?: 0(?:px|%)?)?$/.test(v))||
+    (css.overflowX==='clip'||css.overflowY==='clip')&&!/^(?:0px|padding-box(?: 0px)?)$/.test(css.overflowClipMargin)||
+    node.getClientRects().length!==1)return null;
+   const box=node.getBoundingClientRect(),x=box.left+node.clientLeft,y=box.top+node.clientTop;
+   // Conservatively intersect every ancestor's client box, even where an
+   // absolutely positioned descendant might otherwise escape an overflow clip.
+   if(clipX){left=Math.max(left,x,box.left+parseFloat(css.borderLeftWidth));right=Math.min(right,x+node.clientWidth,box.right-parseFloat(css.borderRightWidth))}
+   if(clipY){top=Math.max(top,y,box.top+parseFloat(css.borderTopWidth));bottom=Math.min(bottom,y+node.clientHeight,box.bottom-parseFloat(css.borderBottomWidth))}
+   if(right<=left||bottom<=top)return null;
+  }
+  return {left,top,right,bottom,width:right-left,height:bottom-top,
+   clipped:left!==r.left||top!==r.top||right!==r.right||bottom!==r.bottom};
  }
  function visibleSpaces(){
   const canvases=new Map(),items=[];
   for(const id of spaceIds){
    const el=originals.get(id),rect=visibleSpaceRect(el,canvases);
-   if(rect)items.push({id,el,rect});
+   if(rect&&selectable(el))items.push({id,el,rect});
   }
-  return items;
+  if(!items.length)return items;
+  // A duplicated preview ID is not selectable; do not mark or count it either.
+  // Count marked nodes once per pass instead of querying the DOM for every space.
+  const counts=new Map();
+  for(const node of document.querySelectorAll(marked)){
+   const id=node.getAttribute(attribute);
+   if(kinds.get(id)==='space')counts.set(id,(counts.get(id)||0)+1);
+  }
+  return items.filter(({id,el})=>el.getAttribute(attribute)===id&&counts.get(id)===1);
  }
  function placeSpaceMarks(){
   if(trustedPreview)return;
@@ -3795,14 +3832,21 @@ function validScrollSnapshot(v){
       document.documentElement.append(spaceOverlay);
      }
      mark=document.createElement('div');
-     mark.style.cssText='position:absolute;box-sizing:border-box;border:1px dashed #1d5fc4;pointer-events:none';
+     mark.style.cssText='position:absolute;box-sizing:border-box;pointer-events:none';
+     // A border box cannot shrink below the sum of its borders. Keep the
+     // hit rectangle borderless and clip the separate decorative stroke.
+     const stroke=document.createElement('i');
+     stroke.style.cssText='position:absolute;inset:0;box-sizing:border-box;border:1px dashed #1d5fc4;pointer-events:none';
      const label=document.createElement('span');
-     label.textContent='スペース';
+     label.textContent='空白';
      label.style.cssText='position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;border:1px solid #1d5fc4;border-radius:2px;background:white;color:#174a96;padding:1px 4px;white-space:nowrap;font:12px system-ui,sans-serif';
-     mark.append(label);spaceOverlay.shadowRoot.append(mark);spaceMarks.set(id,mark);
+     mark.append(stroke,label);spaceOverlay.shadowRoot.append(mark);spaceMarks.set(id,mark);
     }
-    Object.assign(mark.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',borderWidth:1/selZoom+'px'});
-    mark.firstChild.style.transform='scale('+1/selZoom+')';
+    const border=1/selZoom+'px',minStroke=Math.max(2,2/selZoom);
+    Object.assign(mark.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',
+     overflow:r.clipped||r.width<minStroke||r.height<minStroke?'hidden':'visible'});
+    mark.firstChild.style.borderWidth=border;
+    Object.assign(mark.lastChild.style,{left:border,top:border,transform:'scale('+1/selZoom+')'});
    }
   }
   for(const [id,mark] of spaceMarks)if(!visible.has(id)){mark.remove();spaceMarks.delete(id)}
@@ -3815,7 +3859,7 @@ function validScrollSnapshot(v){
  }
  function pickVisibleSpace(e,container=null){
   if(!spaceMarksEnabled||trustedPreview||referencePreview||mode!=='edit'||placement||resizeDrag||e.button!==0)return false;
-  const hits=visibleSpaces().filter(({id,el,rect:r})=>(!container||container.contains(el))&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom&&unique(id)===el);
+  const hits=visibleSpaces().filter(({el,rect:r})=>(!container||container.contains(el))&&e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom);
   if(!hits.length)return false;
   const current=hits.findIndex(({el})=>el===targets.sel);
   return reportSelection(hits[(current+1)%hits.length].el);
@@ -4011,7 +4055,7 @@ let insertionTarget=null,lastGuide='';
   resizeLabel.style.cssText='display:none;position:absolute;transform-origin:top left;white-space:nowrap;font:600 12px system-ui,sans-serif;padding:4px 6px;border-radius:4px;background:#174a96;color:white';
   root.append(resizeGhost,resizeLabel);
   const moveHandle=['move',image?'画像を移動':'テキストボックスを移動','move'];
-  const directions=['nw','n','ne','e','se','s','sw','w'].map(axis=>[axis,(space?'スペース':'テキストボックス')+'のサイズ（'+axis+'）',axis==='n'||axis==='s'?'ns-resize':axis==='e'||axis==='w'?'ew-resize':axis==='nw'||axis==='se'?'nwse-resize':'nesw-resize']);
+  const directions=['nw','n','ne','e','se','s','sw','w'].map(axis=>[axis,(space?'空白':'テキストボックス')+'のサイズ（'+axis+'）',axis==='n'||axis==='s'?'ns-resize':axis==='e'||axis==='w'?'ew-resize':axis==='nw'||axis==='se'?'nwse-resize':'nesw-resize']);
   const handles=space?directions:
    image?[['both','画像のサイズ','nwse-resize'],moveHandle]:tag==='text'?[...directions,moveHandle]:
     [['width','表の横幅','ew-resize'],['height','表の高さ','ns-resize'],['both','表の横幅と高さ','nwse-resize']];
@@ -5824,7 +5868,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     }
     if(d.kind==='space-select-next'){
      if(trustedPreview||referencePreview||mode!=='edit'||!spaceMarksEnabled||placement||resizeDrag||d.revision!==revision)return;
-     const items=visibleSpaces().filter(({id,el})=>unique(id)===el);
+     const items=visibleSpaces();
      if(!items.length){send('space-selection-empty');return}
      reportSelection(items[(items.findIndex(({id})=>id===d.id)+1)%items.length].el);
      return;
@@ -6127,7 +6171,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    clearDesign();
    clearTableDraft();
    $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
-   $('status').textContent=isText?'文章を選択しました。ダブルクリックまたはEnterで編集できます。':kind==='block'?tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景］と［枠線］で見た目を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。'+(emptyCellSelection()?'ダブルクリックまたはEnterで入力できます。':''):'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'スペースを選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
+   $('status').textContent=isText?'文章を選択しました。ダブルクリックまたはEnterで編集できます。':kind==='block'?tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景］と［枠線］で見た目を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。'+(emptyCellSelection()?'ダブルクリックまたはEnterで入力できます。':''):'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'空白を選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPathToggle').hidden?$('showElementCode'):$('selectionPathToggle')).focus({preventScroll:true});
@@ -6318,7 +6362,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    return;
   }
   if(ready&&!pending){
-    if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='プレビューの表示範囲内に選択できるスペースがありません。';return}
+    if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='プレビューの表示範囲内に選択できる空白がありません。';return}
    if(d.kind==='selected'){
     restoreFormatRange=null;cancelResize();const accepted=acceptSelection(d);syncResize();
     // Trusted edit mode suppresses the pointer events that would focus the frame.
@@ -7530,7 +7574,7 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
   if(!imagePlacementBlocked()&&!imageReadInProgress())armImagePlacement(beginPlacement('text'));
  };
  $('spaceFlowPick').onclick=()=>{
-   if(imagePlacement?.space==='flow'){endImagePlacement('スペースの範囲指定を取り消しました。');return}
+   if(imagePlacement?.space==='flow'){endImagePlacement('空白の範囲指定を取り消しました。');return}
    if(imagePlacementBlocked()||imageReadInProgress()||!selected?.paragraphInsertAllowed)return;
    armImagePlacement(beginPlacement('space','flow'));
   };
@@ -7670,7 +7714,7 @@ $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('red
 const tagLabels={h1:'見出し',h2:'見出し',h3:'見出し',h4:'見出し',h5:'見出し',h6:'見出し',p:'段落',li:'箇条書き',dt:'用語',dd:'説明',table:'表',tr:'行',td:'表のセル',th:'表の見出しセル',span:'文字',strong:'強調',b:'太字',em:'強調',i:'斜体',u:'下線',small:'小さい文字',label:'ラベル',blockquote:'引用',figcaption:'図の説明',caption:'表の題',div:'ブロック',section:'セクション',article:'記事',header:'ヘッダー',footer:'フッター',main:'本文',aside:'補足',figure:'図',img:'画像',hr:'区切り線'};
 function selectionLabel(selection){
  if(selection.kind==='fragment')return '文章の一部分';
- if(selection.kind==='space')return 'スペース';
+ if(selection.kind==='space')return '空白';
  return tagLabels[selection.tag]||'要素';
 }
  function closeSelectionPath(focus=false){

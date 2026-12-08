@@ -7056,7 +7056,7 @@ test('137 スペースの取消・CSSによる既存配置の変化・収まら�
   await dragPlacement(page, body, 1, [120,100], [260,200]);
   await page.keyboard.press('Escape');
   await page.mouse.up();
-  await status(page, 'status', /スペースの範囲指定を取り消しました/);
+  await status(page, 'status', /空白の範囲指定を取り消しました/);
   assert.equal(await source(page), raw);
   await history(page,0,0);
   await chooseSpace(page);
@@ -7335,6 +7335,110 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   await until(async()=>assert.equal(await marks.count(),0));
   await status(page,'status',/表示範囲内に空白がありません。/);
   assert.equal(await source(page),deck);await history(page,0,0);
+  // Nested clipping must affect markers, direct selection and sequential selection
+  // equally, without changing the saved source or the history.
+  const clipping=html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}.slide{position:relative;width:640px;height:400px}'+
+    '#clip{position:absolute;left:40px;top:40px;width:100px;height:100px;border:4px solid #777;overflow:hidden}'+
+    '#normal{position:absolute;left:260px;top:40px;width:150px;height:120px}'+
+    '#uncertain{position:absolute;left:440px;top:40px;width:100px;height:100px;transform:translateX(5px)}</style>'+
+    '<section class="slide"><section id="clip">'+legacyAbsoluteSpace(150,30,50,40)+legacyAbsoluteSpace(80,30,50,40)+
+    '</section><section id="normal">'+legacyAbsoluteSpace(10,30,70,40)+
+    '</section><section id="uncertain">'+legacyAbsoluteSpace(10,30,50,40)+'</section></section>');
+  await loadPayload(page,'space-clipping.html',clipping);
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  await showSpaceMarks(page);
+  const clipMarks=p.locator('hpe-space-marks div'),clipDoc=await frame(page);
+  const clipAttr=await page.evaluate(()=>attr);
+  const partial=p.locator('#clip [data-hpe-space="1"]').nth(1);
+  const normal=p.locator('#normal [data-hpe-space="1"]');
+  const partialId=await partial.getAttribute(clipAttr),normalId=await normal.getAttribute(clipAttr);
+  const assertSpaceId=async id=>until(async()=>assert.equal(await page.evaluate(()=>selected?.id),id));
+  await until(async()=>{
+    assert.equal(await clipMarks.count(),2);
+    assert.deepEqual(await marks.allTextContents(),['空白','空白']);
+    const bounds=await clipDoc.evaluate(()=>{
+      const c=document.querySelector('#clip'),s=c.querySelectorAll('[data-hpe-space="1"]')[1].getBoundingClientRect();
+      const m=document.querySelector('hpe-space-marks').shadowRoot.querySelector('div').getBoundingClientRect();
+      const right=c.getBoundingClientRect().left+c.clientLeft+c.clientWidth;
+      return [m.left-s.left,m.top-s.top,m.right-right,m.bottom-s.bottom];
+    });
+    assert.ok(bounds.every(v=>Math.abs(v)<0.1),JSON.stringify(bounds));
+  });
+  const clippedBox=await clipMarks.first().boundingBox(),partialBox=await partial.boundingBox();
+  assert.ok(clippedBox&&partialBox&&clippedBox.width<partialBox.width);
+  await page.mouse.click(clippedBox.x+clippedBox.width/2,clippedBox.y+clippedBox.height/2);
+  await assertSpaceId(partialId);
+  await click(page,'spaceSelectNext');await assertSpaceId(normalId);
+  await click(page,'spaceSelectNext');await assertSpaceId(partialId);
+  // The clipped-off portion must not select the space, even on the slide background.
+  await page.mouse.click(partialBox.x+partialBox.width*0.72,partialBox.y+partialBox.height*0.3);
+  await until(async()=>assert.notEqual(await page.evaluate(()=>selected?.kind),'space'));
+  // Scrolling the nested clipping box makes the formerly hidden space visible.
+  await clipDoc.evaluate(()=>{document.querySelector('#clip').scrollLeft=100});
+  await until(async()=>assert.equal(await clipMarks.count(),3));
+  await clipDoc.evaluate(()=>{document.querySelector('#clip').scrollLeft=0});
+  await until(async()=>assert.equal(await clipMarks.count(),2));
+  // A 1px by 1px visible sliver must not grow to twice the stroke width.
+  // Exercise both axes at 100%, 50% and 25%, including the inverse-zoom stroke.
+  await clipDoc.evaluate(()=>{
+    const c=document.querySelector('#clip');
+    Object.assign(c.style,{width:'81px',height:'31px'});
+  });
+  await toggle.click();await showSpaceMarks(page);
+  for(const zoom of ['1','0.5','0.25']){
+    await field(page,'zoomLevel').selectOption(zoom);
+    await until(async()=>{
+      assert.equal(await clipMarks.count(),2);
+      const actual=await clipDoc.evaluate(()=>{
+        const c=document.querySelector('#clip'),s=c.querySelectorAll('[data-hpe-space="1"]')[1].getBoundingClientRect();
+        const m=document.querySelector('hpe-space-marks').shadowRoot.querySelector('div'),stroke=m.querySelector('i');
+        const r=m.getBoundingClientRect(),b=c.getBoundingClientRect();
+        const right=Math.min(s.right,b.left+c.clientLeft+c.clientWidth);
+        const bottom=Math.min(s.bottom,b.top+c.clientTop+c.clientHeight);
+        return {delta:[r.left-s.left,r.top-s.top,r.right-right,r.bottom-bottom],
+          size:[r.width,r.height],overflow:getComputedStyle(m).overflow,
+          stroke:stroke?parseFloat(getComputedStyle(stroke).borderTopWidth):null};
+      });
+      assert.ok(actual.delta.every(v=>Math.abs(v)<0.1),JSON.stringify(actual));
+      assert.deepEqual(actual.size,[1,1]);
+      assert.equal(actual.overflow,'hidden');
+      assert.equal(actual.stroke,1/Number(zoom));
+    });
+  }
+  await clipDoc.evaluate(()=>document.querySelector('#clip').removeAttribute('style'));
+  await field(page,'zoomLevel').selectOption('1');
+  await until(async()=>{
+    assert.equal(await clipMarks.count(),2);
+    assert.deepEqual(await clipMarks.first().evaluate(m=>[m.getBoundingClientRect().width,m.getBoundingClientRect().height,
+      getComputedStyle(m.querySelector('i')).borderTopWidth]),[20,40,'1px']);
+  });
+  // Duplicate only preview IDs: both candidates must disappear from the
+  // markers and count, and neither direct nor sequential selection may pick them.
+  const clipParentId=await p.locator('#clip').getAttribute(clipAttr);
+  assert.ok(clipParentId);
+  await normal.evaluate((el,{clipAttr,partialId})=>el.setAttribute(clipAttr,partialId),{clipAttr,partialId});
+  await toggle.click();await showSpaceMarks(page);
+  await until(async()=>assert.equal(await clipMarks.count(),0));
+  await status(page,'status',/表示範囲内に空白がありません。/);
+  const duplicateBox=await partial.boundingBox();
+  assert.ok(duplicateBox);
+  await page.mouse.click(duplicateBox.x+duplicateBox.width*0.2,duplicateBox.y+duplicateBox.height/2);
+  await assertSpaceId(clipParentId);
+  assert.equal(await page.evaluate(()=>selected?.kind),'box');
+  await click(page,'spaceSelectNext');
+  await status(page,'status',/表示範囲内に選択できる空白がありません。/);
+  assert.equal(await page.evaluate(()=>selected?.id),clipParentId);
+  await normal.evaluate((el,{clipAttr,normalId})=>el.setAttribute(clipAttr,normalId),{clipAttr,normalId});
+  await toggle.click();await showSpaceMarks(page);
+  await until(async()=>assert.equal(await clipMarks.count(),2));
+  await click(page,'spaceSelectNext');await assertSpaceId(partialId);
+  await click(page,'spaceSelectNext');await assertSpaceId(normalId);
+  await toggle.click();
+  await until(async()=>assert.equal(await clipMarks.count(),0));
+  assert.equal(await source(page),clipping);await history(page,0,0);
+  await showSpaceMarks(page);
+  await until(async()=>assert.equal(await clipMarks.count(),2));
+  assert.deepEqual(await download(page,'space-clipping_編集済.html'),Buffer.from(clipping));
 });
 
 async function deletionGeometry(page, selectors) {
@@ -8437,7 +8541,7 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   await toggle.click();
   await status(page,'status',noSpaces);
   await click(page,'spaceSelectNext');
-  const selectionNotice=/表示範囲内に選択できるスペースがありません。/;
+  const selectionNotice=/表示範囲内に選択できる空白がありません。/;
   await status(page,'status',selectionNotice);
   await toggle.click();
   await status(page,'status',selectionNotice);
@@ -9608,7 +9712,7 @@ test('180 範囲指定の案内と取消を画像・文章・空白で共通化�
   await chooseSpace(page);
   await checkGuide(/空白の幅・高さ/);
   await cancel.press('Enter');
-  await status(page, 'status', /スペースの範囲指定を取り消しました/);
+  await status(page, 'status', /空白の範囲指定を取り消しました/);
   await checkHidden();
   assert.equal(await page.evaluate(() => selected?.old ?? null), '追加先の段落');
 
