@@ -10242,7 +10242,7 @@ test('187 PDF print handoff, source and drafts', async page=>{
 // A real Chromium print-engine PDF, not a serialization of the srcdoc.
 // Only the native dialog entry is replaced, with an awaited Playwright binding.
 // Use the same print-mode DOM, iframe isolation and cleanup as the product.
-async function pdfPageTexts(bytes){
+async function pdfPageTexts(bytes,diagnosticLabel){
   // ESM import does not search NODE_PATH; resolve via CJS first.
   const {getDocument}=await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
   const task=getDocument({data:Uint8Array.from(bytes),isEvalSupported:false,stopAtErrors:true});
@@ -10253,7 +10253,17 @@ async function pdfPageTexts(bytes){
       // Preserve full-width punctuation and characters; only layout whitespace
       // is removed below. Do not normalize Japanese to compatibility forms.
       const text=await p.getTextContent({disableNormalization:true});
-      pages.push(text.items.map(item=>item.str||'').join('').replace(/\s+/g,''));
+      const pageText=text.items.map(item=>item.str||'').join('').replace(/\s+/g,'');
+      pages.push(pageText);
+      if(diagnosticLabel){
+        // Synthetic case 188 only. Raw PDF text and coordinates, before
+        // joining pages; do not discard any text or assume clipping.
+        console.error('PDF flow diagnostic '+diagnosticLabel+' page '+n+'/'+pdf.numPages+' '+JSON.stringify({
+          view:p.view,text:pageText,items:text.items.filter(item=>typeof item.str==='string').map(item=>({
+            str:item.str,transform:item.transform,width:item.width,height:item.height,hasEOL:item.hasEOL,fontName:item.fontName
+          }))
+        }));
+      }
     }
     return pages;
   }finally{await task.destroy()}
@@ -10309,6 +10319,45 @@ async function diagnoseSinglePdf(page,tmp,sourceHtml,editorBytes){
     console.error('PDF direct control extracted='+JSON.stringify(await pdfPageTexts(bytes)));
     console.error('PDF Unicode evidence direct='+JSON.stringify(pdfUnicodeEvidence(bytes)));
   }finally{await direct.close()}
+}
+
+// Compare only synthetic flow HTML with the exact prepared iframe dimensions
+// and print markup. Controls use the same offline browser and A4 settings.
+async function diagnoseFlowPdf(page,tmp,sourceHtml,editorBytes,frame,segments){
+  const options={preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false};
+  async function inspect(label,bytes){
+    const pages=await pdfPageTexts(bytes,label);
+    try{
+      assertPdfMarkers(pages,segments.map(s=>s[0]));
+      assertPdfJapaneseCoverage(pages,segments);
+      console.error('PDF flow diagnostic '+label+' coverage PASS');
+    }catch(error){console.error('PDF flow diagnostic '+label+' coverage FAIL: '+error.message)}
+  }
+  await inspect('editor',editorBytes);
+  console.error('PDF flow diagnostic geometry='+JSON.stringify({
+    width:frame.width,height:frame.height,zoom:frame.zoom,sandbox:frame.sandbox
+  }));
+  const css='@page{size:A4 portrait;margin:12mm}';
+  // Direct HTML control: no long iframe, with the same page size/margins.
+  const direct=sourceHtml.replace('</head>','<style>'+css+'</style></head>');
+  // Minimal wrapper control: reproduce the editor's final sandbox, measured
+  // viewport, zoom and print fragmentation, without editor UI or code.
+  const escapeAttribute=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+  const wrapper='<!doctype html><html lang="ja"><head><meta charset="utf-8">'+
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; frame-src about:; script-src \'none\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'">'+
+    '<style>'+css+'html,body{margin:0;height:auto;overflow:visible}iframe{display:block;border:0;background:white;break-inside:auto;break-after:auto}</style></head><body>'+
+    '<iframe sandbox="" inert style="width:'+escapeAttribute(frame.width)+';height:'+escapeAttribute(frame.height)+';zoom:'+escapeAttribute(frame.zoom)+'" srcdoc="'+escapeAttribute(frame.markup)+'"></iframe></body></html>';
+  for(const [label,markup] of [['direct',direct],['isolated-iframe',wrapper]]){
+    const control=await page.context().newPage();
+    try{
+      const file=path.join(tmp,'pdf-flow-control-'+label+'.html');
+      await fs.writeFile(file,markup,'utf8');
+      await control.goto(pathToFileURL(file).href,{waitUntil:'load'});
+      for(const child of control.frames())await child.evaluate(()=>document.fonts.ready.then(()=>undefined));
+      await inspect(label,await control.pdf(options));
+    }catch(error){console.error('PDF flow diagnostic '+label+' control failed: '+error.message)}
+    finally{await control.close()}
+  }
 }
 
 function assertPdfMarkers(pages,expected){
@@ -10382,8 +10431,12 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
     marker.style.cssText='position:fixed;left:0;top:0;z-index:9999;background:white';
     document.body.append(marker);
     window.qaPdfPrintTexts=[];
+    window.qaPdfPrintFrames=[];
     window.print=()=>{
       const area=document.getElementById('pdfPrintArea');
+      window.qaPdfPrintFrames.push(Array.from(area.children,f=>({
+        markup:f.srcdoc,width:f.style.width,height:f.style.height,zoom:f.style.zoom,sandbox:f.getAttribute('sandbox')
+      })));
       window.qaPdfPrintTexts.push(Array.from(area.children,f=>{
         const doc=new DOMParser().parseFromString(f.srcdoc,'text/html');
         const content=area.hasAttribute('data-slides')?doc.querySelector('.slide.on'):doc.body;
@@ -10459,7 +10512,16 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   assert.ok(pages.length>1,'Long flow must span multiple PDF pages');
   assertPdfMarkers(pages,[...markers,'QA-FLOW-END']);
   assert.ok(pages.at(-1).includes('QA-FLOW-END'),'Flow end must be on the final page');
-  assertPdfJapaneseCoverage(pages,flowSegments);
+  try{assertPdfJapaneseCoverage(pages,flowSegments)}
+  catch(error){
+    try{
+      const frames=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
+      assert.equal(frames.length,1);
+      assert.equal(frames[0].sandbox,'');
+      await diagnoseFlowPdf(page,tmp,flow,files[2],frames[0],flowSegments);
+    }catch(diagnosticError){console.error('PDF flow diagnostic failed:',diagnosticError)}
+    throw error;
+  }
   assertPdfJapaneseCoverage([pages.at(-1).slice(pages.at(-1).indexOf('QA-FLOW-END'))],[['QA-FLOW-END',endJa]]);
   console.log('PDF output verified: single='+one.length+', slides='+slides.length+', flow='+pages.length);
   console.log('Exact Japanese print DOM and actual PDF segment coverage verified (Han identity not verified)');
