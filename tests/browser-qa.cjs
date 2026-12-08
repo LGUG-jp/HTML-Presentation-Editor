@@ -10242,6 +10242,54 @@ test('187 PDF print handoff, source and drafts', async page=>{
 // A real Chromium print-engine PDF, not a serialization of the srcdoc.
 // Only the native dialog entry is replaced, with an awaited Playwright binding.
 // Use the same print-mode DOM, iframe isolation and cleanup as the product.
+// Diagnostic only: rasterize the real generated PDF at 3 px/pt and capture
+// the full text line around the extracted baseline. This measures painted
+// pixels, not getTextContent's logical text. No text is discarded or accepted
+// based on clipping. The same PDF.js renderer is used for all controls.
+async function pdfFlowBoundaryRaster(pdf,p,text,label,n){
+  const match=text.items.find(item=>typeof item.str==='string'&&/QA[\s-]*FLOW[\s-]*25\b/.test(item.str));
+  if(!match)return;
+  const scale=3,viewport=p.getViewport({scale});
+  const factory=pdf.canvasFactory;
+  const pageCanvas=factory.create(Math.ceil(viewport.width),Math.ceil(viewport.height));
+  let crop;
+  try{
+    await p.render({canvasContext:pageCanvas.context,viewport,background:'#fff'}).promise;
+    const baseline=viewport.convertToViewportPoint(match.transform[4],match.transform[5])[1];
+    // Relative to the same baseline in all three print paths. Keep the
+    // entire horizontal line, excluding neighboring 85px-spaced paragraphs.
+    const x=0,y=Math.round(baseline)-20*scale,w=pageCanvas.canvas.width,ht=28*scale;
+    const top=Math.max(0,y),bottom=Math.min(pageCanvas.canvas.height,y+ht);
+    if(bottom<=top)throw Error('Boundary crop outside page');
+    crop=factory.create(w,ht);
+    crop.context.fillStyle='#fff';crop.context.fillRect(0,0,w,ht);
+    crop.context.drawImage(pageCanvas.canvas,x,top,w,bottom-top,0,top-y,w,bottom-top);
+    const data=crop.context.getImageData(0,0,w,ht).data;
+    const rows=[];
+    for(let row=0;row<ht;row++){
+      let dark=0;
+      for(let col=0;col<w;col++){
+        const i=4*(row*w+col);
+        if(data[i+3]>0&&Math.min(data[i],data[i+1],data[i+2])<160)dark++;
+      }
+      rows.push(dark);
+    }
+    console.error('PDF boundary raster '+label+' page '+n+' '+JSON.stringify({
+      baselinePt:match.transform[5],pageHeightPt:p.view[3]-p.view[1],
+      scale,width:w,height:ht,baselineRow:20*scale,darkPixels:rows.reduce((a,b)=>a+b,0),rows
+    }));
+    // Bounded, synthetic-only PNG. Chunk logs for retrieval without adding
+    // a workflow artifact upload or a dependency. No real user documents.
+    const png=crop.canvas.toBuffer('image/png').toString('base64');
+    if(png.length>120000){console.error('PDF boundary PNG too large: '+png.length);return}
+    const chunks=png.match(/.{1,3000}/g)||[];
+    for(let i=0;i<chunks.length;i++)console.error('PDF boundary PNG '+label+' page '+n+' '+(i+1)+'/'+chunks.length+' '+chunks[i]);
+  }finally{
+    if(crop)factory.destroy(crop);
+    factory.destroy(pageCanvas);
+  }
+}
+
 async function pdfPageTexts(bytes,diagnosticLabel){
   // ESM import does not search NODE_PATH; resolve via CJS first.
   const {getDocument}=await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
@@ -10263,6 +10311,8 @@ async function pdfPageTexts(bytes,diagnosticLabel){
             str:item.str,transform:item.transform,width:item.width,height:item.height,hasEOL:item.hasEOL,fontName:item.fontName
           }))
         }));
+        try{await pdfFlowBoundaryRaster(pdf,p,text,diagnosticLabel,n)}
+        catch(error){console.error('PDF boundary raster failed '+diagnosticLabel+' page '+n+': '+error.message)}
       }
     }
     return pages;
