@@ -34,10 +34,17 @@ jobs:
           node tests/check-js.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check tests/browser-qa.cjs
-      - name: Install the browser test driver
-        run: npm install --no-save --no-package-lock --prefix "${{ runner.temp }}/hpe-ci" playwright@1.62.1
+      - name: Install the browser test driver and PDF test parser
+        id: test-tools
+        run: npm install --no-save --no-package-lock --prefix "${{ runner.temp }}/hpe-ci" playwright@1.62.1 pdfjs-dist@5.4.624
       - name: Run browser tests
         env:
           NODE_PATH: ${{ runner.temp }}/hpe-ci/node_modules
           QA_CASE: ${{ github.event_name == 'pull_request' && 'smoke' || '' }}
         run: node tests/browser-qa.cjs ${{ matrix.browser }}
+      - name: Verify actual PDF output in Chrome
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.test-tools.outcome == 'success' }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/hpe-ci/node_modules
+          QA_CASE: '188'
+        run: node tests/browser-qa.cjs chrome

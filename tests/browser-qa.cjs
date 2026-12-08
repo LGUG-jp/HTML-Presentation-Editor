@@ -10152,7 +10152,7 @@ test('185 HTMLソース反映で静的ページを維持し構造変更時は初
 
 test('187 PDF print handoff, source and drafts', async page=>{
   // Stub only the OS print dialog. Inspect the actual prepared iframe
-  // inputs and lifecycle; printed PDF and dialog acceptance are manual tests.
+  // inputs and lifecycle; case 188 checks actual headless PDF output.
   await page.evaluate(()=>{
     window.qaPrints=[];
     window.qaPrintMock=()=>{
@@ -10205,7 +10205,13 @@ test('187 PDF print handoff, source and drafts', async page=>{
   assert.equal(await page.evaluate(()=>window.qaPrints.length),2);
   await click(page,'safe');await settledLoad(page);
   const single=html('<h1>SINGLE-END</h1>');
-  await loadPayload(page,'pdf-single.html',single);
+  // HTML download does not redefine the original. Confirm the existing
+  // discard protection explicitly instead of letting Playwright dismiss it.
+  assert.equal(await page.evaluate(()=>source!==saved),true);
+  await Promise.all([answer(page,false,/原本との差分や未反映の入力を破棄/),loadPayload(page,'pdf-single.html',single,false)]);
+  assert.equal(await source(page),updated);
+  assert.equal(await field(page,'fileName').innerText(),'pdf-slides.html');
+  await Promise.all([answer(page,true,/原本との差分や未反映の入力を破棄/),loadPayload(page,'pdf-single.html',single)]);
   await click(page,'pdfSave');await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),3),15000);
   assert.equal(await page.evaluate(()=>window.qaPrints[2].frames.length),1);
   assert.match(await page.evaluate(()=>window.qaPrints[2].frames[0].markup),/SINGLE-END/);
@@ -10232,9 +10238,98 @@ test('187 PDF print handoff, source and drafts', async page=>{
   assert.equal(await field(page,'pdfPrintArea').count(),0);
 });
 
+
+// A real Chromium print-engine PDF, not a serialization of the srcdoc.
+// Only the native dialog entry is replaced, with an awaited Playwright binding.
+// Use the same print-mode DOM, iframe isolation and cleanup as the product.
+async function pdfPageTexts(bytes){
+  // ESM import does not search NODE_PATH; resolve via CJS first.
+  const {getDocument}=await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
+  const task=getDocument({data:Uint8Array.from(bytes),isEvalSupported:false,stopAtErrors:true});
+  try{
+    const pdf=await task.promise, pages=[];
+    for(let n=1;n<=pdf.numPages;n++){
+      const p=await pdf.getPage(n);
+      const text=await p.getTextContent();
+      pages.push(text.items.map(item=>item.str||'').join('').replace(/\s+/g,''));
+    }
+    return pages;
+  }finally{await task.destroy()}
+}
+function assertPdfMarkers(pages,expected){
+  // All synthetic markers must occur once, in document order.
+  const all=pages.join('');
+  const actual=all.match(/QA-(?:SINGLE|SLIDE-[123]|FLOW-(?:\d{2}|END)|EDITED|TABLE|OLD|JS-RAN|EDITOR-UI)/g)||[];
+  assert.deepEqual(actual,expected,'PDF marker sequence (missing, duplicate or unexpected text)');
+  for(const [i,text] of pages.entries()){
+    assert.ok(text.length>0,'Unexpected blank PDF page '+(i+1));
+    assert.doesNotMatch(text,/HTMLプレゼンテーションエディター|PDF保存|QA-EDITOR-UI|QA-JS-RAN|QA-OLD/);
+  }
+}
+test('188 PDF actual print-engine output',async (page,tmp)=>{
+  const files=[];
+  await page.exposeFunction('qaRenderPdf',async()=>{
+    const file=path.join(tmp,'pdf-acceptance-'+files.length+'.pdf');
+    const bytes=await page.pdf({path:file,preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
+    files.push(bytes);
+  });
+  await page.evaluate(()=>{
+    // A visible synthetic marker outside the print area must not be printed.
+    const marker=document.createElement('span');marker.textContent='QA-EDITOR-UI';
+    marker.style.cssText='position:fixed;left:0;top:0;z-index:9999;background:white';
+    document.body.append(marker);
+    window.print=()=>window.qaRenderPdf();
+  });
+  async function capture(expectedCount){
+    const before=await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState?.index??null}));
+    await click(page,'pdfSave');
+    await until(async()=>{
+      assert.equal(await page.evaluate(()=>pdfJob===null),true,'Print preparation/cleanup pending');
+      assert.match(await field(page,'status').innerText(),/印刷プレビューを終了しました/);
+      assert.equal(files.length,expectedCount);
+    },35000);
+    assert.equal(await field(page,'pdfPrintArea').count(),0);
+    assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState?.index??null})),before);
+    return pdfPageTexts(files.at(-1));
+  }
+  const single=html('<h1>QA-SINGLE</h1><table><tr><td>QA-TABLE</td></tr></table>');
+  await loadPayload(page,'pdf-real-single.html',single);
+  const one=await capture(1);
+  assert.equal(one.length,1,'Single document must produce one page');
+  assertPdfMarkers(one,['QA-SINGLE','QA-TABLE']);
+
+  const raw='<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}.slide{display:none;width:800px;height:450px;padding:12px;box-sizing:border-box}.slide.on{display:block}@media print{.slide{display:block!important}}</style></head><body>'+
+    '<section class="slide on"><h1>QA-SLIDE-1</h1></section><section class="slide"><h1>QA-SLIDE-2</h1><p>QA-OLD</p></section><section class="slide"><h1>QA-SLIDE-3</h1></section>'+
+    '<script>document.body.insertAdjacentText("beforeend","QA-JS-RAN")<\/script></body></html>';
+  await loadPayload(page,'pdf-real-slides.html',raw);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await openDetails(page,'codePanel');
+  const edited=raw.replace('QA-OLD','QA-EDITED');
+  await field(page,'code').fill(edited);
+  await click(page,'codeApply');await settledLoad(page);
+  await staticPage(page,2,3);
+  const slides=await capture(2);
+  assert.equal(slides.length,3,'Three static slides must produce exactly three pages');
+  assertPdfMarkers(slides,['QA-SLIDE-1','QA-SLIDE-2','QA-EDITED','QA-SLIDE-3']);
+  for(let i=0;i<3;i++)assert.ok(slides[i].includes('QA-SLIDE-'+(i+1)),'Slide printed on wrong page '+(i+1));
+  assert.deepEqual(await download(page,'pdf-real-slides_編集済.html'),Buffer.from(edited));
+  await click(page,'undo');await settledLoad(page);assert.equal(await source(page),raw);
+  await click(page,'redo');await settledLoad(page);assert.equal(await source(page),edited);
+
+  const markers=Array.from({length:30},(_,i)=>'QA-FLOW-'+String(i+1).padStart(2,'0'));
+  const flow=html(markers.map(marker=>'<p style="height:85px;margin:0">'+marker+'</p>').join('')+'<p>QA-FLOW-END</p>');
+  await Promise.all([answer(page,true,/原本との差分や未反映の入力を破棄/),loadPayload(page,'pdf-real-flow.html',flow)]);
+  const pages=await capture(3);
+  assert.ok(pages.length>1,'Long flow must span multiple PDF pages');
+  assertPdfMarkers(pages,[...markers,'QA-FLOW-END']);
+  assert.ok(pages.at(-1).includes('QA-FLOW-END'),'Flow end must be on the final page');
+  console.log('PDF output verified: single='+one.length+', slides='+slides.length+', flow='+pages.length);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186', '187']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186', '187', '188']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));

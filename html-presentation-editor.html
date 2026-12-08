@@ -7661,7 +7661,7 @@ async function savePdf(){
    await pdfWait(job,loaded);pdfCheck(job);
   }
   document.head.append(pageStyle);job.area.dataset.printing='';
-  window.print();
+  await window.print();
   $('status').textContent='印刷プレビューを終了しました。PDFの保存先・内容はブラウザーで確認してください。';
  }catch(err){$('status').textContent='PDF保存を中止しました。'+(err instanceof Error?err.message:'印刷用資料を準備できませんでした。')}
  finally{job.area.remove();pageStyle.remove();pdfJob=null;syncSaveButton()}
