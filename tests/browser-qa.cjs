@@ -10250,7 +10250,9 @@ async function pdfPageTexts(bytes){
     const pdf=await task.promise, pages=[];
     for(let n=1;n<=pdf.numPages;n++){
       const p=await pdf.getPage(n);
-      const text=await p.getTextContent();
+      // Preserve full-width punctuation and characters; only layout whitespace
+      // is removed below. Do not normalize Japanese to compatibility forms.
+      const text=await p.getTextContent({disableNormalization:true});
       pages.push(text.items.map(item=>item.str||'').join('').replace(/\s+/g,''));
     }
     return pages;
@@ -10265,6 +10267,20 @@ function assertPdfMarkers(pages,expected){
     assert.ok(text.length>0,'Unexpected blank PDF page '+(i+1));
     assert.doesNotMatch(text,/HTMLプレゼンテーションエディター|PDF保存|QA-EDITOR-UI|QA-JS-RAN|QA-OLD/);
   }
+}
+// Compare actual extracted Japanese strings, not merely adjacent ASCII
+// markers. Whitespace is normalized by pdfPageTexts; punctuation is not.
+function assertJapanesePdfText(pages,expected,forbidden=[]){
+  const all=pages.join('');
+  assert.ok(!all.includes('\uFFFD'),'Replacement character found in PDF');
+  let offset=0;
+  for(const phrase of expected){
+    const at=all.indexOf(phrase,offset);
+    assert.ok(at>=0,'Japanese PDF text missing or out of order: '+phrase);
+    assert.equal(all.split(phrase).length-1,1,'Duplicate Japanese PDF text: '+phrase);
+    offset=at+phrase.length;
+  }
+  for(const phrase of forbidden)assert.ok(!all.includes(phrase),'Old Japanese text still printed: '+phrase);
 }
 test('188 PDF actual print-engine output',async (page,tmp)=>{
   const files=[];
@@ -10292,38 +10308,59 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
     assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState?.index??null})),before);
     return pdfPageTexts(files.at(-1));
   }
-  const single=html('<h1>QA-SINGLE</h1><table><tr><td>QA-TABLE</td></tr></table>');
+  // Named Windows font families with explicit fallback; this tests extracted
+  // Unicode text under these CSS settings, not installed font identity or
+  // the visual shape of glyphs. Keep the existing ASCII markers as well.
+  const singleJa='窓口案内（ひらがな・カタカナ・漢字）、受付時間：９時。';
+  const tableJa='申請書類を確認します。';
+  const single=html('<h1>QA-SINGLE</h1><p style="font-family:Meiryo,sans-serif;font-size:22px">'+singleJa+'</p>'+
+    '<table><tr><td>QA-TABLE</td><td>'+tableJa+'</td></tr></table>');
   await loadPayload(page,'pdf-real-single.html',single);
   const one=await capture(1);
   assert.equal(one.length,1,'Single document must produce one page');
   assertPdfMarkers(one,['QA-SINGLE','QA-TABLE']);
+  assertJapanesePdfText(one,[singleJa,tableJa]);
 
-  const raw='<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}.slide{display:none;width:800px;height:450px;padding:12px;box-sizing:border-box}.slide.on{display:block}@media print{.slide{display:block!important}}</style></head><body>'+
-    '<section class="slide on"><h1>QA-SLIDE-1</h1></section><section class="slide"><h1>QA-SLIDE-2</h1><p>QA-OLD</p></section><section class="slide"><h1>QA-SLIDE-3</h1></section>'+
+  const slideJa=['市民サービスのご案内。','窓口の受付は午前九時です。','手続きの詳細は、担当窓口へ。'];
+  const editedJa='窓口の受付は午前八時半です。';
+  const raw='<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>body{margin:0}.slide{display:none;width:800px;height:450px;padding:12px;box-sizing:border-box}.slide.on{display:block}@media print{.slide{display:block!important}}</style></head><body>'+
+    '<section class="slide on"><h1>QA-SLIDE-1</h1><p style="font-family:Meiryo,sans-serif;font-size:24px;font-weight:bold">'+slideJa[0]+'</p></section>'+
+    '<section class="slide"><h1>QA-SLIDE-2</h1><p>QA-OLD</p><p style="font-family:\'Yu Gothic\',sans-serif;font-size:20px;font-style:italic">'+slideJa[1]+'</p></section>'+
+    '<section class="slide"><h1>QA-SLIDE-3</h1><p style="font-family:\'MS Gothic\',monospace;font-size:16px">'+slideJa[2]+'</p></section>'+
     '<script>document.body.insertAdjacentText("beforeend","QA-JS-RAN")<\/script></body></html>';
   await loadPayload(page,'pdf-real-slides.html',raw);
   await staticPage(page,1,3);
   await click(page,'pageNext');await staticPage(page,2,3);
   await openDetails(page,'codePanel');
-  const edited=raw.replace('QA-OLD','QA-EDITED');
+  const edited=raw.replace('QA-OLD','QA-EDITED').replace(slideJa[1],editedJa);
   await field(page,'code').fill(edited);
   await click(page,'codeApply');await settledLoad(page);
   await staticPage(page,2,3);
   const slides=await capture(2);
   assert.equal(slides.length,3,'Three static slides must produce exactly three pages');
   assertPdfMarkers(slides,['QA-SLIDE-1','QA-SLIDE-2','QA-EDITED','QA-SLIDE-3']);
-  for(let i=0;i<3;i++)assert.ok(slides[i].includes('QA-SLIDE-'+(i+1)),'Slide printed on wrong page '+(i+1));
+  const expectedJa=[slideJa[0],editedJa,slideJa[2]];
+  assertJapanesePdfText(slides,expectedJa,[slideJa[1]]);
+  for(let i=0;i<3;i++){
+    assert.ok(slides[i].includes('QA-SLIDE-'+(i+1)),'Slide printed on wrong page '+(i+1));
+    assert.ok(slides[i].includes(expectedJa[i]),'Japanese text printed on wrong page '+(i+1));
+  }
   assert.deepEqual(await download(page,'pdf-real-slides_編集済.html'),Buffer.from(edited));
   await click(page,'undo');await settledLoad(page);assert.equal(await source(page),raw);
   await click(page,'redo');await settledLoad(page);assert.equal(await source(page),edited);
 
   const markers=Array.from({length:30},(_,i)=>'QA-FLOW-'+String(i+1).padStart(2,'0'));
-  const flow=html(markers.map(marker=>'<p style="height:85px;margin:0">'+marker+'</p>').join('')+'<p>QA-FLOW-END</p>');
+  const flowJa=markers.map((_,i)=>'第'+String(i+1).padStart(2,'0')+'項：申請の手順を確認します。');
+  const endJa='以上でご案内を終了します。';
+  const flow=html(markers.map((marker,i)=>'<p style="height:85px;margin:0;font-family:Meiryo,sans-serif">'+marker+' '+flowJa[i]+'</p>').join('')+'<p>QA-FLOW-END '+endJa+'</p>');
   await Promise.all([answer(page,true,/原本との差分や未反映の入力を破棄/),loadPayload(page,'pdf-real-flow.html',flow)]);
   const pages=await capture(3);
   assert.ok(pages.length>1,'Long flow must span multiple PDF pages');
   assertPdfMarkers(pages,[...markers,'QA-FLOW-END']);
   assert.ok(pages.at(-1).includes('QA-FLOW-END'),'Flow end must be on the final page');
+  assertJapanesePdfText(pages,[...flowJa,endJa]);
+  assert.ok(pages.at(-1).includes(endJa),'Japanese flow end must be on the final page');
+  console.log('Japanese PDF text verified: single/table, 3 font-family settings, edited text, 30 flow paragraphs and end');
   console.log('PDF output verified: single='+one.length+', slides='+slides.length+', flow='+pages.length);
 });
 
