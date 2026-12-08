@@ -10149,9 +10149,92 @@ test('185 HTMLソース反映で静的ページを維持し構造変更時は初
   await status(page,'status',/ページ構造が変わったため初期表示/);
 });
 
+
+test('187 PDF print handoff, source and drafts', async page=>{
+  // Stub only the OS print dialog. Inspect the actual prepared iframe
+  // inputs and lifecycle; printed PDF and dialog acceptance are manual tests.
+  await page.evaluate(()=>{
+    window.qaPrints=[];
+    window.qaPrintMock=()=>{
+      const area=document.getElementById('pdfPrintArea');
+      window.qaPrints.push({printing:area?.hasAttribute('data-printing'),
+        slides:area?.hasAttribute('data-slides'),
+        frames:Array.from(area?.children||[],f=>({sandbox:f.getAttribute('sandbox'),markup:f.srcdoc,height:f.style.height,zoom:f.style.zoom}))});
+    };
+    window.print=window.qaPrintMock;
+  });
+  const raw='<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}.slide{display:none;width:800px;height:450px}.slide.on{display:block}@media print{.slide{display:block!important}}</style></head><body>'+
+    '<section class="slide on"><p>FIRST-END</p></section><section class="slide"><p>SECOND-END</p></section><section class="slide"><p>THIRD-END</p></section>'+
+    '<script>document.body.setAttribute("data-executed","yes")<\/script></body></html>';
+  await loadPayload(page,'pdf-slides.html',raw);
+  await staticPage(page,1,3);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  await openDetails(page,'codePanel');
+  const updated=raw.replace('SECOND-END','SECOND-EDITED-END');
+  await field(page,'code').fill(updated);
+  await click(page,'pdfSave');
+  assert.equal(await page.evaluate(()=>window.qaPrints.length),0);
+  assert.equal(await field(page,'code').inputValue(),updated);
+  assert.equal(await source(page),raw);
+  await click(page,'codeApply');await settledLoad(page);
+  const before=await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState.index}));
+  await click(page,'pdfSave');
+  await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),1),15000);
+  const print=await page.evaluate(()=>{
+    const p=window.qaPrints[0];
+    return {printing:p.printing,slides:p.slides,frames:p.frames.map(f=>{
+      const doc=new DOMParser().parseFromString(f.markup,'text/html');
+      return {sandbox:f.sandbox,visible:doc.querySelector('.slide.on')?.textContent,
+        inactive:Array.from(doc.querySelectorAll('.slide:not(.on)'),el=>el.style.display),
+        scripts:doc.querySelectorAll('script').length,executed:doc.body.hasAttribute('data-executed'),
+        csp:doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content};
+    })};
+  });
+  assert.equal(print.printing,true);assert.equal(print.slides,true);
+  assert.deepEqual(print.frames.map(f=>f.visible),['FIRST-END','SECOND-EDITED-END','THIRD-END']);
+  for(const f of print.frames){assert.equal(f.sandbox,'');assert.deepEqual(f.inactive,['none','none']);assert.equal(f.scripts,0);assert.equal(f.executed,false);assert.match(f.csp,/script-src 'none'/);assert.match(f.csp,/connect-src 'none'/)}
+  assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState.index})),before);
+  assert.equal(await field(page,'pdfPrintArea').count(),0);
+  await click(page,'undo');await settledLoad(page);assert.equal(await source(page),raw);
+  await click(page,'redo');await settledLoad(page);assert.equal(await source(page),updated);
+  await click(page,'pdfSave');await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),2),15000);
+  assert.equal(await field(page,'pdfPrintArea').count(),0);
+  assert.deepEqual(await download(page,'pdf-slides_編集済.html'),Buffer.from(updated));
+  await Promise.all([answer(page,true,/信頼できる資料ですか/),click(page,'trusted')]);await settledLoad(page);
+  await click(page,'pdfSave');await status(page,'status',/資料のJSを停止/);
+  assert.equal(await page.evaluate(()=>window.qaPrints.length),2);
+  await click(page,'safe');await settledLoad(page);
+  const single=html('<h1>SINGLE-END</h1>');
+  await loadPayload(page,'pdf-single.html',single);
+  await click(page,'pdfSave');await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),3),15000);
+  assert.equal(await page.evaluate(()=>window.qaPrints[2].frames.length),1);
+  assert.match(await page.evaluate(()=>window.qaPrints[2].frames[0].markup),/SINGLE-END/);
+  const flow=html(Array.from({length:30},(_,i)=>'<p style="height:85px;margin:0">FLOW-'+String(i+1).padStart(2,'0')+'</p>').join('')+'<p>FLOW-END</p>');
+  await loadPayload(page,'pdf-flow.html',flow);
+  await click(page,'pdfSave');await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),4),15000);
+  const output=await page.evaluate(()=>window.qaPrints[3]);
+  assert.equal(output.slides,false);assert.equal(output.frames.length,1);assert.ok(parseInt(output.frames[0].height)>2500);
+  assert.match(output.frames[0].markup,/FLOW-01[\s\S]*FLOW-30[\s\S]*FLOW-END/);
+  assert.equal(await source(page),flow);assert.equal(await field(page,'pdfPrintArea').count(),0);
+  await page.evaluate(()=>{window.print=()=>{throw Error('qa print failure')}});
+  await click(page,'pdfSave');await status(page,'status',/PDF保存を中止しました。qa print failure/);
+  assert.equal(await field(page,'pdfPrintArea').count(),0);
+  assert.equal(await source(page),flow);
+  await page.evaluate(()=>{window.print=window.qaPrintMock});
+  await loadPayload(page,'pdf-scroll.html',html('<div style="height:80px;overflow:auto"><p style="height:500px">SCROLL-END</p></div>'));
+  await click(page,'pdfSave');await status(page,'status',/内部スクロール/);
+  assert.equal(await page.evaluate(()=>window.qaPrints.length),4);
+  assert.equal(await field(page,'pdfPrintArea').count(),0);
+  await loadPayload(page,'pdf-unsupported.html',html('<section class="slide">A</section><section class="slide">B</section>'));
+  await click(page,'pdfSave');
+  await status(page,'status',/ページ全体を安全に特定できない/);
+  assert.equal(await page.evaluate(()=>window.qaPrints.length),4);
+  assert.equal(await field(page,'pdfPrintArea').count(),0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186', '187']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
