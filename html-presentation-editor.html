@@ -3832,14 +3832,21 @@ function validScrollSnapshot(v){
       document.documentElement.append(spaceOverlay);
      }
      mark=document.createElement('div');
-     mark.style.cssText='position:absolute;box-sizing:border-box;border:1px dashed #1d5fc4;pointer-events:none';
+     mark.style.cssText='position:absolute;box-sizing:border-box;pointer-events:none';
+     // A border box cannot shrink below the sum of its borders. Keep the
+     // hit rectangle borderless and clip the separate decorative stroke.
+     const stroke=document.createElement('i');
+     stroke.style.cssText='position:absolute;inset:0;box-sizing:border-box;border:1px dashed #1d5fc4;pointer-events:none';
      const label=document.createElement('span');
      label.textContent='空白';
      label.style.cssText='position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;border:1px solid #1d5fc4;border-radius:2px;background:white;color:#174a96;padding:1px 4px;white-space:nowrap;font:12px system-ui,sans-serif';
-     mark.append(label);spaceOverlay.shadowRoot.append(mark);spaceMarks.set(id,mark);
+     mark.append(stroke,label);spaceOverlay.shadowRoot.append(mark);spaceMarks.set(id,mark);
     }
-    Object.assign(mark.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',borderWidth:1/selZoom+'px',overflow:r.clipped?'hidden':'visible'});
-    mark.firstChild.style.transform='scale('+1/selZoom+')';
+    const border=1/selZoom+'px',minStroke=Math.max(2,2/selZoom);
+    Object.assign(mark.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',
+     overflow:r.clipped||r.width<minStroke||r.height<minStroke?'hidden':'visible'});
+    mark.firstChild.style.borderWidth=border;
+    Object.assign(mark.lastChild.style,{left:border,top:border,transform:'scale('+1/selZoom+')'});
    }
   }
   for(const [id,mark] of spaceMarks)if(!visible.has(id)){mark.remove();spaceMarks.delete(id)}

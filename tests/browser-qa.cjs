@@ -7378,6 +7378,61 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   await until(async()=>assert.equal(await clipMarks.count(),3));
   await clipDoc.evaluate(()=>{document.querySelector('#clip').scrollLeft=0});
   await until(async()=>assert.equal(await clipMarks.count(),2));
+  // A 1px by 1px visible sliver must not grow to twice the stroke width.
+  // Exercise both axes at 100%, 50% and 25%, including the inverse-zoom stroke.
+  await clipDoc.evaluate(()=>{
+    const c=document.querySelector('#clip');
+    Object.assign(c.style,{width:'81px',height:'31px'});
+  });
+  await toggle.click();await showSpaceMarks(page);
+  for(const zoom of ['1','0.5','0.25']){
+    await field(page,'zoomLevel').selectOption(zoom);
+    await until(async()=>{
+      assert.equal(await clipMarks.count(),2);
+      const actual=await clipDoc.evaluate(()=>{
+        const c=document.querySelector('#clip'),s=c.querySelectorAll('[data-hpe-space="1"]')[1].getBoundingClientRect();
+        const m=document.querySelector('hpe-space-marks').shadowRoot.querySelector('div'),stroke=m.querySelector('i');
+        const r=m.getBoundingClientRect(),b=c.getBoundingClientRect();
+        const right=Math.min(s.right,b.left+c.clientLeft+c.clientWidth);
+        const bottom=Math.min(s.bottom,b.top+c.clientTop+c.clientHeight);
+        return {delta:[r.left-s.left,r.top-s.top,r.right-right,r.bottom-bottom],
+          size:[r.width,r.height],overflow:getComputedStyle(m).overflow,
+          stroke:stroke?parseFloat(getComputedStyle(stroke).borderTopWidth):null};
+      });
+      assert.ok(actual.delta.every(v=>Math.abs(v)<0.1),JSON.stringify(actual));
+      assert.deepEqual(actual.size,[1,1]);
+      assert.equal(actual.overflow,'hidden');
+      assert.equal(actual.stroke,1/Number(zoom));
+    });
+  }
+  await clipDoc.evaluate(()=>document.querySelector('#clip').removeAttribute('style'));
+  await field(page,'zoomLevel').selectOption('1');
+  await until(async()=>{
+    assert.equal(await clipMarks.count(),2);
+    assert.deepEqual(await clipMarks.first().evaluate(m=>[m.getBoundingClientRect().width,m.getBoundingClientRect().height,
+      getComputedStyle(m.querySelector('i')).borderTopWidth]),[20,40,'1px']);
+  });
+  // Duplicate only preview IDs: both candidates must disappear from the
+  // markers and count, and neither direct nor sequential selection may pick them.
+  const clipParentId=await p.locator('#clip').getAttribute(clipAttr);
+  assert.ok(clipParentId);
+  await normal.evaluate((el,{clipAttr,partialId})=>el.setAttribute(clipAttr,partialId),{clipAttr,partialId});
+  await toggle.click();await showSpaceMarks(page);
+  await until(async()=>assert.equal(await clipMarks.count(),0));
+  await status(page,'status',/表示範囲内に空白がありません。/);
+  const duplicateBox=await partial.boundingBox();
+  assert.ok(duplicateBox);
+  await page.mouse.click(duplicateBox.x+duplicateBox.width*0.2,duplicateBox.y+duplicateBox.height/2);
+  await assertSpaceId(clipParentId);
+  assert.equal(await page.evaluate(()=>selected?.kind),'box');
+  await click(page,'spaceSelectNext');
+  await status(page,'status',/表示範囲内に選択できる空白がありません。/);
+  assert.equal(await page.evaluate(()=>selected?.id),clipParentId);
+  await normal.evaluate((el,{clipAttr,normalId})=>el.setAttribute(clipAttr,normalId),{clipAttr,normalId});
+  await toggle.click();await showSpaceMarks(page);
+  await until(async()=>assert.equal(await clipMarks.count(),2));
+  await click(page,'spaceSelectNext');await assertSpaceId(partialId);
+  await click(page,'spaceSelectNext');await assertSpaceId(normalId);
   await toggle.click();
   await until(async()=>assert.equal(await clipMarks.count(),0));
   assert.equal(await source(page),clipping);await history(page,0,0);
