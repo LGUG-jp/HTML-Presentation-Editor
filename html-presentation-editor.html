@@ -927,7 +927,7 @@ SOFTWARE.
    <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置型スペースを任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれるスペースの編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［空白を表示］をオンにすると既存の空白が点線で表示されます。空白をクリックすると編集でき、文章・画像等が重なる場合やキーボード操作では隣の［空白を順に選択］を利用できます。オフにすると空白の一覧表示を隠します。選択済みの編集枠は維持します。</li></ul>
   </section>
   <section aria-labelledby="helpPages"><h3 id="helpPages">ページ・表・表示</h3>
-   <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>スライド一覧と編集パネルの矢印ボタンで、それぞれ独立して折りたたみ・展開できます。折りたたんだ側の端に展開ボタンが残り、編集中の選択や未反映の入力は保持されます。狭い画面では編集パネルの操作ボタンは下部に表示されます。</li><li>表ではセルの文章や表全体のサイズが先に表示されます。対応する静的な表では、セルの文章を編集中にTabで確定して次のセル、Shift+Tabで前のセルへ移動できます。空欄セルは右の入力欄を使います。表の端や対応外のセルでは連続編集を終了します。罫線は［罫線］から変更します。行・列の追加や削除は、プレビューでセルを選び［行・列の操作］を開きます。未反映の入力があると設定欄が開いたままになり、パネル上部に［未反映］が表示されます。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
+   <ul><li>対応する資料では［スライド一覧］や［前へ］［次へ］でページを切り替えます。静的スライドのうち削除可能なページは、一覧の［ページを削除］で削除できます。</li><li>スライド一覧と編集パネルの矢印ボタンで、それぞれ独立して折りたたみ・展開できます。折りたたんだ側の端に展開ボタンが残り、編集中の選択や未反映の入力は保持されます。狭い画面では編集パネルの操作ボタンは下部に表示されます。</li><li>表ではセルの文章や表全体のサイズが先に表示されます。対応する静的な表では、セルの文章を編集中にTabで確定して次のセル、Shift+Tabで前のセルへ移動できます。空欄セルもダブルクリックまたは選択後Enterで直接入力できます。右の入力欄も使用できます。表の端や対応外のセルでは連続編集を終了します。罫線は［罫線］から変更します。行・列の追加や削除は、プレビューでセルを選び［行・列の操作］を開きます。未反映の入力があると設定欄が開いたままになり、パネル上部に［未反映］が表示されます。</li><li>倍率の変更や幅合わせは、編集画面の表示だけを変更します。［全画面プレビュー］は見た目の参考確認用です。保存後の実際の動作は保存したHTMLを直接開いて確認してください。</li></ul>
   </section>
   <section aria-labelledby="helpKeys"><h3 id="helpKeys">履歴・キー操作</h3>
    <ul><li><kbd>Ctrl</kbd>+<kbd>Z</kbd>：元に戻す／<kbd>Ctrl</kbd>+<kbd>Y</kbd>：やり直す。履歴は最大20件で、変更量によっては少なくなります。</li><li><kbd>Ctrl</kbd>+<kbd>S</kbd>：保存。プレビュー内から効かない場合は、編集欄などにフォーカスを移してから操作してください。</li><li><kbd>Esc</kbd>：範囲指定や文章の直接編集を取り消す、またはヘルプを閉じる。</li><li>入力欄ではブラウザー標準のキー操作が優先される場合があります。</li></ul>
@@ -1096,6 +1096,7 @@ function commitChange(next,group=null,tablePath=null,pageReset=false,removedElem
 const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let codeTimer=null,codeComposing=false,tableComposing=false,codeGroup=null,groupCounter=0,lastCodeInput=0,codeBase=null;
  function textSelection(){return selected?.kind==='text'||selected?.kind==='fragment'}
+ function emptyCellSelection(){return !trusted&&selected?.kind==='table'&&selected.table?.empty&&!selected.table.error}
 function codeDirty(){return codeBase!==null&&$('code').value!==normalizeText(codeBase)}
 function tableInputDirty(){return !!selected?.table?.empty&&$('tableValue').value!==''}
 function tableDirty(){return tableSizeDirty()||tableBorderDirty()||tableInputDirty()}
@@ -2525,6 +2526,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   if(change.phase==='render'){
    startPreview(source,message,change.position);
   }
+  if(change.direct&&change.direct===directEdit)invalidateDirectText(change.direct,message);
   if(placedTextInsertion(change.insertion)&&paragraphDialog.open){
    paragraphTarget.session=session;
    paragraphTarget.revision=pageRevision;
@@ -2670,6 +2672,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    clearTimeout(change.timer);
    commitChange(change.next,null,change.path,false,change.removedElement);
    rendered=source;pending=null;ready=true;
+   if(change.direct&&change.direct===directEdit)closeDirectText();
    delete frame.dataset.insertFit;
    if(placedTextInsertion(change.insertion)){
     setParagraphBusy(false);
@@ -4762,6 +4765,10 @@ SOFTWARE.
     const el=hit?.el??e.target;
     if(!selectable(el))return null;
     const id=el.getAttribute(attribute);
+    if(!hit&&kinds.get(id)==='table'){
+     const target=emptyDirectTarget(el,id);
+     return target&&e.clientX>=target.rect.left&&e.clientX<=target.rect.right&&e.clientY>=target.rect.top&&e.clientY<=target.rect.bottom?target:null;
+    }
     if(!hit&&kinds.get(id)!=='text')return null;
     const node=hit?.node??el.firstChild;
     if(node?.nodeType!==3||!node.data.trim())return null;
@@ -4811,6 +4818,11 @@ SOFTWARE.
    }
    function directTextDetails(target,clickX,clickY,keyboard=false){
     if(!target||unique(target.id)!==target.el||!selectable(target.el))return null;
+    if(target.empty){
+     const {left,top,width,height}=target.rect;
+     return {id:target.id,node:null,value:null,rect:[left,top,width,height],clickX,
+      textSize:[width,height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline:null};
+    }
     const range=document.createRange();range.selectNodeContents(target.textNode);
     const {left,top,width,height}=target.rect,bounds=range.getBoundingClientRect();
     target.clickX=clickX;target.clickY=clickY;
@@ -4848,7 +4860,18 @@ SOFTWARE.
     }
     return null;
    }
+   function emptyDirectTarget(cell,id){
+    if(trustedPreview||kinds.get(id)!=='table'||!['td','th'].includes(cell?.localName)||
+     !Array.from(cell.childNodes).every(n=>n.nodeType===3&&/^[\t\n\f\r ]*$/.test(n.data))||
+     !pageVisible(cell)||!cell.checkVisibility({opacityProperty:true,visibilityProperty:true}))return null;
+    return {id,node:null,value:null,el:cell,textNode:cell,rect:cell.getBoundingClientRect(),empty:true};
+   }
    function cellDirectDetails(cell,id){
+    const empty=emptyDirectTarget(cell,id);
+    if(empty){
+     const point=cellVisiblePoint(cell,empty.rect);
+     return point?directTextDetails(empty,point.x,point.y,true):null;
+    }
     const node=cell.firstChild;
     if(node?.nodeType!==3||!node.data.trim())return null;
     for(const rect of textRects(node)){
@@ -4874,6 +4897,10 @@ SOFTWARE.
     if(!selectable(el))return false;
     const id=el.getAttribute(attribute),index=selection?.nodeType===3?Array.from(el.childNodes).indexOf(selection):null;
     if(expected&&(expected.id!==id||expected.node!==index))return false;
+    if(index===null&&kinds.get(id)==='table'){
+     const target=emptyDirectTarget(el,id),point=target&&cellVisiblePoint(el,target.rect);
+     return !!point&&requestDirectText(target,point.x,point.y,true);
+    }
     const node=index===null?(kinds.get(id)==='text'?el.firstChild:null):fragmentNode(el,index);
     if(node?.nodeType!==3||!node.data.trim())return false;
     const rect=textRects(node).find(r=>r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight);
@@ -5777,8 +5804,8 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       (kind==='text'||kind==='table'&&Array.from(cell.childNodes).every(n=>n.nodeType===3&&/^[\t\n\f\r ]*$/.test(n.data)))&&
       pageVisible(cell)&&cell.checkVisibility({opacityProperty:true,visibilityProperty:true})){
       cell.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-      const details=kind==='text'?cellDirectDetails(cell,d.id):null;
-      if((kind==='text'?details:cellVisiblePoint(cell,cell.getBoundingClientRect()))&&
+      const details=cellDirectDetails(cell,d.id);
+      if(details&&
        reportSelection(cell,undefined,false,null,d.token,details))return;
      }
      send('cell-edit-unavailable',{cellToken:d.token});return;
@@ -6100,7 +6127,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    clearDesign();
    clearTableDraft();
    $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
-   $('status').textContent=isText?'文章を選択しました。ダブルクリックまたはEnterで編集できます。':kind==='block'?tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景］と［枠線］で見た目を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。':'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'スペースを選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
+   $('status').textContent=isText?'文章を選択しました。ダブルクリックまたはEnterで編集できます。':kind==='block'?tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景］と［枠線］で見た目を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。'+(emptyCellSelection()?'ダブルクリックまたはEnterで入力できます。':''):'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'スペースを選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPathToggle').hidden?$('showElementCode'):$('selectionPathToggle')).focus({preventScroll:true});
@@ -6390,7 +6417,7 @@ function applyText(direct){
  // Its draft is independent of the original DOM and the side panel.
  const directDialog=$('directTextDialog'),directValue=$('directTextValue'),directError=$('directTextError');
  let directComposing=false,directImeEscape=false,directOutside=null;
- function directDirty(){return !!directEdit&&(directComposing||directValue.value!==normalizeText(directEdit.target.old))}
+ function directDirty(){return !!directEdit&&(directComposing||directValue.value!==normalizeText(directEdit.target.old??''))}
  function directTextAvailable(){
   return !rangeFormat&&!insertionBlocked()&&!imageReadInProgress()&&!imagePlacement&&!resizeLoading&&!document.hidden;
  }
@@ -6435,18 +6462,15 @@ function applyText(direct){
    document.activeElement!==$('stage')||directEdit||!directTextAvailable()||document.querySelector('dialog[open]'))return;
   const details=d.cellDirect;
   if(d.kind==='cell-edit-unavailable'||d.id!==request.id||!['text','table'].includes(d.selection)||
-   (d.selection==='text'?(!details||details.id!==d.id||details.node!==null||details.value!==d.value):details!==null)||
+   (!details||details.id!==d.id||details.node!==null||details.value!==d.value)||
    !acceptSelection(d)||selected?.table?.index!==request.table){
    $('status').textContent='隣のセルを安全に照合できないため連続編集を終了しました。';return;
   }
-  if(selected.kind==='text'){
+  if(selected.kind==='text'||emptyCellSelection()){
    // One token covers both selection and edit geometry. No second reply.
    frame.focus({preventScroll:true});
    beginDirectText({...details,revision:d.revision});
    if(!directEdit)$('status').textContent='隣のセルの入力欄を開けないため連続編集を終了しました。';
-  }else if(selected.table.empty){
-   if('panelClosed' in document.body.dataset)setPanel(true);
-   $('tableValue').focus();
   }
  }
  // A delayed reply must not take focus back from a new user operation.
@@ -6548,7 +6572,12 @@ function applyText(direct){
  }
  function beginDirectText(d){
   if(d.revision!==(trusted?interactionRevision:pageRevision)||document.activeElement!==frame||directEdit||document.querySelector('dialog[open]'))return;
-  if(!textSelection()||selected.id!==d.id||selected.node!==d.node||selected.old!==d.value)return;
+  if(!selected||selected.id!==d.id||selected.node!==d.node||selected.old!==d.value)return;
+  const empty=emptyCellSelection();
+  if(!textSelection()&&!empty){
+   if(selected.table?.error)$('status').textContent=selected.table.error;
+   return;
+  }
   if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
   const {rect,clickX,textSize}=d;
   if(!Array.isArray(rect)||rect.length!==4||!rect.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<1e7)||
@@ -6558,14 +6587,18 @@ function applyText(direct){
    !Number.isFinite(d.fontSize)||d.fontSize<=0)return;
   // Prove the source span before showing the editor as well as at commit.
   try{
-   if(selected.kind==='fragment')locateFragment(source,selected.index,selected.node,selected.old);
+   if(empty){
+    const doc=parse(source),elements=all(doc),cell=elements[selected.index],table=cell?.closest('table');
+    if(!emptyCell(cell)||elements[selected.table.index]!==table)throw Error('空欄セルを安全に照合できません。');
+    tableShape(table);tableRanges(source,doc,table,elements);
+   }else if(selected.kind==='fragment')locateFragment(source,selected.index,selected.node,selected.old);
    else locate(source,selected.index,selected.old);
   }catch(err){$('status').textContent=err.message;return}
   cancelCode();cancelResize();codeGroup=null;autoFit=null;
   directEdit={target:selected,before:source,session,revision:trusted?interactionRevision:pageRevision,trusted,loadEpoch,rect,clickX,textSize,fontSize:d.fontSize,
-   frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false,inline:trusted?null:validateInlineText(d),inlineActive:false};
+   frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false,inline:trusted||empty?null:validateInlineText(d),inlineActive:false,empty};
   directComposing=directImeEscape=false;directOutside=null;
-  directValue.value=normalizeText(selected.old);directNotice('');
+  directValue.value=normalizeText(selected.old??'');directNotice('');
   $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' 枠外クリックまたはCtrl+Enterで確定、Escで取消。'+(cellNavigationPlan(1)?' Tab／Shift+Tabで前後のセルへ。':'');
   syncDirectControls();directDialog.showModal();positionDirectText();syncSaveButton();refreshDeleteControls();syncInspectorToolbar();
   directValue.focus();
@@ -6595,6 +6628,17 @@ function applyText(direct){
    const navigation=request.cellNavigation;
    closeDirectText('変更はありません。');
    if(navigation)navigateTableCell(navigation);
+   return;
+  }
+  // Empty cells use the verified whole-table transaction: no synthetic text node
+  // is inserted into the preview, and no new paragraph is added to the source.
+  if(request.empty){
+   try{
+    if(!emptyCellSelection())throw Error('空欄セルを安全に照合できません。');
+    beginTableChange(patchTable(source,selected,'fill',directValue.value),selected,false);
+    pending.direct=request;pending.cellNavigation=request.cellNavigation;
+    request.awaiting=true;syncDirectControls();
+   }catch(err){request.cellNavigation=null;directNotice(err.message);directValue.focus()}
    return;
   }
   // Reuse source escaping, exact DOM verification, acknowledgement and history.
@@ -7892,7 +7936,7 @@ document.addEventListener('keydown',e=>{
  // The stage retains focus after direct editing so Ctrl+Z/Y stays on the host.
  // Enter explicitly returns to the preview only to request the current text node.
  if(e.isTrusted&&e.key==='Enter'&&!e.repeat&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&
-  [document.body,$('stage'),$('inspectorHeading')].includes(e.target)&&textSelection()&&!directEdit&&!document.querySelector('dialog[open],.insertOptions:popover-open')&&$('selectionPath').hidden){
+  [document.body,$('stage'),$('inspectorHeading')].includes(e.target)&&(textSelection()||emptyCellSelection())&&!directEdit&&!document.querySelector('dialog[open],.insertOptions:popover-open')&&$('selectionPath').hidden){
   e.preventDefault();
   if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
   frame.focus({preventScroll:true});

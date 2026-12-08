@@ -9775,7 +9775,6 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   const raw=html('<style>td,th{min-width:80px;height:36px}</style><table id="cells"><tr><th id="a">一</th><th id="b"></th></tr><tr><td id="c">三</td><td id="d">四</td></tr><tr><td id="e"><b>複雑</b></td><td>六</td></tr></table><p id="other">別の文章</p>');
   await loadPayload(page,'cell-tab.html',raw);
   const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue'),empty=field(page,'tableValue');
-  const focus=async el=>until(async()=>assert.equal(await el.evaluate(node=>document.activeElement===node),true));
   const direct=async value=>until(async()=>{
     assert.equal(await dialog.isVisible(),true);
     assert.equal(await input.inputValue(),value);
@@ -9783,8 +9782,8 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   });
   await doubleClickText(page,'#a');await direct('一');
   // Passing through an unchanged empty cell and back must be history-free.
-  await input.press('Tab');await dialog.waitFor({state:'hidden'});await focus(empty);
-  await empty.press('Shift+Tab');await direct('一');await history(page,0,0);
+  await input.press('Tab');await direct('');
+  await input.press('Shift+Tab');await direct('一');await history(page,0,0);
   assert.equal(await source(page),raw);
   await input.fill('第一 <&>');
   await input.dispatchEvent('compositionstart');
@@ -9792,15 +9791,15 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   assert.equal(await dialog.isVisible(),true);assert.equal(await source(page),raw);
   await input.dispatchEvent('compositionend');
   await input.press('Tab');
-  await dialog.waitFor({state:'hidden'});await focus(empty);
+  await direct('');
   await history(page,1,0);
   assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
-  await empty.fill('第二');
-  await empty.dispatchEvent('compositionstart');await empty.press('Tab');
-  assert.equal(await empty.inputValue(),'第二');
+  await input.fill('第二');
+  await input.dispatchEvent('compositionstart');await input.press('Tab');
+  assert.equal(await input.inputValue(),'第二');
   assert.deepEqual(await page.evaluate(()=>{const h=editHistory.state();return [h.undo,h.redo]}),[1,0]);
   assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
-  await empty.dispatchEvent('compositionend');await empty.press('Tab');
+  await input.dispatchEvent('compositionend');await input.press('Tab');
   await direct('三');await history(page,2,0);
   const changed=raw.replace('>一<','>第一 &lt;&amp;&gt;<').replace('id="b"></th>','id="b">第二</th>');
   assert.equal(await source(page),changed);
@@ -9884,6 +9883,55 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   await page.evaluate(()=>{window.dispatchEvent(window.qaCellReplies[1]);window.dispatchEvent(window.qaCellReplies[0])});
   assert.equal(await dialog.isVisible(),false);
   assert.equal(await source(page),race);await history(page,0,0);
+});
+
+test('186 追加した空欄セルの直接入力・取消・原本照合・保存と履歴',async page=>{
+  const raw=html('<style>td,th{min-width:90px;height:36px}</style><table id="cells"><thead><tr><th id="head" style="text-align:right">見出し</th></tr></thead><tbody><tr><td id="body">本文</td></tr></tbody></table>');
+  await loadPayload(page,'empty-direct.html',raw);
+  const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue');
+  const open=async cell=>{
+    await cell.dblclick();
+    await until(async()=>{assert.equal(await dialog.isVisible(),true);assert.equal(await input.inputValue(),'');});
+  };
+  await pick(page,'#head','見出し');
+  await clickTableStructure(page,'column-after');await tableApplied(page);
+  const withColumn=await source(page);
+  const header=preview(page).locator('#cells thead th').last();
+  await open(header);
+  await input.fill('取消');await input.press('Escape');await dialog.waitFor({state:'hidden'});
+  assert.equal(await source(page),withColumn);await history(page,1,0);
+  await header.click();
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.tag==='th'&&selected.table?.empty),true));
+  await page.keyboard.press('Enter');await until(async()=>assert.equal(await dialog.isVisible(),true));
+  await input.fill('日本語 <&>');await input.press('Control+Enter');await dialog.waitFor({state:'hidden'});
+  await history(page,2,0);
+  const withHeader=withColumn.replace(/(<th[^>]*>)<\/th>/,'$1日本語 &lt;&amp;&gt;</th>');
+  assert.equal(await source(page),withHeader);
+  await pick(page,'#body','本文');await clickTableStructure(page,'row-after');await tableApplied(page);
+  const withRow=await source(page);
+  const added=preview(page).locator('#cells tbody tr').last().locator('td').first();
+  await open(added);await input.fill('追加行');await input.press('Control+Enter');await dialog.waitFor({state:'hidden'});
+  const changed=withRow.replace('<tr><td></td><td></td></tr>','<tr><td>追加行</td><td></td></tr>');
+  assert.notEqual(changed,withRow);assert.equal(await source(page),changed);
+  await history(page,4,0);
+  await click(page,'undo');await ready(page);assert.equal(await source(page),withRow);
+  await click(page,'redo');await ready(page);assert.equal(await source(page),changed);
+  const saved=await download(page,'empty-direct_編集済.html');
+  assert.equal(saved.toString(),changed);
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'empty-reopened.html',saved)]);
+  assert.equal(await preview(page).locator('#cells thead th').last().textContent(),'日本語 <&>');
+  assert.equal(await added.textContent(),'追加行');
+  const last=preview(page).locator('#cells tbody tr').last().locator('td').last();
+  await open(last);await input.fill('保持する下書き');
+  await (await frame(page)).evaluate(()=>document.querySelector('#body').textContent='表示だけ変更');
+  await input.press('Control+Enter');
+  await until(async()=>assert.match(await field(page,'directTextError').innerText(),/元ソースが一致しない/));
+  assert.equal(await input.inputValue(),'保持する下書き');assert.equal(await source(page),changed);await history(page,0,0);
+  await input.press('Escape');await dialog.waitFor({state:'hidden'});
+  const unsupported=html('<style>td{min-width:100px;height:36px}</style><table><tr><td id="merged" colspan="2"></td></tr></table>');
+  await loadPayload(page,'empty-merged.html',unsupported);
+  await preview(page).locator('#merged').dblclick();await status(page,'tablePosition',/結合指定/);
+  assert.equal(await dialog.isVisible(),false);assert.equal(await source(page),unsupported);await history(page,0,0);
 });
 
 // Issue #65: source reloads preserve the work location, but must not
@@ -9999,7 +10047,7 @@ test('185 HTMLソース反映で静的ページを維持し構造変更時は初
 
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
