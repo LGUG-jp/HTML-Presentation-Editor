@@ -17,7 +17,7 @@ Windows版Chrome・Edge、マウス・キーボードを対象とする。主な
 
 ```powershell
 $qaTools = Join-Path $env:TEMP 'hpe-qa-tools'
-npm install --no-save --no-package-lock --prefix $qaTools playwright@1.62.1
+npm install --no-save --no-package-lock --prefix $qaTools playwright@1.62.1 pdfjs-dist@5.4.624
 $env:NODE_PATH = Join-Path $qaTools 'node_modules'
 node tests/browser-qa.cjs chrome
 node tests/browser-qa.cjs msedge
@@ -108,4 +108,6 @@ PR #19の初回独立検証ではChrome・Edge各91/91合格、HTTP(S)・未捕�
 ファイル選択・HTML貼り付け・共通のサンプル読み込み後は、ready応答に加えてプレビューの実寸・倍率・セッションが描画をまたいで安定していることを確認します。ケース31は画像のデコード後にプレビュー内クリックの共通処理を利用し、親画面とiframe内の両方のヒット先・倍率・座標を照合してから1回だけマウス操作します。選択・差し替え・履歴・保存の検証は維持しています。
 
 
-ケース187（Issue #67）は印刷ダイアログのみをスタブ化し、実際に準備された印刷用iframeのページ順、確定済みソース、CSP/sandbox・資料JSの除去、未反映入力保護、取消相当・印刷エラー時の後処理、Undo/Redo・HTML保存バイト、資料JS実行時の拒否、単一・長いフローの高さ、内部スクロール・対応外ページの拒否を確認します。印刷プレビュー・PDF実出力とキャンセルはWindows Edge/Chromeで別途確認します。個別実行は `QA_CASE=187`（PowerShell: `$env:QA_CASE='187'`）を指定します。
+ケース187（Issue #67）は印刷ダイアログのみをスタブ化し、実際に準備された印刷用iframeのページ順、確定済みソース、CSP/sandbox・資料JSの除去、未反映入力保護、取消相当・印刷エラー時の後処理、Undo/Redo・HTML保存バイト、資料JS実行時の拒否、単一・長いフローの高さ、内部スクロール・対応外ページの拒否を確認します。実際の印刷プレビューとキャンセルはWindows Edge/Chromeで別途確認します。個別実行は `QA_CASE=187`（PowerShell: `$env:QA_CASE='187'`）を指定します。
+
+ケース188は実際の印刷用DOMを維持したままPlaywrightの `page.pdf()` でPDFを生成し、テスト用依存 `pdfjs-dist@5.4.624` で各ページの文字を抽出します。単一1ページ・静的3ページ・長いフローの複数ページ、ページ順・欠落・重複・編集反映・編集UI非混入・資料JS非実行・履歴とHTML保存を確認します。画像や体裁の完全一致、実際の印刷ダイアログ・キャンセル・管理端末固有動作の合格を意味しません。`QA_CASE=188` で個別実行できます。PRのEdgeスモークに含め、同じPDF出力ケースのみChromeでも追加実行します。PDF解析依存は開発環境専用で製品には同梱しません。
