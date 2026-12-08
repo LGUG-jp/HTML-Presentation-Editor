@@ -7056,7 +7056,7 @@ test('137 スペースの取消・CSSによる既存配置の変化・収まら�
   await dragPlacement(page, body, 1, [120,100], [260,200]);
   await page.keyboard.press('Escape');
   await page.mouse.up();
-  await status(page, 'status', /スペースの範囲指定を取り消しました/);
+  await status(page, 'status', /空白の範囲指定を取り消しました/);
   assert.equal(await source(page), raw);
   await history(page,0,0);
   await chooseSpace(page);
@@ -7335,6 +7335,110 @@ test('141 重複スペースを個別に選び、文章のクリックを妨げ�
   await until(async()=>assert.equal(await marks.count(),0));
   await status(page,'status',/表示範囲内に空白がありません。/);
   assert.equal(await source(page),deck);await history(page,0,0);
+  // Nested clipping must affect markers, direct selection and sequential selection
+  // equally, without changing the saved source or the history.
+  const clipping=html('<style>body{margin:0;width:640px;height:400px;overflow:hidden}.slide{position:relative;width:640px;height:400px}'+
+    '#clip{position:absolute;left:40px;top:40px;width:100px;height:100px;border:4px solid #777;overflow:hidden}'+
+    '#normal{position:absolute;left:260px;top:40px;width:150px;height:120px}'+
+    '#uncertain{position:absolute;left:440px;top:40px;width:100px;height:100px;transform:translateX(5px)}</style>'+
+    '<section class="slide"><section id="clip">'+legacyAbsoluteSpace(150,30,50,40)+legacyAbsoluteSpace(80,30,50,40)+
+    '</section><section id="normal">'+legacyAbsoluteSpace(10,30,70,40)+
+    '</section><section id="uncertain">'+legacyAbsoluteSpace(10,30,50,40)+'</section></section>');
+  await loadPayload(page,'space-clipping.html',clipping);
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  await showSpaceMarks(page);
+  const clipMarks=p.locator('hpe-space-marks div'),clipDoc=await frame(page);
+  const clipAttr=await page.evaluate(()=>attr);
+  const partial=p.locator('#clip [data-hpe-space="1"]').nth(1);
+  const normal=p.locator('#normal [data-hpe-space="1"]');
+  const partialId=await partial.getAttribute(clipAttr),normalId=await normal.getAttribute(clipAttr);
+  const assertSpaceId=async id=>until(async()=>assert.equal(await page.evaluate(()=>selected?.id),id));
+  await until(async()=>{
+    assert.equal(await clipMarks.count(),2);
+    assert.deepEqual(await marks.allTextContents(),['空白','空白']);
+    const bounds=await clipDoc.evaluate(()=>{
+      const c=document.querySelector('#clip'),s=c.querySelectorAll('[data-hpe-space="1"]')[1].getBoundingClientRect();
+      const m=document.querySelector('hpe-space-marks').shadowRoot.querySelector('div').getBoundingClientRect();
+      const right=c.getBoundingClientRect().left+c.clientLeft+c.clientWidth;
+      return [m.left-s.left,m.top-s.top,m.right-right,m.bottom-s.bottom];
+    });
+    assert.ok(bounds.every(v=>Math.abs(v)<0.1),JSON.stringify(bounds));
+  });
+  const clippedBox=await clipMarks.first().boundingBox(),partialBox=await partial.boundingBox();
+  assert.ok(clippedBox&&partialBox&&clippedBox.width<partialBox.width);
+  await page.mouse.click(clippedBox.x+clippedBox.width/2,clippedBox.y+clippedBox.height/2);
+  await assertSpaceId(partialId);
+  await click(page,'spaceSelectNext');await assertSpaceId(normalId);
+  await click(page,'spaceSelectNext');await assertSpaceId(partialId);
+  // The clipped-off portion must not select the space, even on the slide background.
+  await page.mouse.click(partialBox.x+partialBox.width*0.72,partialBox.y+partialBox.height*0.3);
+  await until(async()=>assert.notEqual(await page.evaluate(()=>selected?.kind),'space'));
+  // Scrolling the nested clipping box makes the formerly hidden space visible.
+  await clipDoc.evaluate(()=>{document.querySelector('#clip').scrollLeft=100});
+  await until(async()=>assert.equal(await clipMarks.count(),3));
+  await clipDoc.evaluate(()=>{document.querySelector('#clip').scrollLeft=0});
+  await until(async()=>assert.equal(await clipMarks.count(),2));
+  // A 1px by 1px visible sliver must not grow to twice the stroke width.
+  // Exercise both axes at 100%, 50% and 25%, including the inverse-zoom stroke.
+  await clipDoc.evaluate(()=>{
+    const c=document.querySelector('#clip');
+    Object.assign(c.style,{width:'81px',height:'31px'});
+  });
+  await toggle.click();await showSpaceMarks(page);
+  for(const zoom of ['1','0.5','0.25']){
+    await field(page,'zoomLevel').selectOption(zoom);
+    await until(async()=>{
+      assert.equal(await clipMarks.count(),2);
+      const actual=await clipDoc.evaluate(()=>{
+        const c=document.querySelector('#clip'),s=c.querySelectorAll('[data-hpe-space="1"]')[1].getBoundingClientRect();
+        const m=document.querySelector('hpe-space-marks').shadowRoot.querySelector('div'),stroke=m.querySelector('i');
+        const r=m.getBoundingClientRect(),b=c.getBoundingClientRect();
+        const right=Math.min(s.right,b.left+c.clientLeft+c.clientWidth);
+        const bottom=Math.min(s.bottom,b.top+c.clientTop+c.clientHeight);
+        return {delta:[r.left-s.left,r.top-s.top,r.right-right,r.bottom-bottom],
+          size:[r.width,r.height],overflow:getComputedStyle(m).overflow,
+          stroke:stroke?parseFloat(getComputedStyle(stroke).borderTopWidth):null};
+      });
+      assert.ok(actual.delta.every(v=>Math.abs(v)<0.1),JSON.stringify(actual));
+      assert.deepEqual(actual.size,[1,1]);
+      assert.equal(actual.overflow,'hidden');
+      assert.equal(actual.stroke,1/Number(zoom));
+    });
+  }
+  await clipDoc.evaluate(()=>document.querySelector('#clip').removeAttribute('style'));
+  await field(page,'zoomLevel').selectOption('1');
+  await until(async()=>{
+    assert.equal(await clipMarks.count(),2);
+    assert.deepEqual(await clipMarks.first().evaluate(m=>[m.getBoundingClientRect().width,m.getBoundingClientRect().height,
+      getComputedStyle(m.querySelector('i')).borderTopWidth]),[20,40,'1px']);
+  });
+  // Duplicate only preview IDs: both candidates must disappear from the
+  // markers and count, and neither direct nor sequential selection may pick them.
+  const clipParentId=await p.locator('#clip').getAttribute(clipAttr);
+  assert.ok(clipParentId);
+  await normal.evaluate((el,{clipAttr,partialId})=>el.setAttribute(clipAttr,partialId),{clipAttr,partialId});
+  await toggle.click();await showSpaceMarks(page);
+  await until(async()=>assert.equal(await clipMarks.count(),0));
+  await status(page,'status',/表示範囲内に空白がありません。/);
+  const duplicateBox=await partial.boundingBox();
+  assert.ok(duplicateBox);
+  await page.mouse.click(duplicateBox.x+duplicateBox.width*0.2,duplicateBox.y+duplicateBox.height/2);
+  await assertSpaceId(clipParentId);
+  assert.equal(await page.evaluate(()=>selected?.kind),'box');
+  await click(page,'spaceSelectNext');
+  await status(page,'status',/表示範囲内に選択できる空白がありません。/);
+  assert.equal(await page.evaluate(()=>selected?.id),clipParentId);
+  await normal.evaluate((el,{clipAttr,normalId})=>el.setAttribute(clipAttr,normalId),{clipAttr,normalId});
+  await toggle.click();await showSpaceMarks(page);
+  await until(async()=>assert.equal(await clipMarks.count(),2));
+  await click(page,'spaceSelectNext');await assertSpaceId(partialId);
+  await click(page,'spaceSelectNext');await assertSpaceId(normalId);
+  await toggle.click();
+  await until(async()=>assert.equal(await clipMarks.count(),0));
+  assert.equal(await source(page),clipping);await history(page,0,0);
+  await showSpaceMarks(page);
+  await until(async()=>assert.equal(await clipMarks.count(),2));
+  assert.deepEqual(await download(page,'space-clipping_編集済.html'),Buffer.from(clipping));
 });
 
 async function deletionGeometry(page, selectors) {
@@ -8437,7 +8541,7 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   await toggle.click();
   await status(page,'status',noSpaces);
   await click(page,'spaceSelectNext');
-  const selectionNotice=/表示範囲内に選択できるスペースがありません。/;
+  const selectionNotice=/表示範囲内に選択できる空白がありません。/;
   await status(page,'status',selectionNotice);
   await toggle.click();
   await status(page,'status',selectionNotice);
@@ -9608,7 +9712,7 @@ test('180 範囲指定の案内と取消を画像・文章・空白で共通化�
   await chooseSpace(page);
   await checkGuide(/空白の幅・高さ/);
   await cancel.press('Enter');
-  await status(page, 'status', /スペースの範囲指定を取り消しました/);
+  await status(page, 'status', /空白の範囲指定を取り消しました/);
   await checkHidden();
   assert.equal(await page.evaluate(() => selected?.old ?? null), '追加先の段落');
 
@@ -9775,7 +9879,6 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   const raw=html('<style>td,th{min-width:80px;height:36px}</style><table id="cells"><tr><th id="a">一</th><th id="b"></th></tr><tr><td id="c">三</td><td id="d">四</td></tr><tr><td id="e"><b>複雑</b></td><td>六</td></tr></table><p id="other">別の文章</p>');
   await loadPayload(page,'cell-tab.html',raw);
   const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue'),empty=field(page,'tableValue');
-  const focus=async el=>until(async()=>assert.equal(await el.evaluate(node=>document.activeElement===node),true));
   const direct=async value=>until(async()=>{
     assert.equal(await dialog.isVisible(),true);
     assert.equal(await input.inputValue(),value);
@@ -9783,8 +9886,8 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   });
   await doubleClickText(page,'#a');await direct('一');
   // Passing through an unchanged empty cell and back must be history-free.
-  await input.press('Tab');await dialog.waitFor({state:'hidden'});await focus(empty);
-  await empty.press('Shift+Tab');await direct('一');await history(page,0,0);
+  await input.press('Tab');await direct('');
+  await input.press('Shift+Tab');await direct('一');await history(page,0,0);
   assert.equal(await source(page),raw);
   await input.fill('第一 <&>');
   await input.dispatchEvent('compositionstart');
@@ -9792,15 +9895,15 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   assert.equal(await dialog.isVisible(),true);assert.equal(await source(page),raw);
   await input.dispatchEvent('compositionend');
   await input.press('Tab');
-  await dialog.waitFor({state:'hidden'});await focus(empty);
+  await direct('');
   await history(page,1,0);
   assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
-  await empty.fill('第二');
-  await empty.dispatchEvent('compositionstart');await empty.press('Tab');
-  assert.equal(await empty.inputValue(),'第二');
+  await input.fill('第二');
+  await input.dispatchEvent('compositionstart');await input.press('Tab');
+  assert.equal(await input.inputValue(),'第二');
   assert.deepEqual(await page.evaluate(()=>{const h=editHistory.state();return [h.undo,h.redo]}),[1,0]);
   assert.equal(await source(page),raw.replace('>一<','>第一 &lt;&amp;&gt;<'));
-  await empty.dispatchEvent('compositionend');await empty.press('Tab');
+  await input.dispatchEvent('compositionend');await input.press('Tab');
   await direct('三');await history(page,2,0);
   const changed=raw.replace('>一<','>第一 &lt;&amp;&gt;<').replace('id="b"></th>','id="b">第二</th>');
   assert.equal(await source(page),changed);
@@ -9884,6 +9987,55 @@ test('183 表セルをTab・Shift+Tabで確定し連続編集する',async page=
   await page.evaluate(()=>{window.dispatchEvent(window.qaCellReplies[1]);window.dispatchEvent(window.qaCellReplies[0])});
   assert.equal(await dialog.isVisible(),false);
   assert.equal(await source(page),race);await history(page,0,0);
+});
+
+test('186 追加した空欄セルの直接入力・取消・原本照合・保存と履歴',async page=>{
+  const raw=html('<style>td,th{min-width:90px;height:36px}</style><table id="cells"><thead><tr><th id="head" style="text-align:right">見出し</th></tr></thead><tbody><tr><td id="body">本文</td></tr></tbody></table>');
+  await loadPayload(page,'empty-direct.html',raw);
+  const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue');
+  const open=async cell=>{
+    await cell.dblclick();
+    await until(async()=>{assert.equal(await dialog.isVisible(),true);assert.equal(await input.inputValue(),'');});
+  };
+  await pick(page,'#head','見出し');
+  await clickTableStructure(page,'column-after');await tableApplied(page);
+  const withColumn=await source(page);
+  const header=preview(page).locator('#cells thead th').last();
+  await open(header);
+  await input.fill('取消');await input.press('Escape');await dialog.waitFor({state:'hidden'});
+  assert.equal(await source(page),withColumn);await history(page,1,0);
+  await header.click();
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.tag==='th'&&selected.table?.empty),true));
+  await page.keyboard.press('Enter');await until(async()=>assert.equal(await dialog.isVisible(),true));
+  await input.fill('日本語 <&>');await input.press('Control+Enter');await dialog.waitFor({state:'hidden'});
+  await history(page,2,0);
+  const withHeader=withColumn.replace(/(<th[^>]*>)<\/th>/,'$1日本語 &lt;&amp;&gt;</th>');
+  assert.equal(await source(page),withHeader);
+  await pick(page,'#body','本文');await clickTableStructure(page,'row-after');await tableApplied(page);
+  const withRow=await source(page);
+  const added=preview(page).locator('#cells tbody tr').last().locator('td').first();
+  await open(added);await input.fill('追加行');await input.press('Control+Enter');await dialog.waitFor({state:'hidden'});
+  const changed=withRow.replace('<tr><td></td><td></td></tr>','<tr><td>追加行</td><td></td></tr>');
+  assert.notEqual(changed,withRow);assert.equal(await source(page),changed);
+  await history(page,4,0);
+  await click(page,'undo');await ready(page);assert.equal(await source(page),withRow);
+  await click(page,'redo');await ready(page);assert.equal(await source(page),changed);
+  const saved=await download(page,'empty-direct_編集済.html');
+  assert.equal(saved.toString(),changed);
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'empty-reopened.html',saved)]);
+  assert.equal(await preview(page).locator('#cells thead th').last().textContent(),'日本語 <&>');
+  assert.equal(await added.textContent(),'追加行');
+  const last=preview(page).locator('#cells tbody tr').last().locator('td').last();
+  await open(last);await input.fill('保持する下書き');
+  await (await frame(page)).evaluate(()=>document.querySelector('#body').textContent='表示だけ変更');
+  await input.press('Control+Enter');
+  await until(async()=>assert.match(await field(page,'directTextError').innerText(),/元ソースが一致しない/));
+  assert.equal(await input.inputValue(),'保持する下書き');assert.equal(await source(page),changed);await history(page,0,0);
+  await input.press('Escape');await dialog.waitFor({state:'hidden'});
+  const unsupported=html('<style>td{min-width:100px;height:36px}</style><table><tr><td id="merged" colspan="2"></td></tr></table>');
+  await loadPayload(page,'empty-merged.html',unsupported);
+  await preview(page).locator('#merged').dblclick();await status(page,'tablePosition',/結合指定/);
+  assert.equal(await dialog.isVisible(),false);assert.equal(await source(page),unsupported);await history(page,0,0);
 });
 
 // Issue #65: source reloads preserve the work location, but must not
@@ -9999,7 +10151,7 @@ test('185 HTMLソース反映で静的ページを維持し構造変更時は初
 
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
