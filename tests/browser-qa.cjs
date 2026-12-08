@@ -10269,7 +10269,7 @@ function pdfUnicodeEvidence(bytes){
   const objects=/(?:^|\r?\n)(\d+)\s+\d+\s+obj\b/g;
   for(let m;(m=objects.exec(text));){
     const start=objects.lastIndex;
-    const header=/^\s*(<<[\s\S]*?>>)\s*stream\r?\n/.exec(text.slice(start,start+8192));
+    const header=/^\s*(<<(?:(?!\bendobj\b)[\s\S])*?>>)\s*stream\r?\n/.exec(text.slice(start,start+8192));
     if(!header)continue;
     const length=/\/Length\s+(\d+)\b(?!\s+\d+\s+R\b)/.exec(header[1]);
     if(!length){result.skipped++;continue}
