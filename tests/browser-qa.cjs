@@ -10258,6 +10258,59 @@ async function pdfPageTexts(bytes){
     return pages;
   }finally{await task.destroy()}
 }
+// Diagnostic only, for the small synthetic Chromium PDFs in case 188.
+// Inspect direct-length plain/Flate streams for ActualText and CMap evidence;
+// this is not a general PDF parser and must never decide acceptance.
+function pdfUnicodeEvidence(bytes){
+  const {inflateSync}=require('node:zlib');
+  const raw=Buffer.from(bytes), text=raw.toString('latin1');
+  const result={actualText:[],cmap:[],fonts:[],streams:0,skipped:0};
+  result.fonts=[...new Set(Array.from(text.matchAll(/\/BaseFont\s*\/([^\s/<>\[\]()]+)/g),m=>m[1]))];
+  const objects=/(?:^|\r?\n)(\d+)\s+\d+\s+obj\b/g;
+  for(let m;(m=objects.exec(text));){
+    const start=objects.lastIndex;
+    const header=/^\s*(<<[\s\S]*?>>)\s*stream\r?\n/.exec(text.slice(start,start+8192));
+    if(!header)continue;
+    const length=/\/Length\s+(\d+)\b(?!\s+\d+\s+R\b)/.exec(header[1]);
+    if(!length){result.skipped++;continue}
+    const size=Number(length[1]), at=start+header[0].length;
+    if(size>8*1024*1024||at+size>raw.length){result.skipped++;continue}
+    objects.lastIndex=at+size;
+    let stream=raw.subarray(at,at+size);
+    try{
+      if(/\/Filter\s*\/FlateDecode\b/.test(header[1]))stream=inflateSync(stream,{maxOutputLength:8*1024*1024});
+      else if(/\/Filter\b/.test(header[1])){result.skipped++;continue}
+    }catch{result.skipped++;continue}
+    result.streams++;
+    const content=stream.toString('latin1');
+    for(const hit of content.matchAll(/\/ActualText\s*<([0-9a-f\s]+)>/gi)){
+      const hex=hit[1].replace(/\s/g,'').toUpperCase();
+      result.actualText.push({object:m[1],hex,text:hex.startsWith('FEFF')&&hex.length%4===0?
+        Buffer.from(hex.slice(4),'hex').swap16().toString('utf16le'):null});
+    }
+    if(/begincmap\b/.test(content)){
+      const lines=content.split(/\r?\n/).filter(line=>/<(?:53E3|2F1D)>/i.test(line));
+      if(lines.length)result.cmap.push({object:m[1],lines});
+    }
+  }
+  return result;
+}
+async function diagnoseSinglePdf(page,tmp,sourceHtml,editorBytes){
+  console.error('PDF Unicode evidence editor='+JSON.stringify(pdfUnicodeEvidence(editorBytes)));
+  // Same synthetic HTML, same browser/context/print options, but no editor
+  // or print iframe. Preserve the original assertion regardless of outcome.
+  const direct=await page.context().newPage();
+  try{
+    const file=path.join(tmp,'pdf-direct-control.html');
+    await fs.writeFile(file,sourceHtml,'utf8');
+    await direct.goto(pathToFileURL(file).href,{waitUntil:'load'});
+    await direct.evaluate(()=>document.fonts.ready.then(()=>undefined));
+    const bytes=await direct.pdf({preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
+    console.error('PDF direct control extracted='+JSON.stringify(await pdfPageTexts(bytes)));
+    console.error('PDF Unicode evidence direct='+JSON.stringify(pdfUnicodeEvidence(bytes)));
+  }finally{await direct.close()}
+}
+
 function assertPdfMarkers(pages,expected){
   // All synthetic markers must occur once, in document order.
   const all=pages.join('');
@@ -10329,7 +10382,12 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   const one=await capture(1);
   assert.equal(one.length,1,'Single document must produce one page');
   assertPdfMarkers(one,['QA-SINGLE','QA-TABLE']);
-  assertJapanesePdfText(one,[singleJa,tableJa]);
+  try{assertJapanesePdfText(one,[singleJa,tableJa])}
+  catch(error){
+    try{await diagnoseSinglePdf(page,tmp,single,files[0])}
+    catch(diagnosticError){console.error('PDF direct diagnostic failed:',diagnosticError)}
+    throw error;
+  }
 
   const slideJa=['市民サービスのご案内。','窓口の受付は午前九時です。','手続きの詳細は、担当窓口へ。'];
   const editedJa='窓口の受付は午前八時半です。';
