@@ -522,6 +522,20 @@ body[data-unloaded] .brand h1{position:static;width:auto;height:auto;overflow:vi
 #startup #status{flex:none;min-height:1.5em;font-size:13px;max-width:100%;margin-top:8px;text-align:center;overflow-wrap:anywhere}
 #startup[data-reading] #startupDrop{cursor:progress}
 @media(max-width:600px){#startup{padding:12px 10px 24px}.startupCard{padding:16px 12px 20px;border-radius:16px}#startupDrop{min-height:190px;padding:18px 12px}#startupTitle{font-size:19px}}
+
+/* PDF output is separate from the editor and only participates in printing
+   after every isolated document has been prepared. */
+#pdfPrintArea{position:fixed;left:-100000px;top:0;pointer-events:none}
+#pdfPrintArea>iframe{display:block;border:0;background:white}
+@media print{
+ html:has(body>#pdfPrintArea[data-printing]){height:auto;overflow:visible}
+ body:has(>#pdfPrintArea[data-printing]){display:block!important;height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important;background:white}
+ body:has(>#pdfPrintArea[data-printing])>:not(#pdfPrintArea){display:none!important}
+ #pdfPrintArea[data-printing]{position:static;left:auto;top:auto}
+ #pdfPrintArea[data-printing][data-slides]>iframe{break-inside:avoid;break-after:page}
+ #pdfPrintArea[data-printing][data-slides]>iframe:last-child{break-after:auto}
+ #pdfPrintArea[data-printing]:not([data-slides])>iframe{break-inside:auto;break-after:auto}
+}
 </style></head><body data-unloaded>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
 <symbol id="i-logo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h4"/></symbol>
@@ -657,6 +671,7 @@ SOFTWARE.
   <span class="grow"></span>
   <div class="seg" role="group" aria-label="資料のJavaScript" title="資料のJavaScript。通常は停止。信頼できる資料だけ実行してください。"><span class="segLabel" aria-hidden="true">資料のJS</span><button id="safe" aria-pressed="true" title="通常編集（資料のJSを停止）"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="lbl">停止</span></button><button id="trusted" aria-pressed="false" title="資料のJSを実行（信頼できる資料のみ）"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">実行</span></button></div>
   <div class="group" role="group" aria-label="表示"><button id="codeToggle" class="icon ghost" aria-pressed="false" aria-controls="codePanel" title="HTMLソース欄を開く・閉じる" aria-label="HTMLソース欄"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></button><button id="panelToggle" class="icon ghost tgl" aria-pressed="true" aria-controls="inspector" title="編集パネルを折りたたむ" aria-label="編集パネルを折りたたむ" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg><span class="pendDot" title="未反映の入力があります"></span></button></div>
+  <button id="pdfSave" type="button" disabled title="確定済みの資料全体をブラウザー標準の印刷プレビューで確認してPDF保存">PDF保存</button>
   <button id="save" class="primary" disabled title="別のファイルとしてダウンロード（Ctrl+S。プレビューをクリックした直後は、右の編集欄などを一度クリックしてから）"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-save"/></svg>保存</button>
  </nav>
 </header>
@@ -919,6 +934,7 @@ SOFTWARE.
   <section aria-labelledby="helpStart"><h3 id="helpStart">基本の使い方</h3>
    <ol><li>起動画面のドロップ領域にHTMLファイルをドロップするか、クリックして選択します。［サンプルで使い方を学ぶ］では練習用資料を編集できます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>文章はプレビューでダブルクリック（または選択後Enter）して入力し、枠外クリック・Ctrl+Enterで反映します。書式やその他の設定は右の編集パネルで変更します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
+  <section aria-labelledby="helpPdf"><h3 id="helpPdf">PDF保存</h3><p>資料のJSを停止し、未反映の入力を確定または取り消して［PDF保存］を押します。対応する静的スライドまたはフロー型資料全体を標準の印刷プレビューに表示します。PDFを保存する前に全ページの文字・画像・背景・順序・改ページと用紙、向き、余白、倍率、背景グラフィックを確認してください。画面表示との完全一致は保証しません。動的生成ページ、内部スクロール、寸法を確認できない資料、50ページ超または印刷用容量上限を超える資料は対応外です。資料独自の印刷用CSSによって表示が変わる場合もあります。PDF保存はHTMLの保存・原本・履歴を変更しません。</p></section>
   <section aria-labelledby="helpPractice"><h3 id="helpPractice">体験型ヘルプ</h3><p>練習用のサンプルを通常の編集画面で開きます。編集中の資料がある場合は切り替えます。未保存の変更がある場合は確認します。</p><button id="helpSample" type="button">サンプルで使い方を学ぶ</button><p id="helpSampleError" role="alert"></p></section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
    <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
@@ -1029,6 +1045,7 @@ let showSpaces=false,deferredSpaceCount=null,cellEditRequest=null;
   if(!ready||pending||editingBlocked())return;
   deferredSpaceCount=null;applySpaceCount(notice.count);
  }
+let pdfJob=null;
 let hasDocument=false,source='', original='', name='', saved='', trusted=false, session='', attr='', pending=null, selected=null, ready=false, loadEpoch=0, rendered=null, baseNotice='', readyMessage='';
  let directEdit=null,rangeFormat=null,restoreFormatRange=null,rangeColorComposing=false;
  // Interaction state is preview-only; independent of page visibility and source.
@@ -1219,7 +1236,7 @@ function discardDraftOK(includeImage=false){
 function imageSaveBlocked(){return !!(imageInsertRequest||imageReading)}
 function imageReadInProgress(){return imageSaveBlocked()||!!(imagePlacement?.kind==='image'&&!imagePlacement.image)}
 function discardImageReadOK(){return !imageReadInProgress()||confirm('処理中の画像を取り消しますか？')}
-function syncSaveButton(){$('save').disabled=!hasDocument||!!(pending||pageRequest||directEdit)||imageSaveBlocked()}
+function syncSaveButton(){$('save').disabled=!hasDocument||!!(pending||pageRequest||directEdit)||imageSaveBlocked();$('pdfSave').disabled=$('save').disabled||!!pdfJob}
 function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
  $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
  const boxDraft=textBoxDirty(),tableDraft=tableDirty()||tableComposing;
@@ -7503,6 +7520,154 @@ function saveDocument(){
  $('status').textContent='「'+a.download+'」として保存を開始しました。保存先はブラウザのダウンロードで確認してください。原本との差分表示は維持します。';
 }
 $('save').onclick=saveDocument;
+
+// PDF printing uses a separate source-derived document, never the live
+// editor iframe. A short-lived scriptless same-origin probe (as for thumbnails)
+// measures each document; the actual print frames retain the PoC's empty sandbox.
+const pdfPolicy="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+function pdfEntryProblem(){
+ if(trusted)return '資料のJSを停止してからPDF保存してください。';
+ if(!ready||rendered!==source||pending||pageRequest||modeRequest||resizeLoading||imageReadInProgress()||resizePermit?.operation!=null||referencePreview)
+  return '処理が完了してからPDF保存してください。';
+ if(directEdit||draftDirty()||codeComposing||tableComposing||rangeColorComposing||document.querySelector('dialog[open]')||imagePlacement)
+  return '未反映の入力や範囲指定を反映または取り消してからPDF保存してください。';
+ return '';
+}
+function pdfCheck(job){
+ if(pdfJob!==job||!hasDocument||source!==job.source||session!==job.session||loadEpoch!==job.epoch||pdfEntryProblem())
+  throw Error('編集中の状態が変わったためPDF保存を中止しました。もう一度操作してください。');
+}
+async function pdfWait(job,promise){
+ const remaining=job.deadline-performance.now();
+ if(remaining<=0){promise.catch(()=>{});throw Error('印刷用資料の読み込みが時間内に完了しませんでした。')}
+ let timer;
+ try{return await Promise.race([promise,new Promise((_,reject)=>{
+  timer=setTimeout(()=>reject(Error('印刷用資料の読み込みが時間内に完了しませんでした。')),remaining);
+ })])}finally{clearTimeout(timer)}
+}
+function pdfFrame(job,markup,width,height,probe){
+ const item=document.createElement('iframe');
+ item.setAttribute('sandbox',probe?'allow-same-origin':'');
+ item.title=probe?'印刷寸法確認用':'印刷用資料';
+ item.tabIndex=-1;item.inert=true;
+ item.style.width=width+'px';item.style.height=height+'px';
+ const loaded=new Promise((resolve,reject)=>{
+  item.addEventListener('load',resolve,{once:true});
+  item.addEventListener('error',()=>reject(Error('印刷用資料を読み込めませんでした。')),{once:true});
+ });
+ item.srcdoc=markup;
+ job.area.append(item);
+ return {item,loaded};
+}
+function pdfMarkup(doc){return '<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;')}
+function pdfPrepare(sourceText){
+ const doc=parse(sourceText);
+ sanitizePreview(doc,false);
+ for(const el of doc.querySelectorAll('[autofocus],[autoplay]')){el.removeAttribute('autofocus');el.removeAttribute('autoplay')}
+ for(const img of doc.querySelectorAll('img'))img.loading='eager';
+ const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content=pdfPolicy;doc.head.prepend(meta);
+ return doc;
+}
+async function pdfMeasure(job,doc,index,count,slides){
+ const markup=pdfMarkup(doc);
+ const {item:probe,loaded}=pdfFrame(job,markup,slides?945:680,slides?529:200,true);
+ try{
+  await pdfWait(job,loaded);pdfCheck(job);
+  const measured=probe.contentDocument;
+  if(!measured||!doc.documentElement.isEqualNode(measured.documentElement))
+   throw Error('印刷用資料の読み込み内容を照合できませんでした。');
+  let active=null;
+  if(slides){
+   const list=Array.from(measured.querySelectorAll('.slide'));
+   active=list[index];
+   if(count>1){
+    const roots=staticSlideRoots(measured),rule=findStaticPageRule(measured);
+    if(!roots||roots.pages.length!==count||!rule||roots.initial!==index)
+     throw Error('静的ページの表示規則を確認できませんでした。');
+    // Do not let a source print rule expose the other slides in every frame.
+    list.forEach((p,i)=>p.style.setProperty('display',i===index?rule.style.getPropertyValue('display'):'none','important'));
+   }
+   if(!active||!active.getClientRects().length)throw Error('印刷するページを表示できませんでした。');
+  }
+  // A bounded expansion, not a fixed crop. Reject dimensions that cannot
+  // settle (e.g. viewport-dependent growing heights) or exceed the budget.
+  for(let attempt=0;attempt<4;attempt++){
+   await pdfWait(job,measured.fonts.ready);pdfCheck(job);
+   const root=measured.documentElement,body=measured.body;
+   const width=Math.max(probe.clientWidth,root.scrollWidth,body.scrollWidth);
+   const height=Math.max(probe.clientHeight,root.scrollHeight,body.scrollHeight);
+   if(width>4096||height>32768||width*height>32*1024*1024)throw Error('印刷用資料の寸法が上限を超えています。');
+   if(width!==probe.clientWidth||height!==probe.clientHeight){
+    probe.style.width=width+'px';probe.style.height=height+'px';
+    continue;
+   }
+   if(active){
+    const rect=active.getBoundingClientRect();
+    if(!rect.width||!rect.height||rect.left<-.5||rect.top<-.5||rect.right>width+.5||rect.bottom>height+.5)
+     throw Error('ページ全体を印刷領域に収められませんでした。');
+   }
+   for(const el of [root,body,...body.querySelectorAll('*')]){
+    if(!el.getClientRects().length)continue;
+    const style=measured.defaultView.getComputedStyle(el);
+    const clipping=el===root||el===body?/^(auto|scroll|hidden|clip)$/:/^(auto|scroll)$/;
+    if((clipping.test(style.overflowY)&&el.scrollHeight>el.clientHeight+1)||
+       (clipping.test(style.overflowX)&&el.scrollWidth>el.clientWidth+1))
+     throw Error('内部スクロールのある資料はPDF保存に対応していません。');
+   }
+   const images=Array.from(measured.images).filter(img=>img.getAttribute('src')&&img.getClientRects().length);
+   await pdfWait(job,Promise.all(images.map(img=>img.decode())));pdfCheck(job);
+   const rect=active?.getBoundingClientRect();
+   if(root.scrollWidth>width||body.scrollWidth>width||root.scrollHeight>height||body.scrollHeight>height||
+      rect&&(!rect.width||!rect.height||rect.left<-.5||rect.top<-.5||rect.right>width+.5||rect.bottom>height+.5))
+    throw Error('画像の読み込み後に印刷用資料の寸法が変わりました。');
+   return {markup:pdfMarkup(measured),width,height};
+  }
+  throw Error('印刷用資料の寸法を確定できませんでした。');
+ }finally{probe.remove()}
+}
+async function savePdf(){
+ if(!hasDocument||pdfJob)return;
+ const problem=pdfEntryProblem();
+ if(problem){$('status').textContent=problem;return}
+ const job={source,session,epoch:loadEpoch,deadline:performance.now()+30000,area:document.createElement('div')};
+ pdfJob=job;syncSaveButton();
+ job.area.id='pdfPrintArea';job.area.inert=true;job.area.setAttribute('aria-hidden','true');
+ const pageStyle=document.createElement('style');pageStyle.media='print';
+ try{
+  $('status').textContent='印刷用資料を準備しています。';
+  const doc=pdfPrepare(job.source);
+  const list=Array.from(doc.querySelectorAll('.slide'));
+  const slides=list.length>0,count=slides?list.length:1;
+  if(slides&&list.some(el=>el.localName!=='section'||el.namespaceURI!=='http://www.w3.org/1999/xhtml'))
+   throw Error('このページ構造はPDF保存に対応していません。');
+  if(count>1&&(!staticSlideRoots(doc)||pageState?.count!==count))
+   throw Error('ページ全体を安全に特定できないためPDF保存できません。');
+  if(count>50||utf8.encode(pdfMarkup(doc)).length*count>64*MIB)
+   throw Error('PDF保存用資料のページ数（50）または容量の上限を超えています。');
+  if(slides)job.area.dataset.slides='';
+  pageStyle.textContent='@page{size:A4 '+(slides?'landscape':'portrait')+';margin:12mm}';
+  document.body.append(job.area);
+  let bytes=0,pixels=0;
+  for(let i=0;i<count;i++){
+   pdfCheck(job);
+   if(count>1)list.forEach((el,j)=>el.classList.toggle('on',i===j));
+   const result=await pdfMeasure(job,doc,i,count,slides);
+   bytes+=utf8.encode(result.markup).length;pixels+=result.width*result.height;
+   if(bytes>64*MIB||pixels>64*1024*1024)throw Error('印刷用資料の容量が上限を超えています。');
+   const {item,loaded}=pdfFrame(job,result.markup,result.width,result.height,false);
+   // Fit a static slide into the default A4 landscape print area, preserving
+   // its viewport and proportions. Long flow documents retain their height.
+   item.style.zoom=String(Math.min(1,(slides?945:680)/result.width,slides?529/result.height:1));
+   await pdfWait(job,loaded);pdfCheck(job);
+  }
+  document.head.append(pageStyle);job.area.dataset.printing='';
+  window.print();
+  $('status').textContent='印刷プレビューを終了しました。PDFの保存先・内容はブラウザーで確認してください。';
+ }catch(err){$('status').textContent='PDF保存を中止しました。'+(err instanceof Error?err.message:'印刷用資料を準備できませんでした。')}
+ finally{job.area.remove();pageStyle.remove();pdfJob=null;syncSaveButton()}
+}
+$('pdfSave').onclick=savePdf;
+
 window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||directDirty()||pending||imageSaveBlocked()){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
 function borderChanged(){cancelCode();codeGroup=null;refreshEditState()}
