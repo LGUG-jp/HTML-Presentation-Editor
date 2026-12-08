@@ -10276,6 +10276,16 @@ function assertJapanesePdfText(pages,expected,forbidden=[]){
   let offset=0;
   for(const phrase of expected){
     const at=all.indexOf(phrase,offset);
+    if(at<0){
+      // Case 188 contains only synthetic data. Report the extracted Unicode
+      // before failing so missing glyph mappings, substitutions and ordering
+      // can be distinguished without weakening the acceptance criteria.
+      const codepoints=value=>Array.from(value,ch=>'U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' ');
+      console.error('PDF Japanese diagnostic: expected='+JSON.stringify(phrase)+' ['+codepoints(phrase)+'] offset='+offset);
+      for(const [i,pageText] of pages.entries()){
+        console.error('PDF Japanese diagnostic: page '+(i+1)+'='+JSON.stringify(pageText)+' ['+codepoints(pageText)+']');
+      }
+    }
     assert.ok(at>=0,'Japanese PDF text missing or out of order: '+phrase);
     assert.equal(all.split(phrase).length-1,1,'Duplicate Japanese PDF text: '+phrase);
     offset=at+phrase.length;
