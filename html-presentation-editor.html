@@ -7601,7 +7601,7 @@ async function pdfFlowPages(job,doc,probe,width){
  const css=/^(?:font(?:-family|-size|-weight|-style)?|line-height|color|background-color|text-align|text-decoration(?:-line|-style|-color)?|white-space|vertical-align|(?:min-|max-)?(?:width|height)|margin(?:-top|-right|-bottom|-left)?|padding(?:-top|-right|-bottom|-left)?|border(?:-(?:top|right|bottom|left))?(?:-width|-style|-color)?|border-collapse|border-spacing|box-sizing|list-style-type)$/;
  const elements=Array.from(body.querySelectorAll('*'));
  if(width>680||!blocks.length||blocks.length>1000||elements.length>4000||
-    root.hasAttribute('style')||body.hasAttribute('style')||doc.querySelector('style,link,script')||
+    [root,body].some(el=>Array.from(el.attributes).some(a=>a.namespaceURI||!['lang','dir','id','class'].includes(a.name)))||doc.querySelector('style,link,script')||
     Array.from(body.childNodes).some(n=>n.nodeType===3&&n.textContent.trim())||
     blocks.some(b=>!blockTags.has(b.localName)))reject();
  for(const el of elements){
@@ -7609,7 +7609,7 @@ async function pdfFlowPages(job,doc,probe,width){
   for(const a of el.attributes){
    if(a.namespaceURI||!attrs.has(a.name)||a.name==='src'&&(el.localName!=='img'||!/^data:image\//i.test(a.value)))reject();
   }
-  for(const name of el.style){
+  for(const name of Array.from(el.style)){
    const value=el.style.getPropertyValue(name);
    if(!css.test(name)||/\b(?:url|var|env|calc|min|max|clamp)\s*\(/i.test(value)||
       /(?:^|[\s(])-?\d*\.?\d+(?:vh|vw|vmin|vmax|svh|svw|lvh|lvw|dvh|dvw|cqw|cqh|cqi|cqb|cqmin|cqmax)\b/i.test(value)||
