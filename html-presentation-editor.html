@@ -526,14 +526,16 @@ body[data-unloaded] .brand h1{position:static;width:auto;height:auto;overflow:vi
 /* PDF output is separate from the editor and only participates in printing
    after every isolated document has been prepared. */
 #pdfPrintArea{position:fixed;left:-100000px;top:0;pointer-events:none}
-#pdfPrintArea>iframe{display:block;border:0;background:white}
+#pdfPrintArea iframe{display:block;border:0;background:white}
+#pdfPrintArea>.pdfSlidePage{position:relative;overflow:hidden}
+#pdfPrintArea>.pdfSlidePage>iframe{position:absolute;left:0;top:0;transform-origin:0 0}
 @media print{
  html:has(body>#pdfPrintArea[data-printing]){height:auto;overflow:visible}
  body:has(>#pdfPrintArea[data-printing]){display:block!important;height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important;background:white}
  body:has(>#pdfPrintArea[data-printing])>:not(#pdfPrintArea){display:none!important}
  #pdfPrintArea[data-printing]{position:static;left:auto;top:auto}
- #pdfPrintArea[data-printing]:is([data-slides],[data-flow-pages])>iframe{break-inside:avoid;break-after:page}
- #pdfPrintArea[data-printing]:is([data-slides],[data-flow-pages])>iframe:last-child{break-after:auto}
+ #pdfPrintArea[data-printing]:is([data-slides],[data-flow-pages])>:is(iframe,.pdfSlidePage){break-inside:avoid;break-after:page}
+ #pdfPrintArea[data-printing]:is([data-slides],[data-flow-pages])>:last-child{break-after:auto}
  #pdfPrintArea[data-printing]:not([data-slides]):not([data-flow-pages])>iframe{break-inside:auto;break-after:auto}
 }
 </style></head><body data-unloaded>
@@ -7549,7 +7551,7 @@ async function pdfWait(job,promise){
   timer=setTimeout(()=>reject(Error('印刷用資料の読み込みが時間内に完了しませんでした。')),remaining);
  })])}finally{clearTimeout(timer)}
 }
-function pdfFrame(job,markup,width,height,probe){
+function pdfFrame(job,markup,width,height,probe,container=job.area){
  const item=document.createElement('iframe');
  item.setAttribute('sandbox',probe?'allow-same-origin':'');
  item.title=probe?'印刷寸法確認用':'印刷用資料';
@@ -7560,7 +7562,7 @@ function pdfFrame(job,markup,width,height,probe){
   item.addEventListener('error',()=>reject(Error('印刷用資料を読み込めませんでした。')),{once:true});
  });
  item.srcdoc=markup;
- job.area.append(item);
+ container.append(item);
  return {item,loaded};
 }
 function pdfMarkup(doc){return '<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;')}
@@ -7734,6 +7736,12 @@ async function pdfMeasure(job,doc,index,count,slides){
   throw Error('印刷用資料の寸法を確定できませんでした。');
  }finally{probe.remove()}
 }
+// A4 landscape, 12mm margins: ~1032 x 703 CSS px. Reserve rounding space.
+// Keep the measured iframe viewport; scale only its painted box.
+function pdfSlideFit(width,height){
+ const scale=Math.min(1,1000/width,680/height);
+ return {scale,width:Math.ceil(width*scale),height:Math.ceil(height*scale)};
+}
 async function savePdf(){
  if(!hasDocument||pdfJob)return;
  const problem=pdfEntryProblem();
@@ -7765,10 +7773,29 @@ async function savePdf(){
    for(const part of result.pages||[result]){
     bytes+=utf8.encode(part.markup).length;pixels+=part.width*part.height;
     if(++outputCount>50||bytes>64*MIB||pixels>64*1024*1024)throw Error('印刷用資料のページ数または容量が上限を超えています。');
-    const {item,loaded}=pdfFrame(job,part.markup,part.width,part.height,false);
-    // Each long-flow part has an independently verified page-sized viewport.
-    item.style.zoom=String(Math.min(1,(slides?945:680)/part.width,slides?529/part.height:1));
+    let container=job.area,fit=null;
+    if(slides){
+     fit=pdfSlideFit(part.width,part.height);
+     container=document.createElement('div');container.className='pdfSlidePage';
+     container.style.width=fit.width+'px';container.style.height=fit.height+'px';
+     job.area.append(container);
+    }
+    const {item,loaded}=pdfFrame(job,part.markup,part.width,part.height,false,container);
+    if(fit){
+     item.style.zoom='1';item.style.transform='scale('+fit.scale+')';
+    }else{
+     // Preserve the existing independently verified flow page path.
+     item.style.zoom=String(Math.min(1,680/part.width));
+    }
     await pdfWait(job,loaded);pdfCheck(job);
+    if(fit){
+     const frameBox=item.getBoundingClientRect(),pageBox=container.getBoundingClientRect();
+     if(item.clientWidth!==part.width||item.clientHeight!==part.height||
+        Math.abs(frameBox.width-part.width*fit.scale)>.5||Math.abs(frameBox.height-part.height*fit.scale)>.5||
+        frameBox.left<pageBox.left-.5||frameBox.top<pageBox.top-.5||
+        frameBox.right>pageBox.right+.5||frameBox.bottom>pageBox.bottom+.5)
+      throw Error('静的ページの印刷用縮尺を安全に確定できませんでした。');
+    }
    }
   }
   pdfCheck(job);
