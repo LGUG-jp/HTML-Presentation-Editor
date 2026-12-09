@@ -937,7 +937,7 @@ SOFTWARE.
   <section aria-labelledby="helpStart"><h3 id="helpStart">基本の使い方</h3>
    <ol><li>起動画面のドロップ領域にHTMLファイルをドロップするか、クリックして選択します。［サンプルで使い方を学ぶ］では練習用資料を編集できます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>文章はプレビューでダブルクリック（または選択後Enter）して入力し、枠外クリック・Ctrl+Enterで反映します。書式やその他の設定は右の編集パネルで変更します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
-  <section aria-labelledby="helpPdf"><h3 id="helpPdf">PDF保存</h3><p>資料のJSを停止し、未反映の入力を確定または取り消して［PDF保存］を押します。対応する静的スライドまたはフロー型資料全体を標準の印刷プレビューに表示します。PDFを保存する前に全ページの文字・画像・背景・順序・改ページと用紙、向き、余白、倍率、背景グラフィックを確認してください。画面表示との完全一致は保証しません。動的生成ページ、内部スクロール、寸法を確認できない資料、50ページ超または印刷用容量上限を超える資料は対応外です。長いフロー型資料はA4縦・余白12mmを基準に、通常の文書ブロック単位で改ページします。印刷設定を変えた場合も必ず全ページを確認してください。長い資料にスタイルシートや複雑な配置がある場合、1ブロックがページに収まらない場合、配置を照合できない場合はPDF保存を中止します。その際はHTMLで保存し、信頼できる資料に限りブラウザーで直接開いて印刷してください（直接開く場合はエディターの隔離・JS停止等の保護は適用されません）。資料独自の印刷用CSSによって表示が変わる場合もあります。PDF保存はHTMLの保存・原本・履歴を変更しません。</p></section>
+  <section aria-labelledby="helpPdf"><h3 id="helpPdf">PDF保存</h3><p>資料のJSを停止し、未反映の入力を確定または取り消して［PDF保存］を押します。対応する静的スライドまたはフロー型資料全体を標準の印刷プレビューに表示します。PDFを保存する前に全ページの文字・画像・背景・順序・改ページと用紙、向き、余白、倍率、背景グラフィックを確認してください。画面表示との完全一致は保証しません。動的生成ページ、内部スクロール、寸法を確認できない資料、50ページ超または印刷用容量上限を超える資料は対応外です。長いフロー型資料はA4縦・余白12mmを基準に、通常の文書ブロック単位で改ページします。印刷設定を変えた場合も必ず全ページを確認してください。長い資料にスタイルシートや複雑な配置がある場合、1ブロックがページに収まらない場合、配置を照合できない場合はPDF保存を中止します。その際はHTMLで保存し、信頼できる資料に限りブラウザーで直接開いて印刷してください（直接開く場合はエディターの隔離・JS停止等の保護は適用されません）。資料独自の印刷用CSSや印刷設定によって、文字・画像が欠けたり配置が変わったりする場合があります。印刷用CSSを検出した場合は確認を表示し、続行または取消を選べます。検出は完全ではありません。欠落があればPDFを保存せず取り消し、必要ならHTMLで保存して信頼できる資料に限り直接印刷してください（隔離・JS停止等の保護は適用されません）。PDF保存はHTMLの保存・原本・履歴を変更しません。</p></section>
   <section aria-labelledby="helpPractice"><h3 id="helpPractice">体験型ヘルプ</h3><p>練習用のサンプルを通常の編集画面で開きます。編集中の資料がある場合は切り替えます。未保存の変更がある場合は確認します。</p><button id="helpSample" type="button">サンプルで使い方を学ぶ</button><p id="helpSampleError" role="alert"></p></section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
    <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
@@ -7743,6 +7743,27 @@ function pdfPageFit(width,height,landscape){
  const scale=Math.min(1,(landscape?1000:680)/width,(landscape?680:1000)/height);
  return {scale,width:Math.ceil(width*scale),height:Math.ceil(height*scale)};
 }
+// Advisory only: inspect source CSS, before adding our own print rules.
+// CSSOM parses nested rules and ignores comments/string literals. No source
+// sheet is attached or executed. This is not a print-layout preflight.
+function pdfHasPrintCss(doc,job){
+ const printMedia=media=>/(^|[^\w-])print(?=$|[^\w-])/i.test(media||'');
+ for(const style of doc.querySelectorAll('style')){
+  pdfDeadline(job);
+  if(printMedia(style.getAttribute('media')))return true;
+  const sheet=new CSSStyleSheet();
+  try{sheet.replaceSync(style.textContent)}catch{return true}
+  const stack=[sheet.cssRules];
+  while(stack.length){
+   for(const rule of stack.pop()){
+    pdfDeadline(job);
+    if(rule instanceof CSSPageRule||rule instanceof CSSMediaRule&&printMedia(rule.media.mediaText))return true;
+    if(rule.cssRules?.length)stack.push(rule.cssRules);
+   }
+  }
+ }
+ return false;
+}
 async function savePdf(){
  if(!hasDocument||pdfJob)return;
  const problem=pdfEntryProblem();
@@ -7754,6 +7775,7 @@ async function savePdf(){
  try{
   $('status').textContent='印刷用資料を準備しています。';
   const doc=pdfPrepare(job.source);
+  const printCss=pdfHasPrintCss(doc,job);
   const list=Array.from(doc.querySelectorAll('.slide'));
   const slides=list.length>0,count=slides?list.length:1;
   if(slides&&list.some(el=>el.localName!=='section'||el.namespaceURI!=='http://www.w3.org/1999/xhtml'))
@@ -7811,6 +7833,15 @@ async function savePdf(){
    }
   }
   pdfCheck(job);
+  if(printCss){
+   // Human confirmation time is not print preparation time. All safety
+   // checks remain mandatory, including another state/deadline check.
+   const prompted=performance.now();
+   const proceed=confirm('資料独自の印刷用CSSが含まれています。印刷時に文字や画像が欠けたり、配置が変わったりする場合があります。保存前に印刷プレビューで全ページを確認し、欠落があれば保存せず取り消してください。印刷プレビューへ進みますか？');
+   job.deadline+=performance.now()-prompted;
+   pdfCheck(job);
+   if(!proceed){$('status').textContent='PDF保存を取り消しました。';return}
+  }
   document.head.append(pageStyle);job.area.dataset.printing='';
   await window.print();
   $('status').textContent='印刷プレビューを終了しました。PDFの保存先・内容はブラウザーで確認してください。';

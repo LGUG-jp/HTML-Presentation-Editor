@@ -10195,7 +10195,14 @@ test('187 PDF print handoff, source and drafts', async page=>{
   assert.equal(await source(page),raw);
   await click(page,'codeApply');await settledLoad(page);
   const before=await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState.index}));
-  await click(page,'pdfSave');
+  await Promise.all([answer(page,false,/印刷用CSS.*欠け.*全ページ/),click(page,'pdfSave')]);
+  await status(page,'status',/PDF保存を取り消しました/);
+  assert.equal(await page.evaluate(()=>window.qaPrints.length),0);
+  assert.equal(await field(page,'pdfPrintArea').count(),0);
+  assert.equal(await page.evaluate(()=>pdfJob),null);
+  assert.equal(await field(page,'pdfSave').isEnabled(),true);
+  assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState.index})),before);
+  await Promise.all([answer(page,true,/印刷用CSS.*欠け.*全ページ/),click(page,'pdfSave')]);
   await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),1),15000);
   const print=await page.evaluate(()=>{
     const p=window.qaPrints[0];
@@ -10214,7 +10221,7 @@ test('187 PDF print handoff, source and drafts', async page=>{
   assert.equal(await field(page,'pdfPrintArea').count(),0);
   await click(page,'undo');await settledLoad(page);assert.equal(await source(page),raw);
   await click(page,'redo');await settledLoad(page);assert.equal(await source(page),updated);
-  await click(page,'pdfSave');await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),2),15000);
+  await Promise.all([answer(page,true,/印刷用CSS.*欠け.*全ページ/),click(page,'pdfSave')]);await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),2),15000);
   assert.equal(await field(page,'pdfPrintArea').count(),0);
   assert.deepEqual(await download(page,'pdf-slides_編集済.html'),Buffer.from(updated));
   await Promise.all([answer(page,true,/信頼できる資料ですか/),click(page,'trusted')]);await settledLoad(page);
@@ -10304,6 +10311,21 @@ test('187 PDF print handoff, source and drafts', async page=>{
   await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),5),15000);
   assert.equal(await field(page,'pdfPrintArea').count(),0);
   assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state()})),deadlineBefore);
+  await page.evaluate(()=>{
+    const cases=[
+      ['<style>p{color:red}/* @media print{} */</style>',false],
+      ['<style>p::after{content:"@media print"}</style>',false],
+      ['<style>@media screen{p{color:red}}</style>',false],
+      ['<style>@media PRINT{p{color:red}}</style>',true],
+      ['<style media="print">p{color:red}</style>',true],
+      ['<style>@supports(display:grid){@media print{p{color:red}}}</style>',true],
+      ['<style>@page{margin:12mm}</style>',true]
+    ];
+    for(const [markup,expected] of cases){
+      const doc=new DOMParser().parseFromString(markup,'text/html');
+      if(pdfHasPrintCss(doc,{deadline:performance.now()+30000})!==expected)throw Error('Print CSS detection mismatch '+markup);
+    }
+  });
   // Exercise the real grouping function, including the exact budget and
   // maximum-page edges, without creating huge browser fixtures.
   await page.evaluate(()=>{
@@ -10928,9 +10950,10 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
       return window.qaRenderPdf();
     };
   });
-  async function capture(expectedCount,expectedPrintTexts){
+  async function capture(expectedCount,expectedPrintTexts,printCss=false){
     const before=await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState?.index??null}));
-    await click(page,'pdfSave');
+    if(printCss)await Promise.all([answer(page,true,/印刷用CSS.*欠け.*全ページ/),click(page,'pdfSave')]);
+    else await click(page,'pdfSave');
     await until(async()=>{
       assert.equal(await page.evaluate(()=>pdfJob===null),true,'Print preparation/cleanup pending');
       assert.match(await field(page,'status').innerText(),/印刷プレビューを終了しました/);
@@ -10973,7 +10996,7 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   const expectedJa=[slideJa[0],editedJa,slideJa[2]];
   const slideSegments=[[['QA-SLIDE-1',expectedJa[0]]],
     [['QA-SLIDE-2',''],['QA-EDITED',expectedJa[1]]],[['QA-SLIDE-3',expectedJa[2]]]];
-  const slides=await capture(2,slideSegments.map(segments=>segments.flat().join('')));
+  const slides=await capture(2,slideSegments.map(segments=>segments.flat().join('')),true);
   assert.equal(slides.length,3,'Three static slides must produce exactly three pages');
   assertPdfMarkers(slides,['QA-SLIDE-1','QA-SLIDE-2','QA-EDITED','QA-SLIDE-3']);
   for(let i=0;i<3;i++){
@@ -11205,10 +11228,10 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   }
   if(staticFailures.length)throw new AggregateError(staticFailures,'Short/non-slide PDF regression failed: '+staticFailures.map(e=>e.message).join('; '));
   console.log('Short non-slide PDFs: 680px control, 960px and 1280px scaled documents verified');
-  // Review P2 candidate: distinguish harmless source print styling from
-  // print-only width/height growth that can escape the measured viewport.
-  // No product changes in this investigation. Every accepted print must
-  // retain both edge markers and both painted objects on its one page.
+  // Conditional C (#67): all explicit print CSS warns before handoff.
+  // The within-viewport controls must still print completely. For the
+  // exact known overflowing synthetic cases, verify the warning/cancel/
+  // state protection and record actual output without calling it complete.
   for(const slidesMode of [true,false]){
     for(const [kind,pw,ph] of [['within',900,500],['width',1400,540],['height',960,900]]){
       const mode=slidesMode?'slide':'short',label='Print CSS '+mode+' '+kind;
@@ -11226,9 +11249,24 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
         '<img id="qa-media-image" alt="" src="'+cyan+'" style="position:absolute;right:4px;bottom:4px;width:24px;height:24px"></'+tag+'></body></html>';
       await loadPayload(page,'pdf-media-'+mode+'-'+kind+'.html',raw);
       const idx=files.length,startFailures=staticFailures.length;
-      const output=await capture(idx+1,[expected]);
+      const before=await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState?.index??null,prints:window.qaPdfPrintFrames.length}));
+      await Promise.all([answer(page,false,/印刷用CSS.*欠け.*全ページ/),click(page,'pdfSave')]);
+      await status(page,'status',/PDF保存を取り消しました/);
+      assert.equal(files.length,idx,label+' cancelled PDF count');
+      assert.equal(await field(page,'pdfPrintArea').count(),0);
+      assert.equal(await page.evaluate(()=>pdfJob),null);
+      assert.equal(await field(page,'pdfSave').isEnabled(),true);
+      assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState?.index??null,prints:window.qaPdfPrintFrames.length})),before);
+      const output=await capture(idx+1,[expected],true);
       const g=geometry[idx],frame=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
-      check(label+' exact page/edge text',()=>assert.deepEqual(output,[expected]));
+      if(kind==='within')check(label+' exact page/edge text',()=>assert.deepEqual(output,[expected]));
+      else check(label+' one page and no invented/duplicated markers',()=>{
+        assert.equal(output.length,1);
+        const right='QA-MEDIA-RIGHT-'+mode+'-'+kind,bottom='QA-MEDIA-BOTTOM-'+mode+'-'+kind;
+        const surviving=kind==='width'?bottom:right;
+        assert.ok(output[0]===expected||output[0]===surviving,label+' unexpected text '+JSON.stringify(output));
+        console.log('KNOWN PRINT CSS LIMITATION '+label+' actual='+JSON.stringify(output)+' expected='+JSON.stringify([expected]));
+      });
       check(label+' media measurement',()=>{
         assert.equal(frame.length,1);assert.equal(frame[0].sandbox,'');
         assert.equal(g.mediaScreen.length,1);assert.equal(g.mediaPrinted.length,1);
@@ -11241,23 +11279,36 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
       });
       check(label+' print viewport bounds',()=>{
         assert.equal(g.mediaPrinted.length,1);
-        assertPdfMediaFits(g.mediaPrinted[0],label+' print');
+        const d=g.mediaPrinted[0];
+        if(kind==='within')assertPdfMediaFits(d,label+' print');
+        else{
+          // Assert the known reproduction, not a general permission to
+          // drop content. If it ceases to overflow, demand full output.
+          const [w,h]=d.inner.viewport;
+          if(kind==='width')assert.ok(d.inner.root.scrollWidth>=pw&&pw>w);
+          else assert.ok(d.inner.root.scrollHeight>=ph&&ph>h);
+        }
       });
       if(g.mediaPrinted.length===1){
         const f=g.mediaPrinted[0],scale=f.outer.width/f.outer.clientWidth;
         try{
           await assertPdfSlideEdgePaint(files[idx],[scale],slidesMode?null:[[[pw-28,160],[pw-28,ph-28]]]);
           console.log(label+' actual PDF edge paint PASS');
-        }catch(error){staticFailures.push(error);console.error(label+' actual PDF edge paint FAIL: '+error.message)}
+        }catch(error){
+          if(kind==='within')staticFailures.push(error);
+          // Only the two known clipping fixtures have a relaxed output
+          // requirement. Keep actual diagnostic failure visible.
+          console.error((kind==='within'?'FAIL ':'KNOWN PRINT CSS LIMITATION ')+label+' actual PDF edge paint: '+error.message);
+        }
       }
-      if(staticFailures.length>startFailures){
+      if(kind!=='within'||staticFailures.length>startFailures){
         try{await pdfStaticDiagnostic(files[idx],'media-'+mode+'-'+kind,[1],[expected],true)}
         catch(error){console.error(label+' diagnostic error: '+error.message)}
       }
     }
   }
   if(staticFailures.length)throw new AggregateError(staticFailures,'Print CSS regression failed: '+staticFailures.map(e=>e.message).join('; '));
-  console.log('Print CSS controls and print-only width/height changes verified');
+  console.log('Print CSS: normal controls complete; known overflow cases warning/cancel/continuation verified, visual completeness not guaranteed');
   if(strictJapanese){
     // Preserve the original strict checks; run after the base checks.
     try{assertJapanesePdfText(one,[singleJa,tableJa])}
