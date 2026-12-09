@@ -10695,6 +10695,75 @@ async function assertPdfSlideEdgePaint(bytes,scales){
     }
   }finally{await task.destroy()}
 }
+// Synthetic-only diagnostics. Neither the direct-print nor the old-zoom
+// controls can convert a failing product acceptance assertion to a pass.
+async function pdfStaticDiagnostic(bytes,label,pageNumbers,expected,raster=false){
+  const {getDocument}=await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
+  const task=getDocument({data:Uint8Array.from(bytes),isEvalSupported:false,stopAtErrors:true});
+  try{
+    const pdf=await task.promise;
+    for(const n of pageNumbers){
+      if(n>pdf.numPages){console.error('PDF static '+label+' missing page '+n+'/'+pdf.numPages);continue}
+      const p=await pdf.getPage(n),text=await p.getTextContent({disableNormalization:true});
+      const actual=text.items.map(i=>i.str||'').join('').replace(/\s+/g,'');
+      const want=expected[n-1]||'';
+      const a=Array.from(actual),w=Array.from(want),cp=v=>v.map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase());
+      let offset=0;while(offset<a.length&&offset<w.length&&a[offset]===w[offset])offset++;
+      console.error('PDF static '+label+' page '+n+'/'+pdf.numPages+' '+JSON.stringify({
+        expected:want,actual,expectedLength:w.length,actualLength:a.length,firstExactDifference:offset,
+        expectedContext:cp(w.slice(Math.max(0,offset-8),offset+16)),actualContext:cp(a.slice(Math.max(0,offset-8),offset+16)),
+        view:p.view,items:text.items.filter(i=>typeof i.str==='string').map(i=>({str:i.str,transform:i.transform,width:i.width,height:i.height,hasEOL:i.hasEOL,fontName:i.fontName}))
+      }));
+      if(!raster)continue;
+      const viewport=p.getViewport({scale:1.25}),factory=pdf.canvasFactory;
+      const canvas=factory.create(Math.ceil(viewport.width),Math.ceil(viewport.height));
+      try{
+        await p.render({canvasContext:canvas.context,viewport,background:'#fff'}).promise;
+        const png=canvas.canvas.toBuffer('image/png').toString('base64');
+        if(png.length>240000){console.error('PDF static raster exceeds budget '+label+' page '+n+' '+png.length);continue}
+        const chunks=png.match(/.{1,3000}/g)||[];
+        for(let i=0;i<chunks.length;i++)console.error('PDF static PNG '+label+' page '+n+' '+(i+1)+'/'+chunks.length+' '+chunks[i]);
+      }finally{factory.destroy(canvas)}
+    }
+  }finally{await task.destroy()}
+}
+async function pdfStaticControl(page,tmp,frame,label,expected,oldZoom,raster=false){
+  const w=parseFloat(frame.width),h=parseFloat(frame.height);
+  assert.ok(Number.isFinite(w)&&w>0&&w<=4096&&Number.isFinite(h)&&h>0&&h<=32768);
+  assert.equal(frame.sandbox,'');
+  assert.ok(await page.evaluate(markup=>{
+    const doc=new DOMParser().parseFromString(markup,'text/html');
+    const policy=doc.querySelector('meta[http-equiv="Content-Security-Policy"]');
+    return !!policy&&policy.content.includes("script-src 'none'")&&policy.content.includes("connect-src 'none'")&&
+      !doc.querySelector('script,iframe,object,embed');
+  },frame.markup),'Unexpected synthetic control markup');
+  const css='@page{size:A4 landscape;margin:12mm}';
+  const escape=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+  const scale=Math.min(1,945/w,529/h);
+  // Direct printing uses the same prepared, JS-free synthetic document
+  // and CSP. Old zoom control reproduces the former isolated frame CSS.
+  const markup=oldZoom?
+    '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; frame-src about:; script-src \'none\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><style>'+
+    css+'html,body{margin:0;height:auto;overflow:visible}iframe{display:block;border:0;background:white;break-inside:avoid;break-after:auto}</style></head><body>'+
+    '<div id="pdfPrintArea" data-slides><iframe sandbox="" inert style="width:'+w+'px;height:'+h+'px;zoom:'+scale+'" srcdoc="'+escape(frame.markup)+'"></iframe></div></body></html>':
+    frame.markup.replace('</head>','<style>'+css+'html{width:'+w+'px;min-height:'+h+'px}</style></head>');
+  const control=await page.context().newPage();
+  try{
+    const file=path.join(tmp,'pdf-static-control-'+label+'.html');
+    await fs.writeFile(file,markup,'utf8');
+    await control.goto(pathToFileURL(file).href,{waitUntil:'load'});
+    for(const child of control.frames())await child.evaluate(()=>document.fonts.ready.then(()=>undefined));
+    if(oldZoom){
+      const screen=await pdfSlideGeometry(control);
+      let printed;
+      try{await control.emulateMedia({media:'print'});printed=await pdfSlideGeometry(control)}
+      finally{await control.emulateMedia({media:null})}
+      console.error('PDF static old zoom '+label+' '+JSON.stringify({screen,printed}));
+    }
+    const bytes=await control.pdf({preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
+    await pdfStaticDiagnostic(bytes,label,[1],[expected],raster);
+  }finally{await control.close()}
+}
 test('188 PDF actual print-engine output',async (page,tmp)=>{
   const strictJapanese=process.env.QA_PDF_STRICT_JAPANESE==='1';
   const files=[],geometry=[];
@@ -10855,13 +10924,33 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   await click(page,'codeApply');await settledLoad(page);await staticPage(page,2,5);
   const sampleTexts=await page.evaluate(raw=>Array.from(new DOMParser().parseFromString(raw,'text/html').querySelectorAll('.slide'),s=>s.textContent.replace(/\s+/g,'')),sampleEdited);
   const samplePages=await capture(5,sampleTexts);
-  assert.equal(samplePages.length,5,'Built-in sample page count');
+  // Keep every original assertion, but collect sample failures and continue
+  // to the scaled-slide checks. Fail the case after collecting evidence.
+  const staticFailures=[],sampleFailed=[];
+  const check=(label,fn)=>{
+    try{fn();console.log(label+' PASS');return true}
+    catch(error){staticFailures.push(error);console.error(label+' FAIL: '+error.message);return false}
+  };
+  check('Built-in sample page count',()=>assert.equal(samplePages.length,5,'Built-in sample page count'));
   for(let i=0;i<5;i++){
-    assert.ok(samplePages[i].startsWith('0'+(i+1)+'/05'),'Built-in sample page order');
-    assertPdfJapaneseCoverage([samplePages[i]],[['',sampleTexts[i]]]);
-    assert.doesNotMatch(samplePages[i],/QA-EDITOR-UI|PDF保存|HTMLプレゼンテーションエディター/);
+    if(!check('Built-in sample page '+(i+1)+' text coverage',()=>{
+      assert.ok(samplePages[i]?.startsWith('0'+(i+1)+'/05'),'Built-in sample page order');
+      assertPdfJapaneseCoverage([samplePages[i]],[['',sampleTexts[i]]]);
+      assert.doesNotMatch(samplePages[i],/QA-EDITOR-UI|PDF保存|HTMLプレゼンテーションエディター/);
+    }))sampleFailed.push(i+1);
   }
-  assert.ok(!samplePages.join('').includes('窓口の受付時間をお知らせします。'));
+  check('Built-in sample old text absent',()=>assert.ok(!samplePages.join('').includes('窓口の受付時間をお知らせします。')));
+  const sampleFrames=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
+  if(sampleFailed.length){
+    try{await pdfStaticDiagnostic(files[4],'sample-editor',sampleFailed,sampleTexts,true)}
+    catch(error){console.error('PDF static sample diagnostic error: '+error.message)}
+    for(const n of sampleFailed){
+      try{await pdfStaticControl(page,tmp,sampleFrames[n-1],'sample-direct-'+n,sampleTexts[n-1],false,true)}
+      catch(error){console.error('PDF static direct control error: '+error.message)}
+    }
+  }
+  try{await pdfStaticControl(page,tmp,sampleFrames[0],'sample-old-zoom',sampleTexts[0],true)}
+  catch(error){console.error('PDF static old zoom control error: '+error.message)}
   await click(page,'undo');await settledLoad(page);assert.equal(await source(page),sampleRaw);
   await click(page,'redo');await settledLoad(page);assert.equal(await source(page),sampleEdited);
 
@@ -10876,18 +10965,34 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   await Promise.all([answer(page,true,/原本との差分や未反映の入力を破棄/),loadPayload(page,'pdf-wide-slides.html',wide)]);
   const wideTexts=[960,1280].map(w=>'QA-RIGHT-'+w+'QA-BOTTOM-'+w);
   const widePages=await capture(6,wideTexts);
-  assert.deepEqual(widePages,wideTexts,'Wide slide PDF text, page order and edge markers');
+  check('Wide slides text',()=>assert.deepEqual(widePages,wideTexts,'Wide slide PDF text, page order and edge markers'));
   for(const [index,label,count] of [[1,'800px control',3],[4,'built-in sample',5],[5,'wide slides',2]]){
     const g=geometry[index];
-    assert.equal(g.screen.length,count,label+' screen iframe count');
-    assert.equal(g.printed.length,count,label+' print iframe count');
-    assertPdfSlideGeometry(g.screen,label+' screen');
-    assertPdfSlideGeometry(g.printed,label+' print');
-    assert.deepEqual(g.printed.map(f=>f.inner.viewport),g.screen.map(f=>f.inner.viewport),label+' print viewport changed');
+    check('PDF static '+label+' geometry',()=>{
+      assert.equal(g.screen.length,count,label+' screen iframe count');
+      assert.equal(g.printed.length,count,label+' print iframe count');
+      assertPdfSlideGeometry(g.screen,label+' screen');
+      assertPdfSlideGeometry(g.printed,label+' print');
+      assert.deepEqual(g.printed.map(f=>f.inner.viewport),g.screen.map(f=>f.inner.viewport),label+' print viewport changed');
+    });
   }
   const scales=geometry[5].printed.map(({outer:o})=>o.width/o.cssWidth);
-  assert.ok(scales.every(s=>s<1),'Both wide slide fixtures must exercise scaling');
-  await assertPdfSlideEdgePaint(files[5],scales);
+  check('Wide slides scaling',()=>{
+    assert.equal(scales.length,2);
+    assert.ok(scales.every(s=>s<1),'Both wide slide fixtures must exercise scaling');
+  });
+  try{await assertPdfSlideEdgePaint(files[5],scales);console.log('Wide slides actual PDF edge paint PASS')}
+  catch(error){staticFailures.push(error);console.error('Wide slides actual PDF edge paint FAIL: '+error.message)}
+  const wideFrames=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
+  if(staticFailures.length){
+    try{await pdfStaticDiagnostic(files[5],'wide-editor',[1,2],wideTexts,true)}
+    catch(error){console.error('PDF static wide diagnostic error: '+error.message)}
+  }
+  for(let i=0;i<wideFrames.length;i++){
+    try{await pdfStaticControl(page,tmp,wideFrames[i],'wide-old-zoom-'+(i+1),wideTexts[i],true)}
+    catch(error){console.error('PDF static wide old zoom control error: '+error.message)}
+  }
+  if(staticFailures.length)throw new AggregateError(staticFailures,'Static PDF regression failed: '+staticFailures.map(e=>e.message).join('; '));
   console.log('Built-in sample: 5 pages, edited text and full page text coverage; wide slides: 2 pages and edge paint verified');
   if(strictJapanese){
     // Preserve the original strict checks; run after the base checks.
