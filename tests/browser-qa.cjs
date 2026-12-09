@@ -10326,6 +10326,180 @@ test('187 PDF print handoff, source and drafts', async page=>{
       if(pdfHasPrintCss(doc,{deadline:performance.now()+30000})!==expected)throw Error('Print CSS detection mismatch '+markup);
     }
   });
+
+  // PDF preparation races: pause exactly once after a real, successful
+  // iframe wait, using the actual job deadline for the controlled gate.
+  // Real UI file switching and code application below; no repeated click.
+  const snapshot=()=>page.evaluate(()=>({source,original,saved,session,epoch:loadEpoch,history:editHistory.state(),prints:window.qaPrints.length,
+    code:$('code').value,style:$('fontSize').value,table:$('tableWidth').value,area:!!document.getElementById('pdfPrintArea'),
+    printStyles:Array.from(document.head.querySelectorAll('style[media="print"]'),el=>el.textContent)}));
+  const clean=async()=>{
+    await until(async()=>assert.equal(await page.evaluate(()=>pdfJob),null));
+    assert.equal(await field(page,'pdfPrintArea').count(),0);
+    assert.equal(await field(page,'pdfSave').isEnabled(),true);
+  };
+  const noPrint=async(action,pattern=/編集中の状態が変わった/)=>{
+    const oldState=await snapshot();
+    await page.evaluate(()=>{
+      const wait=pdfWait;
+      let release,paused=false;
+      const gate=new Promise(resolve=>{release=resolve});
+      window.qaPdfGate={release,restore:()=>{pdfWait=wait},reached:false};
+      pdfWait=async(job,promise)=>{
+        const result=await wait(job,promise);
+        if(!paused){paused=true;window.qaPdfGate.reached=true;await wait(job,gate)}
+        return result;
+      };
+    });
+    try{
+      await click(page,'pdfSave');
+      await until(async()=>assert.equal(await page.evaluate(()=>window.qaPdfGate.reached),true));
+      assert.equal(await field(page,'pdfSave').isDisabled(),true);
+      assert.equal(await page.evaluate(()=>!!pdfJob&&pdfJob.area.isConnected),true);
+      await action();
+      const changed=await snapshot();
+      assert.equal(changed.prints,oldState.prints);
+      await page.evaluate(()=>window.qaPdfGate.release());
+      await status(page,'status',pattern);
+      await clean();
+      assert.deepEqual(await snapshot(),{...changed,area:false});
+    }finally{
+      await page.evaluate(()=>{window.qaPdfGate.release();window.qaPdfGate.restore();delete window.qaPdfGate});
+    }
+  };
+  const raceRaw=html('<h1>QA-RACE-NEW</h1>');
+  await noPrint(async()=>{
+    // Actual file chooser switches documents while the old job is paused.
+    await loadPayload(page,'pdf-race-new.html',raceRaw);
+    assert.equal(await source(page),raceRaw);
+    assert.equal(await page.evaluate(()=>original===source&&saved===source),true);
+  });
+  await openDetails(page,'codePanel');
+  const editedRace=raceRaw.replace('QA-RACE-NEW','QA-RACE-EDITED');
+  await noPrint(async()=>{
+    // Real code input and commit, rather than direct assignment to source.
+    await field(page,'code').fill(editedRace);
+    await click(page,'codeApply');await settledLoad(page);
+    assert.equal(await source(page),editedRace);
+  });
+  assert.deepEqual(await download(page,'pdf-race-new_編集済.html'),Buffer.from(editedRace));
+  // Isolate epoch and session checks without claiming these are real UI
+  // operations. Restore the injected state after the old job is rejected.
+  for(const key of ['epoch','session']){
+    const originalState=await snapshot();
+    try{
+      await noPrint(()=>page.evaluate(key=>{
+        if(key==='epoch')loadEpoch++;
+        else session+='-qa-stale';
+      },key));
+    }finally{
+      await page.evaluate(({session:oldSession,epoch})=>{session=oldSession;loadEpoch=epoch},originalState);
+    }
+    assert.deepEqual(await snapshot(),originalState);
+  }
+  // A second user click cannot activate the disabled button; even a
+  // direct reentrant call cannot create another job or print area.
+  const doubleBefore=await snapshot();
+  await page.evaluate(()=>{
+    const wait=pdfWait;let release,paused=false;
+    const gate=new Promise(resolve=>{release=resolve});
+    window.qaPdfGate={release,restore:()=>{pdfWait=wait},reached:false};
+    pdfWait=async(job,promise)=>{
+      const result=await wait(job,promise);
+      if(!paused){paused=true;window.qaPdfGate.reached=true;await wait(job,gate)}
+      return result;
+    };
+  });
+  try{
+    await click(page,'pdfSave');
+    await until(async()=>assert.equal(await page.evaluate(()=>window.qaPdfGate.reached),true));
+    assert.equal(await field(page,'pdfSave').isDisabled(),true);
+    assert.equal(await page.evaluate(async()=>{
+      const job=pdfJob,area=job.area,count=window.qaPrints.length;
+      $('pdfSave').click();await savePdf();
+      return pdfJob===job&&job.area===area&&window.qaPrints.length===count&&document.querySelectorAll('#pdfPrintArea').length===1;
+    }),true);
+    await page.evaluate(()=>window.qaPdfGate.release());
+    await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),doubleBefore.prints+1),15000);
+    await clean();
+    assert.deepEqual(await snapshot(),{...doubleBefore,prints:doubleBefore.prints+1});
+    assert.match(await page.evaluate(()=>window.qaPrints.at(-1).frames[0].markup),/QA-RACE-EDITED/);
+  }finally{await page.evaluate(()=>{window.qaPdfGate.release();window.qaPdfGate.restore();delete window.qaPdfGate})}
+  // Exercise actual draft predicates with controlled field/state injection.
+  // This is a defensive-entry test, not a native IME or image-file test.
+  const protections=await page.evaluate(async()=>{
+    const results=[];
+    const state=()=>JSON.stringify([source,original,saved,session,loadEpoch,editHistory.state(),window.qaPrints.length]);
+    const cases=[
+      ['style',()=>{$('fontSize').value='31'},()=>$('fontSize').value,()=>{$('fontSize').value=''},false],
+      ['table',()=>{$('tableWidth').value='301'},()=>$('tableWidth').value,()=>{$('tableWidth').value=''},false],
+      ['code IME',()=>{codeComposing=true},()=>codeComposing,()=>{codeComposing=false},false],
+      ['table IME',()=>{tableComposing=true},()=>tableComposing,()=>{tableComposing=false},false],
+      ['range IME',()=>{rangeColorComposing=true},()=>rangeColorComposing,()=>{rangeColorComposing=false},false],
+      ['direct edit',()=>{directEdit={qa:true}},()=>directEdit,()=>{directEdit=null},true],
+      ['image reading',()=>{imageReading={qa:true}},()=>imageReading,()=>{imageReading=null},true],
+      ['image placement',()=>{imagePlacement={kind:'image',image:{qa:true}}},()=>imagePlacement,()=>{imagePlacement=null},false],
+      ['resize placement',()=>{resizePermit={operation:1}},()=>resizePermit,()=>{resizePermit=null},false]
+    ];
+    for(const [label,set,value,restore,disabled] of cases){
+      const before=state(),prior=value();
+      if(prior!==null&&prior!==false&&prior!=='')throw Error('Unexpected pre-existing state '+label);
+      try{
+        set();syncSaveButton();
+        const input=value(),button=$('pdfSave').disabled;
+        await savePdf();
+        if(state()!==before||value()!==input||pdfJob||document.getElementById('pdfPrintArea')||button!==disabled||
+          !/処理が完了|未反映の入力/.test($('status').textContent))throw Error('PDF entry protection '+label);
+        results.push(label);
+      }finally{restore();syncSaveButton()}
+    }
+    return results;
+  });
+  assert.equal(protections.length,9);
+  console.log('PDF entry simulated protections '+protections.join(', '));
+  await clean();
+  // A real timeout rejection from pdfWait (shortened deadline only);
+  // the earlier resolved-wait deadline test remains intact.
+  const timedBefore=await snapshot();
+  await page.evaluate(()=>{
+    const wait=pdfWait;
+    window.qaRestorePdfWait=()=>{pdfWait=wait};
+    pdfWait=(job,promise)=>{
+      promise.catch(()=>{});
+      job.deadline=performance.now()+50;
+      return wait(job,new Promise(()=>{}));
+    };
+  });
+  try{
+    await click(page,'pdfSave');await status(page,'status',/時間内に完了しませんでした/);
+    await clean();assert.deepEqual(await snapshot(),timedBefore);
+  }finally{await page.evaluate(()=>window.qaRestorePdfWait())}
+  // Use actual warning/preparation logic, with a simulated state change
+  // in the synchronous confirmation callback (not a native dialog test).
+  const warned=html('<style>@media print{h1{color:black}}</style><h1>QA-WARNING-RACE</h1>');
+  await Promise.all([answer(page,true,/原本との差分や未反映の入力を破棄/),loadPayload(page,'pdf-warning-race.html',warned)]);
+  const warningBefore=await snapshot();
+  const confirmation=await page.evaluate(async()=>{
+    const confirmBefore=window.confirm,epoch=loadEpoch;
+    let calls=0,message='';
+    window.confirm=value=>{calls++;message=value;loadEpoch++;return true};
+    try{await savePdf();return {calls,message,epoch:loadEpoch,job:pdfJob,prints:window.qaPrints.length}}
+    finally{window.confirm=confirmBefore;loadEpoch=epoch}
+  });
+  assert.equal(confirmation.calls,1);assert.match(confirmation.message,/印刷用CSS.*欠け.*全ページ/);
+  assert.equal(confirmation.epoch,warningBefore.epoch+1);assert.equal(confirmation.job,null);
+  assert.equal(confirmation.prints,warningBefore.prints);
+  await status(page,'status',/編集中の状態が変わった/);
+  await clean();assert.deepEqual(await snapshot(),warningBefore);
+  await Promise.all([answer(page,true,/印刷用CSS.*欠け.*全ページ/),click(page,'pdfSave')]);
+  await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),warningBefore.prints+1),15000);
+  await clean();
+  assert.deepEqual(await snapshot(),{...warningBefore,prints:warningBefore.prints+1});
+  const finalFrame=await page.evaluate(()=>window.qaPrints.at(-1).frames[0]);
+  assert.equal(finalFrame.sandbox,'');assert.match(finalFrame.markup,/QA-WARNING-RACE/);
+  assert.match(finalFrame.markup,/script-src 'none'/);assert.match(finalFrame.markup,/connect-src 'none'/);
+  console.log('PDF preparation races, duplicate handoff, timeout and warning recheck PASS');
+
   // Exercise the real grouping function, including the exact budget and
   // maximum-page edges, without creating huge browser fixtures.
   await page.evaluate(()=>{
@@ -10787,8 +10961,44 @@ async function samplePdfPositionedBlocks(bytes,blocks,scale){
     return matched;
   }finally{await task.destroy()}
 }
+// Only an entirely out-of-viewport marker in the known direction may
+// be absent. Do not infer an exemption from a raster/decoder exception.
+function pdfMediaMissing(kind,inner,key){
+  const [l,t,r,b]=inner[key],[w,h]=inner.viewport;
+  if(kind==='width'&&['right','square','image'].includes(key))return l>=w&&t>=0&&b<=h;
+  if(kind==='height'&&['bottom','image'].includes(key))return t>=h&&l>=0&&r<=w;
+  return false;
+}
+function assertPdfEdgeColor(c,expected,position,allowMissing,label){
+  if(allowMissing&&c.count===0)return 'missing';
+  assert.ok(c.r-c.l+1>=expected-3&&c.b-c.t+1>=expected-3&&c.count>=expected*expected*.75,'Clipped/missing PDF edge paint '+label+': '+JSON.stringify(c));
+  if(position)assert.ok(Math.abs(c.l-position[0])<=5&&Math.abs(c.t-position[1])<=5,'PDF edge paint misplaced '+label+': '+JSON.stringify(c));
+  return 'painted';
+}
+function assertPdfMediaText(output,expected,surviving,allowMissing,label){
+  assert.equal(output.length,1,label+' page count');
+  assert.ok(output[0]===expected||(allowMissing&&output[0]===surviving),label+' unexpected text '+JSON.stringify(output));
+}
+function verifyPdfMediaPaintPolicy(){
+  const at=[100,200],good={count:625,l:100,t:200,r:124,b:224},absent={count:0,l:1190,t:1684,r:-1,b:-1};
+  const inner={viewport:[960,540],right:[730,100,956,118],bottom:[4,878,240,896],square:[932,160,956,184],image:[932,872,956,896]};
+  assert.equal(pdfMediaMissing('height',inner,'square'),false);
+  assert.equal(pdfMediaMissing('height',inner,'image'),true);
+  assert.equal(pdfMediaMissing('height',inner,'bottom'),true);
+  assert.equal(pdfMediaMissing('height',{...inner,viewport:[960,900]},'image'),false);
+  assert.equal(assertPdfEdgeColor(good,25.5,at,true,'complete improvement'),'painted');
+  assert.equal(assertPdfEdgeColor(absent,25.5,at,true,'known missing'),'missing');
+  assert.throws(()=>assertPdfEdgeColor(absent,25.5,at,false,'required square'),assert.AssertionError);
+  assert.throws(()=>assertPdfEdgeColor({...good,l:110,r:134},25.5,at,true,'misplaced'),assert.AssertionError);
+  assert.throws(()=>assertPdfEdgeColor({...good,count:5},25.5,at,true,'unexpected partial'),assert.AssertionError);
+  assertPdfMediaText(['RIGHTBOTTOM'],'RIGHTBOTTOM','RIGHT',true,'complete improvement');
+  assertPdfMediaText(['RIGHT'],'RIGHTBOTTOM','RIGHT',true,'known missing');
+  assert.throws(()=>assertPdfMediaText(['RIGHT'],'RIGHTBOTTOM','RIGHT',false,'within'),assert.AssertionError);
+  assert.throws(()=>assertPdfMediaText(['BOTTOM'],'RIGHTBOTTOM','RIGHT',true,'wrong marker'),assert.AssertionError);
+  console.log('Print CSS policy negative/positive controls PASS');
+}
 // Rasterize the real PDF: magenta CSS square at right, cyan image at bottom.
-async function assertPdfSlideEdgePaint(bytes,scales,portraitRects=null){
+async function assertPdfSlideEdgePaint(bytes,scales,portraitRects=null,media=null){
   const {getDocument}=await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
   const task=getDocument({data:Uint8Array.from(bytes),isEvalSupported:false,stopAtErrors:true});
   try{
@@ -10811,6 +11021,14 @@ async function assertPdfSlideEdgePaint(bytes,scales,portraitRects=null){
         console.log('PDF slide edge paint page '+n+': '+JSON.stringify({expected,colors}));
         for(const [i,c] of colors.entries()){
           try{
+            if(media){
+              assert.ok(media.slidesMode?viewport.width>viewport.height:viewport.height>viewport.width,'PDF media orientation');
+              const key=['square','image'][i],margin=12*72/25.4*2;
+              const [x,y]=media.inner[key],position=[margin+x*1.5*scales[n-1],margin+y*1.5*scales[n-1]];
+              const result=assertPdfEdgeColor(c,expected,position,pdfMediaMissing(media.kind,media.inner,key),key+' page '+n);
+              if(result==='missing')console.log('KNOWN PRINT CSS LIMITATION '+media.label+' '+key+' absent outside measured viewport');
+              continue;
+            }
             assert.ok(c.r-c.l+1>=expected-3&&c.b-c.t+1>=expected-3&&c.count>=expected*expected*.75,'Clipped/missing PDF edge paint on page '+n+' '+['CSS square','data image'][i]+': '+JSON.stringify(c));
             if(portraitRects){
               // Portrait short documents may legitimately end above the
@@ -11232,6 +11450,9 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   // The within-viewport controls must still print completely. For the
   // exact known overflowing synthetic cases, verify the warning/cancel/
   // state protection and record actual output without calling it complete.
+  verifyPdfMediaPaintPolicy();
+  // Invalid PDF input must reject even for a fixture with permitted missing paint.
+  await assert.rejects(()=>assertPdfSlideEdgePaint(Buffer.from('not a PDF'),[1],null,{kind:'width'}));
   for(const slidesMode of [true,false]){
     for(const [kind,pw,ph] of [['within',900,500],['width',1400,540],['height',960,900]]){
       const mode=slidesMode?'slide':'short',label='Print CSS '+mode+' '+kind;
@@ -11259,46 +11480,45 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
       assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state(),index:pageState?.index??null,prints:window.qaPdfPrintFrames.length})),before);
       const output=await capture(idx+1,[expected],true);
       const g=geometry[idx],frame=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
-      if(kind==='within')check(label+' exact page/edge text',()=>assert.deepEqual(output,[expected]));
-      else check(label+' one page and no invented/duplicated markers',()=>{
-        assert.equal(output.length,1);
-        const right='QA-MEDIA-RIGHT-'+mode+'-'+kind,bottom='QA-MEDIA-BOTTOM-'+mode+'-'+kind;
-        const surviving=kind==='width'?bottom:right;
-        assert.ok(output[0]===expected||output[0]===surviving,label+' unexpected text '+JSON.stringify(output));
-        console.log('KNOWN PRINT CSS LIMITATION '+label+' actual='+JSON.stringify(output)+' expected='+JSON.stringify([expected]));
-      });
-      check(label+' media measurement',()=>{
+      const measured=check(label+' media measurement',()=>{
         assert.equal(frame.length,1);assert.equal(frame[0].sandbox,'');
         assert.equal(g.mediaScreen.length,1);assert.equal(g.mediaPrinted.length,1);
         const a=g.mediaScreen[0],b=g.mediaPrinted[0];
         assert.equal(a.inner.print,false);assert.equal(b.inner.print,true);
         assert.deepEqual(a.inner.box,[0,0,960,540],label+' screen fixture dimensions');
         assert.deepEqual(b.inner.box,[0,0,pw,ph],label+' print fixture dimensions');
-        assert.deepEqual(b.inner.viewport,a.inner.viewport,label+' same measured frame');
+        assert.deepEqual(b.inner.viewport,[b.outer.clientWidth,b.outer.clientHeight],label+' measured print frame');
         assertPdfMediaFits(a,label+' screen');
-      });
-      check(label+' print viewport bounds',()=>{
-        assert.equal(g.mediaPrinted.length,1);
-        const d=g.mediaPrinted[0];
-        if(kind==='within')assertPdfMediaFits(d,label+' print');
-        else{
-          // Assert the known reproduction, not a general permission to
-          // drop content. If it ceases to overflow, demand full output.
-          const [w,h]=d.inner.viewport;
-          if(kind==='width')assert.ok(d.inner.root.scrollWidth>=pw&&pw>w);
-          else assert.ok(d.inner.root.scrollHeight>=ph&&ph>h);
+        assert.ok(b.inner.imageReady,label+' embedded image loaded');
+        const d=b.inner,[w,h]=d.viewport;
+        assert.deepEqual(d.square,[pw-28,160,pw-4,184],label+' CSS square geometry');
+        assert.deepEqual(d.image,[pw-28,ph-28,pw-4,ph-4],label+' data image geometry');
+        if(kind==='within')assertPdfMediaFits(b,label+' print');
+        else if(pw<=w&&ph<=h)assertPdfMediaFits(b,label+' resolved overflow');
+        else if(kind==='width'){
+          assert.ok(d.root.scrollWidth>=pw&&pw>w&&ph<=h,label+' width-only overflow');
+          assert.ok(d.root.scrollHeight<=h+1&&d.body.scrollHeight<=h+1,label+' no height overflow');
+        }else{
+          assert.ok(d.root.scrollHeight>=ph&&ph>h&&pw<=w,label+' height-only overflow');
+          assert.ok(d.root.scrollWidth<=w+1&&d.body.scrollWidth<=w+1,label+' no width overflow');
         }
       });
-      if(g.mediaPrinted.length===1){
+      if(measured){
         const f=g.mediaPrinted[0],scale=f.outer.width/f.outer.clientWidth;
+        const right='QA-MEDIA-RIGHT-'+mode+'-'+kind,bottom='QA-MEDIA-BOTTOM-'+mode+'-'+kind;
+        const missingKey=kind==='width'?'right':'bottom',surviving=kind==='width'?bottom:right;
+        check(label+' page/edge text',()=>{
+          assertPdfMediaText(output,expected,surviving,pdfMediaMissing(kind,f.inner,missingKey),label);
+          if(output[0]!==expected)console.log('KNOWN PRINT CSS LIMITATION '+label+' actual='+JSON.stringify(output)+' expected='+JSON.stringify([expected]));
+        });
+        // Any thrown exception is a test failure. Only the measured color
+        // result of an exact known overflow can be logged as missing.
         try{
-          await assertPdfSlideEdgePaint(files[idx],[scale],slidesMode?null:[[[pw-28,160],[pw-28,ph-28]]]);
-          console.log(label+' actual PDF edge paint PASS');
+          await assertPdfSlideEdgePaint(files[idx],[scale],null,{kind,inner:f.inner,slidesMode,label});
+          console.log(label+' actual PDF edge paint policy PASS');
         }catch(error){
-          if(kind==='within')staticFailures.push(error);
-          // Only the two known clipping fixtures have a relaxed output
-          // requirement. Keep actual diagnostic failure visible.
-          console.error((kind==='within'?'FAIL ':'KNOWN PRINT CSS LIMITATION ')+label+' actual PDF edge paint: '+error.message);
+          staticFailures.push(error);
+          console.error('FAIL '+label+' actual PDF edge paint: '+error.message);
         }
       }
       if(kind!=='within'||staticFailures.length>startFailures){
