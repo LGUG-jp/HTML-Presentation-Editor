@@ -10687,6 +10687,38 @@ async function pdfShortWideGeometry(page){
   }
   return result;
 }
+// Observe print-only layout changes in the actual opaque print iframe.
+async function pdfMediaGrowthGeometry(page){
+  const result=[];
+  for(const item of await page.locator('#pdfPrintArea iframe').elementHandles()){
+    const frame=await item.contentFrame();
+    if(!frame||!await frame.locator('#qa-media-growth').count())continue;
+    const outer=await item.evaluate(f=>{
+      const r=f.getBoundingClientRect();
+      return {width:r.width,height:r.height,clientWidth:f.clientWidth,clientHeight:f.clientHeight,zoom:f.style.zoom,transform:f.style.transform};
+    });
+    const inner=await frame.evaluate(()=>{
+      const dims=e=>({clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollWidth:e.scrollWidth,scrollHeight:e.scrollHeight});
+      const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};
+      return {print:matchMedia('print').matches,viewport:[innerWidth,innerHeight],root:dims(document.documentElement),body:dims(document.body),
+        box:rect('qa-media-growth'),right:rect('qa-media-right'),bottom:rect('qa-media-bottom'),
+        square:rect('qa-media-square'),image:rect('qa-media-image'),
+        imageReady:document.getElementById('qa-media-image').complete&&document.getElementById('qa-media-image').naturalWidth>0};
+    });
+    result.push({outer,inner});
+  }
+  return result;
+}
+function assertPdfMediaFits(g,label){
+  const d=g.inner,[width,height]=d.viewport;
+  assert.deepEqual([d.root.clientWidth,d.root.clientHeight],d.viewport,label+' root client/viewport');
+  for(const e of [d.root,d.body])assert.ok(e.scrollWidth<=width+1&&e.scrollHeight<=height+1,label+' scroll extent '+JSON.stringify(e));
+  for(const key of ['box','right','bottom','square','image']){
+    const [l,t,r,b]=d[key];
+    assert.ok(r>l&&b>t&&l>=-.5&&t>=-.5&&r<=width+.5&&b<=height+.5,label+' '+key+' outside print viewport '+JSON.stringify(d[key]));
+  }
+  assert.ok(d.imageReady,label+' embedded image loaded');
+}
 function assertPdfSlideGeometry(geometry,label){
   for(const [i,{outer:o,inner:d}] of geometry.entries()){
     const where=label+' slide '+(i+1);
@@ -10860,18 +10892,19 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   const files=[],geometry=[];
   await page.exposeFunction('qaRenderPdf',async()=>{
     const file=path.join(tmp,'pdf-acceptance-'+files.length+'.pdf');
-    const screen=await pdfSlideGeometry(page),shortScreen=await pdfShortWideGeometry(page);
-    let printed=[],shortPrinted=[];
-    if(screen.length||shortScreen.length){
+    const screen=await pdfSlideGeometry(page),shortScreen=await pdfShortWideGeometry(page),mediaScreen=await pdfMediaGrowthGeometry(page);
+    let printed=[],shortPrinted=[],mediaPrinted=[];
+    if(screen.length||shortScreen.length||mediaScreen.length){
       try{
         await page.emulateMedia({media:'print'});
-        printed=await pdfSlideGeometry(page);shortPrinted=await pdfShortWideGeometry(page);
+        printed=await pdfSlideGeometry(page);shortPrinted=await pdfShortWideGeometry(page);mediaPrinted=await pdfMediaGrowthGeometry(page);
       }finally{await page.emulateMedia({media:null})}
       if(screen.length)console.log('PDF slide geometry '+files.length+': '+JSON.stringify({screen,printed}));
       if(shortScreen.length)console.log('PDF short geometry '+files.length+': '+JSON.stringify({screen:shortScreen,printed:shortPrinted}));
+      if(mediaScreen.length)console.log('PDF media growth geometry '+files.length+': '+JSON.stringify({screen:mediaScreen,printed:mediaPrinted}));
     }
     const bytes=await page.pdf({path:file,preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
-    files.push(bytes);geometry.push({screen,printed,shortScreen,shortPrinted});
+    files.push(bytes);geometry.push({screen,printed,shortScreen,shortPrinted,mediaScreen,mediaPrinted});
   });
   await page.evaluate(()=>{
     // A visible synthetic marker outside the print area must not be printed.
@@ -11172,6 +11205,59 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   }
   if(staticFailures.length)throw new AggregateError(staticFailures,'Short/non-slide PDF regression failed: '+staticFailures.map(e=>e.message).join('; '));
   console.log('Short non-slide PDFs: 680px control, 960px and 1280px scaled documents verified');
+  // Review P2 candidate: distinguish harmless source print styling from
+  // print-only width/height growth that can escape the measured viewport.
+  // No product changes in this investigation. Every accepted print must
+  // retain both edge markers and both painted objects on its one page.
+  for(const slidesMode of [true,false]){
+    for(const [kind,pw,ph] of [['within',900,500],['width',1400,540],['height',960,900]]){
+      const mode=slidesMode?'slide':'short',label='Print CSS '+mode+' '+kind;
+      const tag=slidesMode?'section':'div',attr=slidesMode?' class="slide on"':'';
+      const expected='QA-MEDIA-RIGHT-'+mode+'-'+kind+'QA-MEDIA-BOTTOM-'+mode+'-'+kind;
+      const raw='<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}'+
+        (slidesMode?'.slide{display:none}.slide.on{display:block}':'')+
+        '#qa-media-growth{position:relative;box-sizing:border-box;width:960px;height:540px;font:16px Arial,sans-serif}'+
+        '#qa-media-square{print-color-adjust:exact;-webkit-print-color-adjust:exact}'+
+        '@media print{#qa-media-growth{width:'+pw+'px;height:'+ph+'px}}</style></head><body>'+
+        '<'+tag+attr+' id="qa-media-growth">'+
+        '<span id="qa-media-right" style="position:absolute;right:4px;top:100px">QA-MEDIA-RIGHT-'+mode+'-'+kind+'</span>'+
+        '<span id="qa-media-bottom" style="position:absolute;left:4px;bottom:4px">QA-MEDIA-BOTTOM-'+mode+'-'+kind+'</span>'+
+        '<div id="qa-media-square" style="position:absolute;right:4px;top:160px;width:24px;height:24px;background:#e600aa"></div>'+
+        '<img id="qa-media-image" alt="" src="'+cyan+'" style="position:absolute;right:4px;bottom:4px;width:24px;height:24px"></'+tag+'></body></html>';
+      await loadPayload(page,'pdf-media-'+mode+'-'+kind+'.html',raw);
+      const idx=files.length,startFailures=staticFailures.length;
+      const output=await capture(idx+1,[expected]);
+      const g=geometry[idx],frame=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
+      check(label+' exact page/edge text',()=>assert.deepEqual(output,[expected]));
+      check(label+' media measurement',()=>{
+        assert.equal(frame.length,1);assert.equal(frame[0].sandbox,'');
+        assert.equal(g.mediaScreen.length,1);assert.equal(g.mediaPrinted.length,1);
+        const a=g.mediaScreen[0],b=g.mediaPrinted[0];
+        assert.equal(a.inner.print,false);assert.equal(b.inner.print,true);
+        assert.deepEqual(a.inner.box,[0,0,960,540],label+' screen fixture dimensions');
+        assert.deepEqual(b.inner.box,[0,0,pw,ph],label+' print fixture dimensions');
+        assert.deepEqual(b.inner.viewport,a.inner.viewport,label+' same measured frame');
+        assertPdfMediaFits(a,label+' screen');
+      });
+      check(label+' print viewport bounds',()=>{
+        assert.equal(g.mediaPrinted.length,1);
+        assertPdfMediaFits(g.mediaPrinted[0],label+' print');
+      });
+      if(g.mediaPrinted.length===1){
+        const f=g.mediaPrinted[0],scale=f.outer.width/f.outer.clientWidth;
+        try{
+          await assertPdfSlideEdgePaint(files[idx],[scale],slidesMode?null:[[[pw-28,160],[pw-28,ph-28]]]);
+          console.log(label+' actual PDF edge paint PASS');
+        }catch(error){staticFailures.push(error);console.error(label+' actual PDF edge paint FAIL: '+error.message)}
+      }
+      if(staticFailures.length>startFailures){
+        try{await pdfStaticDiagnostic(files[idx],'media-'+mode+'-'+kind,[1],[expected],true)}
+        catch(error){console.error(label+' diagnostic error: '+error.message)}
+      }
+    }
+  }
+  if(staticFailures.length)throw new AggregateError(staticFailures,'Print CSS regression failed: '+staticFailures.map(e=>e.message).join('; '));
+  console.log('Print CSS controls and print-only width/height changes verified');
   if(strictJapanese){
     // Preserve the original strict checks; run after the base checks.
     try{assertJapanesePdfText(one,[singleJa,tableJa])}
