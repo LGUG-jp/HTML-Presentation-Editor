@@ -7533,7 +7533,11 @@ function pdfEntryProblem(){
   return '未反映の入力や範囲指定を反映または取り消してからPDF保存してください。';
  return '';
 }
+function pdfDeadline(job){
+ if(performance.now()>=job.deadline)throw Error('印刷用資料の読み込みが時間内に完了しませんでした。');
+}
 function pdfCheck(job){
+ pdfDeadline(job);
  if(pdfJob!==job||!hasDocument||source!==job.source||session!==job.session||loadEpoch!==job.epoch||pdfEntryProblem())
   throw Error('編集中の状態が変わったためPDF保存を中止しました。もう一度操作してください。');
 }
@@ -7605,6 +7609,7 @@ async function pdfFlowPages(job,doc,probe,width){
     Array.from(body.childNodes).some(n=>n.nodeType===3&&n.textContent.trim())||
     blocks.some(b=>!blockTags.has(b.localName)))reject();
  for(const el of elements){
+  pdfDeadline(job);
   if(el.namespaceURI!=='http://www.w3.org/1999/xhtml'||!tags.has(el.localName))reject();
   for(const a of el.attributes){
    if(a.namespaceURI||!attrs.has(a.name)||a.name==='src'&&(el.localName!=='img'||!/^data:image\//i.test(a.value))||
@@ -7628,6 +7633,7 @@ async function pdfFlowPages(job,doc,probe,width){
   const base=block.getBoundingClientRect(),rects=[];
   if(!base.width||!base.height||!['block','list-item','table','flow-root'].includes(win.getComputedStyle(block).display))reject();
   function record(r){
+   pdfDeadline(job);
    if(!r.width||!r.height)return;
    if(r.top<base.top-.5||r.bottom>base.bottom+.5||r.left<-.5||r.right>width+.5)reject();
    rects.push([r.left,r.top-base.top,r.width,r.height]);
@@ -7637,6 +7643,7 @@ async function pdfFlowPages(job,doc,probe,width){
   const walker=doc.createTreeWalker(block,4);
   let nodes=0;
   for(let t;(t=walker.nextNode());){
+   pdfDeadline(job);
    if(++nodes>10000)reject();
    if(!t.textContent.trim())continue;
    const range=doc.createRange();range.selectNodeContents(t);
@@ -7650,7 +7657,6 @@ async function pdfFlowPages(job,doc,probe,width){
  probe.style.height=pdfFlowHeight+'px';
  for(const [start,end] of groups){
   pdfCheck(job);
-  if(performance.now()>=job.deadline)reject();
   for(const [i,b] of blocks.entries()){
    if(styles[i]===null)b.removeAttribute('style');else b.setAttribute('style',styles[i]);
    if(i<start||i>=end)b.style.setProperty('display','none','important');
@@ -7708,6 +7714,7 @@ async function pdfMeasure(job,doc,index,count,slides){
      throw Error('ページ全体を印刷領域に収められませんでした。');
    }
    for(const el of [root,body,...body.querySelectorAll('*')]){
+    pdfDeadline(job);
     if(!el.getClientRects().length)continue;
     const style=measured.defaultView.getComputedStyle(el);
     const clipping=el===root||el===body?/^(auto|scroll|hidden|clip)$/:/^(auto|scroll)$/;
@@ -7764,6 +7771,7 @@ async function savePdf(){
     await pdfWait(job,loaded);pdfCheck(job);
    }
   }
+  pdfCheck(job);
   document.head.append(pageStyle);job.area.dataset.printing='';
   await window.print();
   $('status').textContent='印刷プレビューを終了しました。PDFの保存先・内容はブラウザーで確認してください。';

@@ -10263,6 +10263,43 @@ test('187 PDF print handoff, source and drafts', async page=>{
   await status(page,'status',/ページ全体を安全に特定できない/);
   assert.equal(await page.evaluate(()=>window.qaPrints.length),4);
   assert.equal(await field(page,'pdfPrintArea').count(),0);
+  // The timer callback may be delayed by synchronous layout work. A
+  // resolved wait must not allow a print handoff after the job deadline.
+  await loadPayload(page,'pdf-deadline.html',single);
+  const deadlineBefore=await page.evaluate(()=>({source,original,saved,history:editHistory.state()}));
+  await page.evaluate(()=>{
+    const originalWait=pdfWait;
+    window.qaRestorePdfWait=()=>{pdfWait=originalWait};
+    pdfWait=async(job,promise)=>{
+      const result=await originalWait(job,promise);
+      if(job.area.lastElementChild?.getAttribute('sandbox')==='')job.deadline=performance.now()-1;
+      return result;
+    };
+  });
+  try{
+    await click(page,'pdfSave');
+    await status(page,'status',/時間内に完了しませんでした/);
+    assert.equal(await page.evaluate(()=>window.qaPrints.length),4);
+    assert.equal(await field(page,'pdfPrintArea').count(),0);
+    assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state()})),deadlineBefore);
+  }finally{await page.evaluate(()=>window.qaRestorePdfWait())}
+  await click(page,'pdfSave');
+  await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),5),15000);
+  assert.equal(await field(page,'pdfPrintArea').count(),0);
+  assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state()})),deadlineBefore);
+  // Exercise the real grouping function, including the exact budget and
+  // maximum-page edges, without creating huge browser fixtures.
+  await page.evaluate(()=>{
+    const equal=JSON.stringify(pdfFlowRanges([{top:0,bottom:960},{top:960,bottom:1920}]));
+    if(equal!=='[[0,1],[1,2]]')throw Error('Exact page budget grouping: '+equal);
+    const boxes=Array.from({length:50},(_,i)=>({top:i*960,bottom:(i+1)*960}));
+    if(pdfFlowRanges(boxes).length!==50)throw Error('50-page boundary');
+    for(const bad of [[{top:0,bottom:960.1}],boxes.concat({top:48000,bottom:48960}),[{top:0,bottom:60},{top:59,bottom:90}]]){
+      let rejected=false;
+      try{pdfFlowRanges(bad)}catch(error){rejected=error.message===pdfFlowUnsupported}
+      if(!rejected)throw Error('Unsafe flow grouping accepted');
+    }
+  });
 });
 
 
@@ -10727,7 +10764,8 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
     for(let i=0;i<3;i++)assert.ok(slides[i].includes(expectedJa[i]),'Japanese text printed on wrong page '+(i+1));
     assertJapanesePdfText(pages,[...flowJa,endJa]);
     assert.ok(pages.at(-1).includes(endJa),'Japanese flow end must be on the final page');
-    console.log('Strict Japanese PDF text verified: single/table, slides, edited text, flow and end');
+    mixedGroups.forEach((group,i)=>assertJapanesePdfText([mixedPages[i]],group.map(segment=>segment[1])));
+    console.log('Strict Japanese PDF text verified: single/table, slides, edited text, flow, end and mixed flow');
   }else{
     console.log('DEFERRED #82: strict Japanese PDF extraction (QA_PDF_STRICT_JAPANESE=1 to run); not verified');
   }
