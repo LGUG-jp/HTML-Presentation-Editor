@@ -10158,7 +10158,7 @@ test('187 PDF print handoff, source and drafts', async page=>{
     window.qaPrintMock=()=>{
       const area=document.getElementById('pdfPrintArea');
       window.qaPrints.push({printing:area?.hasAttribute('data-printing'),
-        slides:area?.hasAttribute('data-slides'),
+        slides:area?.hasAttribute('data-slides'),flowPages:area?.hasAttribute('data-flow-pages'),
         frames:Array.from(area?.children||[],f=>({sandbox:f.getAttribute('sandbox'),markup:f.srcdoc,height:f.style.height,zoom:f.style.zoom}))});
     };
     window.print=window.qaPrintMock;
@@ -10219,8 +10219,19 @@ test('187 PDF print handoff, source and drafts', async page=>{
   await loadPayload(page,'pdf-flow.html',flow);
   await click(page,'pdfSave');await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),4),15000);
   const output=await page.evaluate(()=>window.qaPrints[3]);
-  assert.equal(output.slides,false);assert.equal(output.frames.length,1);assert.ok(parseInt(output.frames[0].height)>2500);
-  assert.match(output.frames[0].markup,/FLOW-01[\s\S]*FLOW-30[\s\S]*FLOW-END/);
+  assert.equal(output.slides,false);assert.equal(output.flowPages,true);assert.equal(output.frames.length,3);
+  const flowVisible=await page.evaluate(()=>window.qaPrints[3].frames.map(frame=>{
+    const doc=new DOMParser().parseFromString(frame.markup,'text/html');
+    return {text:Array.from(doc.body.children).filter(el=>el.style.display!=='none').map(el=>el.textContent),
+      scripts:doc.querySelectorAll('script').length,csp:doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content};
+  }));
+  const expectedMarkers=Array.from({length:30},(_,i)=>'FLOW-'+String(i+1).padStart(2,'0')).concat('FLOW-END');
+  assert.deepEqual(flowVisible.flatMap(f=>f.text),expectedMarkers);
+  assert.deepEqual(flowVisible.map(f=>f.text.length),[11,11,9]);
+  for(const [i,frame] of output.frames.entries()){
+    assert.equal(frame.sandbox,'');assert.equal(frame.height,'1000px');assert.equal(frame.zoom,'1');
+    assert.equal(flowVisible[i].scripts,0);assert.match(flowVisible[i].csp,/script-src 'none'/);assert.match(flowVisible[i].csp,/connect-src 'none'/);
+  }
   assert.equal(await source(page),flow);assert.equal(await field(page,'pdfPrintArea').count(),0);
   await page.evaluate(()=>{window.print=()=>{throw Error('qa print failure')}});
   await click(page,'pdfSave');await status(page,'status',/PDF保存を中止しました。qa print failure/);
@@ -10231,6 +10242,22 @@ test('187 PDF print handoff, source and drafts', async page=>{
   await click(page,'pdfSave');await status(page,'status',/内部スクロール/);
   assert.equal(await page.evaluate(()=>window.qaPrints.length),4);
   assert.equal(await field(page,'pdfPrintArea').count(),0);
+  // Refuse long flows whose block geometry or print-time CSS cannot be
+  // verified; no partial print, source change or leaked print frames.
+  const invalidFlows=[
+    html('<p style="height:1200px">OVERSIZE</p>'),
+    html('<style>@media print{p{height:2em}}</style><p style="height:1200px">CSS</p>'),
+    html('Loose text<p style="height:1200px">BLOCK</p>'),
+    html('<p style="height:600px;position:relative;top:1px">POSITION</p><p style="height:600px">NEXT</p>')
+  ];
+  for(const invalid of invalidFlows){
+    await loadPayload(page,'pdf-unsupported-flow.html',invalid);
+    const before=await page.evaluate(()=>({source,original,saved,history:editHistory.state()}));
+    await click(page,'pdfSave');await status(page,'status',/長いフロー型資料を安全に改ページできません/);
+    assert.equal(await page.evaluate(()=>window.qaPrints.length),4);
+    assert.equal(await field(page,'pdfPrintArea').count(),0);
+    assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state()})),before);
+  }
   await loadPayload(page,'pdf-unsupported.html',html('<section class="slide">A</section><section class="slide">B</section>'));
   await click(page,'pdfSave');
   await status(page,'status',/ページ全体を安全に特定できない/);
@@ -10570,7 +10597,9 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
       window.qaPdfPrintTexts.push(Array.from(area.children,f=>{
         const doc=new DOMParser().parseFromString(f.srcdoc,'text/html');
         const content=area.hasAttribute('data-slides')?doc.querySelector('.slide.on'):doc.body;
-        return content.textContent.replace(/\s+/g,'');
+        const visible=area.hasAttribute('data-flow-pages')?
+          Array.from(content.children).filter(el=>el.style.display!=='none').map(el=>el.textContent).join(''):content.textContent;
+        return visible.replace(/\s+/g,'');
       }));
       return window.qaRenderPdf();
     };
@@ -10638,23 +10667,29 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   const flow=html(markers.map((marker,i)=>'<p style="height:85px;margin:0;font-family:Meiryo,sans-serif">'+marker+' '+flowJa[i]+'</p>').join('')+'<p>QA-FLOW-END '+endJa+'</p>');
   await Promise.all([answer(page,true,/原本との差分や未反映の入力を破棄/),loadPayload(page,'pdf-real-flow.html',flow)]);
   const flowSegments=markers.map((marker,i)=>[marker,flowJa[i]]).concat([['QA-FLOW-END',endJa]]);
-  const pages=await capture(3,[flowSegments.flat().join('')]);
-  assert.ok(pages.length>1,'Long flow must span multiple PDF pages');
+  const flowGroups=[flowSegments.slice(0,11),flowSegments.slice(11,22),flowSegments.slice(22)];
+  const pages=await capture(3,flowGroups.map(group=>group.flat().join('')));
+  assert.equal(pages.length,flowGroups.length,'Long flow must produce one PDF page per verified block group');
   assertPdfMarkers(pages,[...markers,'QA-FLOW-END']);
   assert.ok(pages.at(-1).includes('QA-FLOW-END'),'Flow end must be on the final page');
   try{assertPdfJapaneseCoverage(pages,flowSegments)}
   catch(error){
     try{
       const frames=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
-      assert.equal(frames.length,1);
-      assert.equal(frames[0].sandbox,'');
-      try{await diagnoseFlowPdf(page,tmp,flow,files[2],frames[0],flowSegments)}
-      catch(diagnosticError){console.error('PDF flow diagnostic failed:',diagnosticError)}
-      try{await probeWholeParagraphPrint(page,tmp,frames[0],flowSegments)}
-      catch(probeError){console.error('PDF whole-paragraph probe FAIL:',probeError)}
+      assert.ok(frames.every(f=>f.sandbox===''));
+      if(frames.length===1){
+        try{await diagnoseFlowPdf(page,tmp,flow,files[2],frames[0],flowSegments)}
+        catch(diagnosticError){console.error('PDF flow diagnostic failed:',diagnosticError)}
+        try{await probeWholeParagraphPrint(page,tmp,frames[0],flowSegments)}
+        catch(probeError){console.error('PDF whole-paragraph probe FAIL:',probeError)}
+      }else{
+        console.error('PDF paged flow frame geometry='+JSON.stringify(frames.map(({width,height,zoom,sandbox})=>({width,height,zoom,sandbox}))));
+        await pdfPageTexts(files[2],'editor-paged');
+      }
     }catch(diagnosticError){console.error('PDF flow diagnostic setup failed:',diagnosticError)}
     throw error;
   }
+  flowGroups.forEach((group,i)=>assertPdfJapaneseCoverage([pages[i]],group));
   assertPdfJapaneseCoverage([pages.at(-1).slice(pages.at(-1).indexOf('QA-FLOW-END'))],[['QA-FLOW-END',endJa]]);
   console.log('PDF output verified: single='+one.length+', slides='+slides.length+', flow='+pages.length);
   console.log('Exact Japanese print DOM and actual PDF segment coverage verified (Han identity not verified)');
