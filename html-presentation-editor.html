@@ -537,6 +537,7 @@ body[data-unloaded] .brand h1{position:static;width:auto;height:auto;overflow:vi
  #pdfPrintArea[data-printing]:is([data-slides],[data-flow-pages])>:is(iframe,.pdfSlidePage){break-inside:avoid;break-after:page}
  #pdfPrintArea[data-printing]:is([data-slides],[data-flow-pages])>:last-child{break-after:auto}
  #pdfPrintArea[data-printing]:not([data-slides]):not([data-flow-pages])>iframe{break-inside:auto;break-after:auto}
+ #pdfPrintArea[data-printing]:not([data-slides]):not([data-flow-pages])>.pdfSlidePage{break-inside:avoid;break-after:auto}
 }
 </style></head><body data-unloaded>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
@@ -7736,10 +7737,10 @@ async function pdfMeasure(job,doc,index,count,slides){
   throw Error('印刷用資料の寸法を確定できませんでした。');
  }finally{probe.remove()}
 }
-// A4 landscape, 12mm margins: ~1032 x 703 CSS px. Reserve rounding space.
+// A4, 12mm margins: ~1032 x 703 CSS px landscape, reversed for portrait.
 // Keep the measured iframe viewport; scale only its painted box.
-function pdfSlideFit(width,height){
- const scale=Math.min(1,1000/width,680/height);
+function pdfPageFit(width,height,landscape){
+ const scale=Math.min(1,(landscape?1000:680)/width,(landscape?680:1000)/height);
  return {scale,width:Math.ceil(width*scale),height:Math.ceil(height*scale)};
 }
 async function savePdf(){
@@ -7783,8 +7784,8 @@ async function savePdf(){
     bytes+=utf8.encode(part.markup).length;pixels+=part.width*part.height;
     if(++outputCount>50||bytes>64*MIB||pixels>64*1024*1024)throw Error('印刷用資料のページ数または容量が上限を超えています。');
     let container=job.area,fit=null;
-    if(slides){
-     fit=pdfSlideFit(part.width,part.height);
+    if(slides||(!result.pages&&part.width>680)){
+     fit=pdfPageFit(part.width,part.height,slides);
      container=document.createElement('div');container.className='pdfSlidePage';
      container.style.width=fit.width+'px';container.style.height=fit.height+'px';
      job.area.append(container);
@@ -7793,8 +7794,10 @@ async function savePdf(){
     if(fit){
      item.style.zoom='1';item.style.transform='scale('+fit.scale+')';
     }else{
-     // Preserve the existing independently verified flow page path.
-     item.style.zoom=String(Math.min(1,680/part.width));
+     // Unscaled short documents and the verified paged-flow path.
+     // Never fall back to CSS zoom shrinkage (it can clip printed content).
+     if(part.width>680)throw Error('印刷用資料の幅を安全に確定できませんでした。');
+     item.style.zoom='1';
     }
     await pdfWait(job,loaded);pdfCheck(job);
     if(fit){
@@ -7803,7 +7806,7 @@ async function savePdf(){
         Math.abs(frameBox.width-part.width*fit.scale)>.5||Math.abs(frameBox.height-part.height*fit.scale)>.5||
         frameBox.left<pageBox.left-.5||frameBox.top<pageBox.top-.5||
         frameBox.right>pageBox.right+.5||frameBox.bottom>pageBox.bottom+.5)
-      throw Error('静的ページの印刷用縮尺を安全に確定できませんでした。');
+      throw Error('ページの印刷用縮尺を安全に確定できませんでした。');
     }
    }
   }

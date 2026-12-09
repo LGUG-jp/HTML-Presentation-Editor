@@ -10668,10 +10668,11 @@ async function pdfShortWideGeometry(page){
     const frame=await item.contentFrame();
     if(!frame||!await frame.locator('#qa-short-wide').count())continue;
     const outer=await item.evaluate(f=>{
-      const r=f.getBoundingClientRect();
+      const r=f.getBoundingClientRect(),parent=f.parentElement,box=parent.getBoundingClientRect();
       return {cssWidth:parseFloat(f.style.width),cssHeight:parseFloat(f.style.height),
         clientWidth:f.clientWidth,clientHeight:f.clientHeight,width:r.width,height:r.height,
-        zoom:f.style.zoom,transform:f.style.transform};
+        zoom:f.style.zoom,transform:f.style.transform,wrapped:parent.classList.contains('pdfSlidePage'),
+        parentWidth:box.width,parentHeight:box.height,x:r.left-box.left,y:r.top-box.top};
     });
     const inner=await frame.evaluate(()=>{
       const dims=e=>({clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollWidth:e.scrollWidth,scrollHeight:e.scrollHeight});
@@ -11111,8 +11112,8 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   }
   if(staticFailures.length)throw new AggregateError(staticFailures,'Static PDF regression failed: '+staticFailures.map(e=>e.message).join('; '));
   console.log('Built-in sample: 5 pages, edited text and full page text coverage; wide slides: 2 pages and edge paint verified');
-  // Review P1 candidate: exercise the actual short non-slide path at
-  // zoom=1 and at two widths requiring shrinkage. No .slide and no
+  // Regression for the confirmed short non-slide zoom clipping defect:
+  // an unscaled control and two widths requiring shrinkage. No .slide and no
   // long-flow split. Explicit source print color fidelity isolates clipping
   // from the separate browser background setting; the source is unchanged.
   for(const [width,height] of [[680,450],[960,540],[1280,720]]){
@@ -11145,6 +11146,14 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
         assert.ok(o.width<=703&&o.height<=1032,label+' portrait printable bounds');
         assert.ok(Math.abs(o.width/width-o.height/height)<.002,label+' uniform scale');
         assert.ok(width===680?Math.abs(o.width/width-1)<.002:o.width/width<1,label+' control/required shrinkage');
+        assert.equal(o.zoom,'1',label+' CSS zoom must not shrink the iframe');
+        if(width>680){
+          assert.equal(o.wrapped,true,label+' scaled frame has a page wrapper');
+          assert.match(o.transform,/^scale\(/);
+          assert.ok(o.x>=-.5&&o.y>=-.5&&o.x+o.width<=o.parentWidth+.5&&o.y+o.height<=o.parentHeight+.5,label+' wrapper bounds');
+          assert.ok(Math.abs(o.width-680)<=.5,label+' portrait fit target');
+          assert.ok(o.parentWidth<=680.5&&o.parentHeight<=1000.5,label+' wrapper printable bounds');
+        }else assert.equal(o.wrapped,false,label+' unscaled control path');
       }
     });
     if(g.shortPrinted.length===1){
