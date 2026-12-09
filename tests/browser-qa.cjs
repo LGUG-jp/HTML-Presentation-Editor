@@ -6591,7 +6591,7 @@ test('129 段落の余白は選択でき、文字上だけで直接編集を開�
   await history(page, 0, 0);
 });
 
-test('130 スクロールした段落はクリック行の近くで文章全体を編集できる', async page => {
+test('130 スクロールした段落の見えている文字を覆わず文章全体を編集できる', async page => {
   const lines = Array.from({ length: 24 }, (_, i) => 'ここは資料の文章です。行番号 ' + (i + 1));
   const raw = html('<div style="margin-top:240px;height:220px;overflow:auto">' +
     '<p id="direct" style="margin:0;white-space:pre-line;line-height:24px">' + lines.join('\n') + '</p></div>');
@@ -6612,18 +6612,19 @@ test('130 スクロールした段落はクリック行の近くで文章全体�
       const x = (Math.max(clip.left, rect.left) + Math.min(clip.right, rect.right)) / 2;
       const y = rect.top + rect.height / 2;
       if (document.elementFromPoint(x, y) !== el) throw Error('Expected a clickable line');
-      return { x, y };
+      return { x, y, bottom:rect.bottom };
     });
     const point = await previewClientPoint(page, local);
     await page.mouse.move(point.x, point.y);
     assert.ok(await target.evaluate(el => el.matches(':hover')));
-    return point;
+    return { ...point, bottom:(await previewClientPoint(page,{x:local.x,y:local.bottom})).y };
   });
   await page.mouse.dblclick(point.x, point.y);
   const dialog = field(page, 'directTextDialog'), input = field(page, 'directTextValue');
   await dialog.waitFor({ state: 'visible' });
   const box = await input.boundingBox();
-  assert.ok(box && Math.abs(box.y - point.y) < 40, `Editor should open near the clicked line (click ${point.y}, textarea ${box?.y})`);
+  const popup=await dialog.boundingBox();
+  assert.ok(popup && popup.y >= point.bottom, `Popup should open below the last visible line (line bottom ${point.bottom}, popup top ${popup?.y})`);
   assert.ok(box.height >= 140, 'Multiline text should retain a tall textarea');
   assert.equal(await input.inputValue(), lines.join('\n'));
   const edited = '最後の行を変更しました。';
@@ -10149,9 +10150,114 @@ test('185 HTMLソース反映で静的ページを維持し構造変更時は初
   await status(page,'status',/ページ構造が変わったため初期表示/);
 });
 
+test('189 文章の直接編集ポップアップを元の文字から離して配置し縦横リサイズできる', async page => {
+  await page.setViewportSize({width:1440,height:900});
+  const raw=html('<style>body{margin:0;height:2100px;font:24px sans-serif}p{position:fixed;width:260px;margin:0;text-align:center}'+
+    '#upper{top:20px;left:12px}#lower{right:12px;bottom:8px}#scrolled{position:absolute;top:1500px;left:12px}</style>'+
+    '<p id="upper">上の文章</p><p id="lower">画面端の文章</p><p id="scrolled">スクロール先の文章</p>');
+  await loadPayload(page,'direct-popup.html',raw);
+  const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue'),handle=field(page,'directTextResize');
+  async function openPopup(selector,side){
+    const text=await preview(page).locator(selector).evaluate(el=>{
+      const range=document.createRange();
+      range.selectNodeContents(el);
+      const r=range.getBoundingClientRect();
+      return {top:{x:r.left,y:r.top},bottom:{x:r.right,y:r.bottom}};
+    });
+    const top=await previewClientPoint(page,text.top),bottom=await previewClientPoint(page,text.bottom);
+    await doubleClickText(page,selector);
+    await dialog.waitFor({state:'visible'});
+    assert.equal(await dialog.evaluate(el=>el.classList.contains('inlineEdit')),false);
+    const box=await dialog.boundingBox();
+    assert.ok(side==='below'?box.y>=bottom.y:box.y+box.height<=top.y, `Popup should open ${side} the original text`);
+    return {top,bottom};
+  }
+  async function drag(dx,dy){
+    const {x,y,width,height}=await handle.boundingBox();
+    const start={x:x+width/2,y:y+height/2};
+    await page.mouse.move(start.x,start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x+dx,start.y+dy,{steps:4});
+    await page.mouse.up();
+  }
+  async function checkControls(){
+    const {x,y,width,height}=await dialog.boundingBox();
+    const viewport=page.viewportSize();
+    assert.ok(x>=0&&y>=0&&x+width<=viewport.width&&y+height<=viewport.height,'Popup should stay in the viewport');
+    for(const id of ['directTextValue','directTextResize','directTextApply','directTextCancel']){
+      assert.equal(await reachable(page,id),true,id+' must remain reachable');
+    }
+  }
+
+  await field(page,'zoomLevel').selectOption('0.5');
+  const {bottom}=await openPopup('#upper','below');
+  const draft='修正する文章\nまだ確定していません';
+  await input.fill(draft);
+  await input.evaluate(el=>el.setSelectionRange(2,5));
+  const initial=await dialog.boundingBox(),initialInput=await input.boundingBox();
+  await drag(100,0);
+  const wider=await dialog.boundingBox(),widerInput=await input.boundingBox();
+  assert.ok(wider.width>=initial.width+90&&widerInput.width>=initialInput.width+90);
+  assert.ok(Math.abs(wider.height-initial.height)<=2);
+  await drag(0,85);
+  const taller=await dialog.boundingBox(),tallerInput=await input.boundingBox();
+  assert.ok(taller.height>=wider.height+75&&tallerInput.height>=widerInput.height+75);
+  assert.ok(Math.abs(taller.width-wider.width)<=2);
+  await drag(-45,-35);
+  const smaller=await dialog.boundingBox();
+  assert.ok(smaller.width<=taller.width-35&&smaller.height<=taller.height-25);
+  assert.ok(smaller.y>=bottom.y,'Resize should leave the original text visible when there is room');
+  assert.deepEqual(await input.evaluate(el=>[document.activeElement===el,el.selectionStart,el.selectionEnd]),[true,2,5]);
+  assert.equal(await input.inputValue(),draft);
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+  await checkControls();
+
+  await page.setViewportSize({width:480,height:540});
+  await until(checkControls);
+  assert.equal(await input.inputValue(),draft);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+
+  await field(page,'zoomLevel').selectOption('1.5');
+  await openPopup('#lower','above');
+  const reopened=await dialog.boundingBox();
+  const resized=await input.boundingBox();
+  await input.fill('画面端で確定');
+  await drag(480,540);
+  assert.equal(await input.inputValue(),'画面端で確定');
+  assert.ok((await dialog.boundingBox()).width>=reopened.width);
+  assert.ok((await input.boundingBox()).height>resized.height);
+  await checkControls();
+  assert.equal(await source(page),raw);
+  await history(page,0,0);
+  await page.mouse.click(1,1);
+  await dialog.waitFor({state:'hidden'});
+  await history(page,1,0);
+  assert.equal(await source(page),raw.replace('画面端の文章','画面端で確定'));
+
+  await page.setViewportSize({width:1440,height:900});
+  await field(page,'zoomLevel').selectOption('1');
+  const scrolled=preview(page).locator('#scrolled');
+  await scrolled.scrollIntoViewIfNeeded();
+  assert.ok(await scrolled.evaluate(el=>el.ownerDocument.scrollingElement.scrollTop)>0);
+  await openPopup('#scrolled','below');
+  const beforeKeys=await dialog.boundingBox();
+  await handle.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  const afterKeys=await dialog.boundingBox();
+  assert.ok(afterKeys.width>beforeKeys.width&&afterKeys.height>beforeKeys.height);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  await history(page,1,0);
+});
+
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186', '189']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
