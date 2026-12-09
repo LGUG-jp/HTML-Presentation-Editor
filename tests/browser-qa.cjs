@@ -4861,19 +4861,49 @@ async function case91Safety(page){
   // A normal document action still works, while link and form cannot navigate.
   await preview(page).locator('#next').click();await demoPage(page,2);
   assert.equal(await preview(page).locator('#link').getAttribute('href'),null);
-  const beforeUrl=f.url();
-  await preview(page).locator('#link').click();await demoPage(page,2);
-  await f.evaluate(()=>{
-    window.qa91Submit=null;
-    document.addEventListener('submit',e=>{window.qa91Submit=e.defaultPrevented},{once:true});
-  });
-  await preview(page).locator('#submit').click();
-  await f.waitForFunction(()=>window.qa91Submit!==null);
-  assert.equal(await f.evaluate(()=>window.qa91Submit),true);
-  assert.equal(f.url(),beforeUrl);
-  await demoPage(page,2);
-  await case91Source(page,raw,raw);await history(page,0,0);
-  assert.deepEqual(await download(page,downloadName),Buffer.from(raw));
+  const beforeUrl=f.url(),navigations=[];
+  const onNavigation=changed=>{if(changed===f)navigations.push(changed.url())};
+  page.on('framenavigated',onNavigation);
+  try{
+    await preview(page).locator('#link').click();await demoPage(page,2);
+
+    // The sandbox blocks native submission before a submit event can fire.
+    // Exercise the independent JS guard with a cancelable synthetic event,
+    // without changing sandbox/CSP or initiating a native submission.
+    const guard=await f.evaluate(()=>{
+      const button=document.getElementById('submit'),form=button.form;
+      const event=new SubmitEvent('submit',{bubbles:true,cancelable:true,submitter:button});
+      const dispatched=form.dispatchEvent(event);
+      window.qa91FormClick=null;
+      button.addEventListener('click',e=>{window.qa91FormClick=e},{once:true});
+      return {dispatched,prevented:event.defaultPrevented,trusted:event.isTrusted,
+        valid:form.checkValidity(),submitButton:button.type==='submit'&&!button.disabled};
+    });
+    assert.deepEqual(guard,{dispatched:false,prevented:true,trusted:false,valid:true,submitButton:true},
+      'The independent JS submit guard must cancel a valid form event');
+
+    // Native click must actually reach the enabled submit button. Do not
+    // require a submit event: sandbox denial can precede its dispatch.
+    await preview(page).locator('#submit').click();
+    const nativeClick=await f.evaluate(()=>{
+      const e=window.qa91FormClick;
+      return {trusted:e?.isTrusted??false,prevented:e?.defaultPrevented??null};
+    });
+    assert.deepEqual(nativeClick,{trusted:true,prevented:false},
+      'A real, uncanceled click must reach the submit button');
+    assert.equal(f.url(),beforeUrl);
+    await demoPage(page,2);
+    await case91Source(page,raw,raw);await history(page,0,0);
+    assert.deepEqual(await download(page,downloadName),Buffer.from(raw));
+    // Monitor through the subsequent state and save checks. The retained
+    // event also proves that the same document is still present.
+    assert.equal(await f.evaluate(()=>window.qa91FormClick?.isTrusted),true);
+    assert.equal(f.url(),beforeUrl);
+    assert.deepEqual(navigations,[],'Link/form must not navigate the preview');
+    console.log('91 branch LF form: native click and independent JS guard passed');
+  }finally{
+    page.off('framenavigated',onNavigation);
+  }
 
   await interaction(page,'edit');
   await pick(page,'#second','第2ページの文章');
