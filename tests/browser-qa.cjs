@@ -10691,6 +10691,28 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   }
   flowGroups.forEach((group,i)=>assertPdfJapaneseCoverage([pages[i]],group));
   assertPdfJapaneseCoverage([pages.at(-1).slice(pages.at(-1).indexOf('QA-FLOW-END'))],[['QA-FLOW-END',endJa]]);
+  // A second flow fixture with variable-height blocks, a complete table and
+  // a data image: do not only validate the original equal-height paragraphs.
+  const dataImage=await imageData(page,'image/png',40,20);
+  const mixed=html('<p style="height:500px;margin:0">QA-FLOW-01最初の文章。</p>'+
+    '<table><tr><td>QA-TABLE表の内容。</td></tr></table>'+
+    '<figure><img src="'+dataImage+'" width="40" height="20" alt="合成画像"><figcaption>QA-FLOW-02画像の説明。</figcaption></figure>'+
+    '<p style="height:500px;margin:0">QA-FLOW-03次の文章。</p><p>QA-FLOW-END最後の文章。</p>');
+  await loadPayload(page,'pdf-real-mixed-flow.html',mixed);
+  const mixedGroups=[[['QA-FLOW-01','最初の文章。'],['QA-TABLE','表の内容。'],['QA-FLOW-02','画像の説明。']],
+    [['QA-FLOW-03','次の文章。'],['QA-FLOW-END','最後の文章。']]];
+  const mixedPages=await capture(4,mixedGroups.map(group=>group.flat().join('')));
+  assert.equal(mixedPages.length,2,'Mixed flow PDF page count');
+  assertPdfMarkers(mixedPages,mixedGroups.flat().map(segment=>segment[0]));
+  mixedGroups.forEach((group,i)=>assertPdfJapaneseCoverage([mixedPages[i]],group));
+  const mixedFrames=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1).map(f=>{
+    const doc=new DOMParser().parseFromString(f.markup,'text/html');
+    const visible=Array.from(doc.body.children).filter(el=>el.style.display!=='none');
+    return {sandbox:f.sandbox,images:visible.reduce((n,el)=>n+el.querySelectorAll('img[src^="data:image/"]').length,0),
+      tables:visible.filter(el=>el.localName==='table').length};
+  }));
+  assert.deepEqual(mixedFrames,[{sandbox:'',images:1,tables:1},{sandbox:'',images:0,tables:0}]);
+  console.log('Mixed flow verified: 2 pages, variable block heights, whole table and image in prepared print DOM');
   console.log('PDF output verified: single='+one.length+', slides='+slides.length+', flow='+pages.length);
   console.log('Exact Japanese print DOM and actual PDF segment coverage verified (Han identity not verified)');
   if(strictJapanese){
