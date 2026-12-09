@@ -1,6 +1,6 @@
 # AI開発環境リファレンス
 
-対象: HTML-Presentation-Editor / [Issue #68](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/68) B案（最小限の導入）。調査日: 2026-12-07 JST。確認対象main: [3069ab46](https://github.com/LGUG-jp/HTML-Presentation-Editor/tree/3069ab46e14ac97d755e00a295c4ceabcf6ef124)。
+対象: HTML-Presentation-Editor / [Issue #68](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/68) B案（最小限の導入）。初回調査: 2026-12-07 JST（[3069ab46](https://github.com/LGUG-jp/HTML-Presentation-Editor/tree/3069ab46e14ac97d755e00a295c4ceabcf6ef124)）。追加調査: 2026-12-09 JST（[59beddb6](https://github.com/LGUG-jp/HTML-Presentation-Editor/tree/59beddb67042d5712b540d5c569c4938ac69dec1)、[#84](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/84)）。
 
 目的はAIセッション間で再利用可能な確認方法・制約・検証経路を共有すること。環境の固定やテスト成功率の保証ではない。特定AI・有償サービスの利用を必須としない。
 
@@ -12,9 +12,10 @@
 | --- | --- | --- |
 | GitHub | 利用可能: プラグインでリポジトリ・main・Issue・PR・CIログを取得。書き込み権限情報を確認 | 現セッションの操作・許可・対象HEADを確認。ブランチ保護の詳細は未確認 |
 | コード実行 | 利用可能: Linux、Node.js 22.16.0、npm 10.9.2、Git 2.47.3 | `node -v`、`npm -v`、`git --version`。対象ソースを取得できれば構文検査・ロジック検証に使用。Windows相当とは扱わない |
-| ブラウザ | 条件付き: Python版Playwright 1.57.0、Chromium 144.0.7559.96で起動成功。合成HTMLのfile://・data:読み込みは `ERR_BLOCKED_BY_ADMINISTRATOR` で拒否（今回再確認） | 必要時にブラウザ起動と合成資料の読込みを確認。制限を回避せず許可されたWindows環境・Actionsに切り分ける |
-| Node版Playwright | 条件付き: 通常のNodeモジュール探索では `MODULE_NOT_FOUND` | 通常のモジュール探索に加え、[テスト手順](../tests/README.md)にある `NODE_PATH` 等の利用可能な経路・既存依存を確認する。通常探索の失敗やPython版の存在だけで既存Nodeテストの実行可否を判断しない |
-| 直接Git/npm通信・artifact取得 | 未検証: 今回は専用接続試験・artifact回収を行っていない | 必要時のみ確認。直接通信が不可ならGitHubプラグインやActionsを利用し、取得不能は未確認として記録 |
+| ブラウザ | 条件付き: Python版Playwright 1.57.0、Chromium 144.0.7559.96。rootではsandbox有効指定の起動が失敗、既存の非root実行環境では成功。offline contextの初期about:blankでDOM・JSの基本動作を確認。合成HTMLのfile://・data:遷移は `ERR_BLOCKED_BY_ADMINISTRATOR` で拒否 | 必要時に既存の許可された実行環境でsandboxを明示的に有効にして起動可否と通常の読込みを個別確認する。起動成功は製品読込みやsandbox内部状態の完全な検証を意味しない。権限・管理設定を変更せず、制限を回避しない。再現条件は#84 |
+| Node版Playwright | 条件付き: 通常の `playwright` / `playwright-core` の解決は `MODULE_NOT_FOUND`。Python版同梱のplaywright-core（1.57.0系ベータ）を用いたNodeの補助試験ではsandbox有効指定の起動・基本JS動作を確認。正式なテスト指定版とは異なる | [テスト手順](../tests/README.md)の `NODE_PATH` 等と既存依存を確認。内部同梱モジュールは任意の補助検証に限り、利用可否・版・安全条件を確認する。既存テストの依存先を置き換えず必須にしない |
+| 静的解析・単体検証 | 条件付き: TypeScript 5.8.3のcheckJsで合成JSの未定義変数を検出。Node assertで取得済み製品関数の抜粋を検証。HTML/CSS解析ライブラリも存在 | 構文検査を補完する候補。全ソースでの有効性・誤検出、抽出方法・導入負担は#23で評価し、必須依存にはしない |
+| 直接Git/npm通信・artifact取得 | 条件付き: 固定SHAのraw.githubusercontent.comへの直接curlはDNS解決失敗。GitHubプラグインでソースとartifact一覧（0件）を取得。npm通信・artifact本体の取得・全ソースのローカル取得経路は未検証 | 必要時に利用可能な正規経路を確認。直接通信が不可ならGitHubプラグインやActionsを利用し、取得不能は未確認として記録 |
 | CI | 利用可能: 現行workflowと過去の実行結果を確認 | [CI設定](../.github/workflows/ci.yml)と[テスト手順](../tests/README.md)を参照。対象SHA・イベント・ジョブ・ログを照合する |
 | Windows実機 | 未検証: 管理下の閉域端末、実IME、実OS表示倍率、実業務資料・実機クリップボード等 | [実環境チェックシート](field-test-checklist.html)に従い必要な受入確認を人に引き継ぐ |
 
@@ -22,13 +23,13 @@
 
 ## 2. 開発・検証の役割分担
 
-- 着手時は[作業指針](../AGENTS.md)に従い、最新HEADと合意、対象差分、必要な環境を確認する。構文検査・静的確認・実行可能なDOM非依存ロジック試験を優先し、ブラウザでしか確認できない操作は実ブラウザへ切り分ける。
+- 着手時は[作業指針](../AGENTS.md)に従い、最新HEADと合意、対象差分、必要な環境を確認する。構文検査・静的確認・実行可能なDOM非依存ロジック試験を優先する。許可された初期ページで合成データによるブラウザ固有挙動（例: textareaの改行正規化）を補助的に切り分けられる場合は活用する。管理ポリシーで拒否された製品HTMLの別経路での読込みや制限回避は行わない。製品の画面操作等は許可された実ブラウザへ切り分け、外部環境が必要な場合は理由・未確認事項を説明する。
 - 既存のPR向けWindows Edge検証、統合・リリース前に必要なEdge/Chrome回帰、file://・オフラインでの検証を維持する。コマンド・ケース選択は[テスト手順](../tests/README.md)とworkflowを正本とする。静的解析・単体テストの追加、スモークの再構成、失敗時artifact等は[#23](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/23)で検討する。本書だけで新たな必須検証やテスト省略を定めない。
 - 失敗時は対象SHA、ケース、実行条件、ログを照合し、製品不具合・テスト設計・タイミング・環境の問題を区別する。必要に応じ逐次・個別実行で切り分ける。固定sleep、強制クリック、無条件再試行や期待値の緩和で失敗を隠さない。
 - AI・CI利用枠を考慮し、関連検証・セルフレビュー後に可能な範囲で一括反映する。同一SHA・範囲・実行条件の結果は、変更・失敗・環境差等がない場合に再利用できる。対象SHA、範囲、条件、コマンドまたはCI URL、結果をPRに記載する。必須CIや受入条件の代替にはしない。影響範囲不明・条件差・失敗時は必要な再検証を行う。
 - 画面操作・保存・OS固有動作など未実施の確認は明示し、必要な人による受入確認に引き継ぐ。必須条件を満たせない場合はマージ・公開を保留する。文書のみの変更でも現行の必須CIを迂回しない。
 
-[#23](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/23)と[#68の初回調査](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/68)では、構文検査が通ってもブラウザ操作・描画同期・選択状態等で失敗する事例を確認した（[run #134](https://github.com/LGUG-jp/HTML-Presentation-Editor/actions/runs/47756545657)、[run #131](https://github.com/LGUG-jp/HTML-Presentation-Editor/actions/runs/47753277871)等）。同期ヘルパーと実操作の検証を尊重し、製品不具合かテスト不具合かを切り分ける。詳細な集計・履歴はIssueやPRを参照し、ここに転記しない。改善効果は#23で実測する。
+[#23](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/23)と[#68の初回調査](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/68)では、構文検査が通ってもブラウザ操作・描画同期・選択状態等で失敗する事例を確認した（[run #134](https://github.com/LGUG-jp/HTML-Presentation-Editor/actions/runs/47756545657)、[run #131](https://github.com/LGUG-jp/HTML-Presentation-Editor/actions/runs/47753277871)等）。同期ヘルパーと実操作の検証を尊重し、製品不具合かテスト不具合かを切り分ける。詳細な集計・履歴はIssueやPRを参照し、ここに転記しない。今回の補助検証の詳細と未検証事項は#84を参照する。CI再試行・時間・利用量の削減は期待効果であり、同条件の比較による実測と静的解析の採否は#23で行う。
 
 ## 3. セキュリティ・受入確認の範囲
 
