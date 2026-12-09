@@ -532,9 +532,9 @@ body[data-unloaded] .brand h1{position:static;width:auto;height:auto;overflow:vi
  body:has(>#pdfPrintArea[data-printing]){display:block!important;height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important;background:white}
  body:has(>#pdfPrintArea[data-printing])>:not(#pdfPrintArea){display:none!important}
  #pdfPrintArea[data-printing]{position:static;left:auto;top:auto}
- #pdfPrintArea[data-printing][data-slides]>iframe{break-inside:avoid;break-after:page}
- #pdfPrintArea[data-printing][data-slides]>iframe:last-child{break-after:auto}
- #pdfPrintArea[data-printing]:not([data-slides])>iframe{break-inside:auto;break-after:auto}
+ #pdfPrintArea[data-printing]:is([data-slides],[data-flow-pages])>iframe{break-inside:avoid;break-after:page}
+ #pdfPrintArea[data-printing]:is([data-slides],[data-flow-pages])>iframe:last-child{break-after:auto}
+ #pdfPrintArea[data-printing]:not([data-slides]):not([data-flow-pages])>iframe{break-inside:auto;break-after:auto}
 }
 </style></head><body data-unloaded>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
@@ -934,7 +934,7 @@ SOFTWARE.
   <section aria-labelledby="helpStart"><h3 id="helpStart">基本の使い方</h3>
    <ol><li>起動画面のドロップ領域にHTMLファイルをドロップするか、クリックして選択します。［サンプルで使い方を学ぶ］では練習用資料を編集できます。ヘッダーの［貼り付け］からHTMLソースを読み込むこともできます。</li><li>資料のJSを［停止］にした状態で、プレビュー上の編集したい文章・画像・表などをクリックします。</li><li>文章はプレビューでダブルクリック（または選択後Enter）して入力し、枠外クリック・Ctrl+Enterで反映します。書式やその他の設定は右の編集パネルで変更します。</li><li>［差分］や［全画面プレビュー］（参考表示）で確認します。未反映の入力がある場合は反映するか取り消してください。</li><li>ヘッダーの保存ボタンを押し、ダウンロードされたHTMLを確認します。原本は上書きしません。</li></ol>
   </section>
-  <section aria-labelledby="helpPdf"><h3 id="helpPdf">PDF保存</h3><p>資料のJSを停止し、未反映の入力を確定または取り消して［PDF保存］を押します。対応する静的スライドまたはフロー型資料全体を標準の印刷プレビューに表示します。PDFを保存する前に全ページの文字・画像・背景・順序・改ページと用紙、向き、余白、倍率、背景グラフィックを確認してください。画面表示との完全一致は保証しません。動的生成ページ、内部スクロール、寸法を確認できない資料、50ページ超または印刷用容量上限を超える資料は対応外です。資料独自の印刷用CSSによって表示が変わる場合もあります。PDF保存はHTMLの保存・原本・履歴を変更しません。</p></section>
+  <section aria-labelledby="helpPdf"><h3 id="helpPdf">PDF保存</h3><p>資料のJSを停止し、未反映の入力を確定または取り消して［PDF保存］を押します。対応する静的スライドまたはフロー型資料全体を標準の印刷プレビューに表示します。PDFを保存する前に全ページの文字・画像・背景・順序・改ページと用紙、向き、余白、倍率、背景グラフィックを確認してください。画面表示との完全一致は保証しません。動的生成ページ、内部スクロール、寸法を確認できない資料、50ページ超または印刷用容量上限を超える資料は対応外です。長いフロー型資料はA4縦・余白12mmを基準に、通常の文書ブロック単位で改ページします。印刷設定を変えた場合も必ず全ページを確認してください。長い資料にスタイルシートや複雑な配置がある場合、1ブロックがページに収まらない場合、配置を照合できない場合はPDF保存を中止します。その際はHTMLで保存してブラウザーで直接開き、印刷してください。資料独自の印刷用CSSによって表示が変わる場合もあります。PDF保存はHTMLの保存・原本・履歴を変更しません。</p></section>
   <section aria-labelledby="helpPractice"><h3 id="helpPractice">体験型ヘルプ</h3><p>練習用のサンプルを通常の編集画面で開きます。編集中の資料がある場合は切り替えます。未保存の変更がある場合は確認します。</p><button id="helpSample" type="button">サンプルで使い方を学ぶ</button><p id="helpSampleError" role="alert"></p></section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
    <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
@@ -7568,6 +7568,106 @@ function pdfPrepare(sourceText){
  const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content=pdfPolicy;doc.head.prepend(meta);
  return doc;
 }
+// A conservative paged-flow candidate, not a general pagination engine.
+// A4 portrait, 12mm margins: 1000 CSS px leaves room below the ~1032px
+// default printable height. Keep each original block whole. Complex CSS
+// or content whose layout cannot be verified must not be silently clipped.
+const pdfFlowHeight=1000,pdfFlowBudget=960;
+const pdfFlowUnsupported='長いフロー型資料を安全に改ページできません。HTMLで保存してブラウザーで直接開き、印刷してください。';
+function pdfFlowRanges(boxes,limit=pdfFlowBudget){
+ const groups=[];
+ let start=0;
+ for(let i=0;i<boxes.length;i++){
+  const b=boxes[i],prev=boxes[i-1];
+  if(!Number.isFinite(b.top)||!Number.isFinite(b.bottom)||b.bottom<=b.top||
+     b.bottom-b.top>limit||prev&&b.top<prev.bottom-.5)throw Error(pdfFlowUnsupported);
+  if(i>start&&b.bottom-boxes[start].top>limit){
+   groups.push([start,i]);start=i;
+  }
+ }
+ if(boxes.length)groups.push([start,boxes.length]);
+ if(!groups.length||groups.length>50)throw Error(pdfFlowUnsupported);
+ return groups;
+}
+async function pdfFlowPages(job,doc,probe,width){
+ const body=doc.body,root=doc.documentElement,blocks=Array.from(body.children);
+ const reject=()=>{throw Error(pdfFlowUnsupported)};
+ // Restrict the first implementation to independent, ordinary blocks and
+ // inline formatting; do not guess print-time stylesheet effects, split a
+ // table/list/paragraph internally, or change the original HTML.
+ const blockTags=new Set('p h1 h2 h3 h4 h5 h6 div section article blockquote pre ul ol table figure'.split(' '));
+ const tags=new Set([...blockTags,...'span b strong i em u s small sub sup br hr code mark q cite abbr img li caption colgroup col thead tbody tfoot tr th td figcaption'.split(' ')]);
+ const attrs=new Set('style id class lang dir title alt src width height colspan rowspan scope start type value span'.split(' '));
+ const css=/^(?:font(?:-family|-size|-weight|-style)?|line-height|color|background-color|text-align|text-decoration(?:-line|-style|-color)?|white-space|vertical-align|(?:min-|max-)?(?:width|height)|margin(?:-top|-right|-bottom|-left)?|padding(?:-top|-right|-bottom|-left)?|border(?:-(?:top|right|bottom|left))?(?:-width|-style|-color)?|border-collapse|border-spacing|box-sizing|list-style-type)$/;
+ const elements=Array.from(body.querySelectorAll('*'));
+ if(width>680||!blocks.length||blocks.length>1000||elements.length>4000||
+    root.hasAttribute('style')||body.hasAttribute('style')||doc.querySelector('style,link,script')||
+    Array.from(body.childNodes).some(n=>n.nodeType===3&&n.textContent.trim())||
+    blocks.some(b=>!blockTags.has(b.localName)))reject();
+ for(const el of elements){
+  if(el.namespaceURI!=='http://www.w3.org/1999/xhtml'||!tags.has(el.localName))reject();
+  for(const a of el.attributes){
+   if(a.namespaceURI||!attrs.has(a.name)||a.name==='src'&&(el.localName!=='img'||!/^data:image\//i.test(a.value)))reject();
+  }
+  for(const name of el.style){
+   const value=el.style.getPropertyValue(name);
+   if(!css.test(name)||/\b(?:url|var|env|calc|min|max|clamp)\s*\(/i.test(value)||
+      /(?:^|[\s(])-?\d*\.?\d+(?:vh|vw|vmin|vmax|svh|svw|lvh|lvw|dvh|dvw|cqw|cqh|cqi|cqb|cqmin|cqmax)\b/i.test(value)||
+      /^(?:margin|padding|(?:min-|max-)?(?:width|height))/.test(name)&&/(?:^|\s)-\d/.test(value))reject();
+   // Height percentages and flexible/viewport-dependent sizes cannot be
+   // verified by comparing the original long viewport with a page viewport.
+   if(/^(?:min-|max-)?height$/.test(name)&&/%/.test(value))reject();
+  }
+ }
+ const styles=blocks.map(b=>b.getAttribute('style'));
+ const win=doc.defaultView;
+ // Snapshot every visible box and text rectangle relative to its top-level
+ // block. This catches reflow/overflow induced by hiding earlier/later blocks.
+ function geometry(block){
+  const base=block.getBoundingClientRect(),rects=[];
+  if(!base.width||!base.height||!['block','list-item','table','flow-root'].includes(win.getComputedStyle(block).display))reject();
+  function record(r){
+   if(!r.width||!r.height)return;
+   if(r.top<base.top-.5||r.bottom>base.bottom+.5||r.left<-.5||r.right>width+.5)reject();
+   rects.push([r.left,r.top-base.top,r.width,r.height]);
+  }
+  record(base);
+  for(const el of block.querySelectorAll('*'))for(const r of el.getClientRects())record(r);
+  const walker=doc.createTreeWalker(block,4);
+  let nodes=0;
+  for(let t;(t=walker.nextNode());){
+   if(++nodes>10000)reject();
+   if(!t.textContent.trim())continue;
+   const range=doc.createRange();range.selectNodeContents(t);
+   for(const r of range.getClientRects())record(r);
+  }
+  return {top:base.top,bottom:base.bottom,rects};
+ }
+ const original=blocks.map(geometry),groups=pdfFlowRanges(original);
+ if(groups.length*utf8.encode(pdfMarkup(doc)).length>64*MIB)reject();
+ const results=[];let bytes=0;
+ probe.style.height=pdfFlowHeight+'px';
+ for(const [start,end] of groups){
+  pdfCheck(job);
+  if(performance.now()>=job.deadline)reject();
+  for(const [i,b] of blocks.entries()){
+   if(styles[i]===null)b.removeAttribute('style');else b.setAttribute('style',styles[i]);
+   if(i<start||i>=end)b.style.setProperty('display','none','important');
+  }
+  await pdfWait(job,doc.fonts.ready);pdfCheck(job);
+  if(root.scrollWidth>width||body.scrollWidth>width||root.scrollHeight>pdfFlowHeight||body.scrollHeight>pdfFlowHeight)reject();
+  for(const [i,b] of blocks.entries()){
+   if(i<start||i>=end){if(b.getClientRects().length)reject();continue}
+   const now=geometry(b),before=original[i];
+   if(now.top<-.5||now.bottom>pdfFlowHeight-.5||now.rects.length!==before.rects.length||
+      now.rects.some((rect,j)=>rect.some((v,k)=>Math.abs(v-before.rects[j][k])>.5)))reject();
+  }
+  const markup=pdfMarkup(doc);bytes+=utf8.encode(markup).length;
+  if(bytes>64*MIB||width*pdfFlowHeight*(results.length+1)>64*1024*1024)reject();
+  results.push({markup,width,height:pdfFlowHeight});
+ }
+ return results;
+}
 async function pdfMeasure(job,doc,index,count,slides){
  const markup=pdfMarkup(doc);
  const {item:probe,loaded}=pdfFrame(job,markup,slides?945:680,slides?529:200,true);
@@ -7620,6 +7720,7 @@ async function pdfMeasure(job,doc,index,count,slides){
    if(root.scrollWidth>width||body.scrollWidth>width||root.scrollHeight>height||body.scrollHeight>height||
       rect&&(!rect.width||!rect.height||rect.left<-.5||rect.top<-.5||rect.right>width+.5||rect.bottom>height+.5))
     throw Error('画像の読み込み後に印刷用資料の寸法が変わりました。');
+   if(!slides&&height>pdfFlowHeight)return {pages:await pdfFlowPages(job,measured,probe,width)};
    return {markup:pdfMarkup(measured),width,height};
   }
   throw Error('印刷用資料の寸法を確定できませんでした。');
@@ -7647,18 +7748,20 @@ async function savePdf(){
   if(slides)job.area.dataset.slides='';
   pageStyle.textContent='@page{size:A4 '+(slides?'landscape':'portrait')+';margin:12mm}';
   document.body.append(job.area);
-  let bytes=0,pixels=0;
+  let bytes=0,pixels=0,outputCount=0;
   for(let i=0;i<count;i++){
    pdfCheck(job);
    if(count>1)list.forEach((el,j)=>el.classList.toggle('on',i===j));
    const result=await pdfMeasure(job,doc,i,count,slides);
-   bytes+=utf8.encode(result.markup).length;pixels+=result.width*result.height;
-   if(bytes>64*MIB||pixels>64*1024*1024)throw Error('印刷用資料の容量が上限を超えています。');
-   const {item,loaded}=pdfFrame(job,result.markup,result.width,result.height,false);
-   // Fit a static slide into the default A4 landscape print area, preserving
-   // its viewport and proportions. Long flow documents retain their height.
-   item.style.zoom=String(Math.min(1,(slides?945:680)/result.width,slides?529/result.height:1));
-   await pdfWait(job,loaded);pdfCheck(job);
+   if(result.pages)job.area.dataset.flowPages='';
+   for(const part of result.pages||[result]){
+    bytes+=utf8.encode(part.markup).length;pixels+=part.width*part.height;
+    if(++outputCount>50||bytes>64*MIB||pixels>64*1024*1024)throw Error('印刷用資料のページ数または容量が上限を超えています。');
+    const {item,loaded}=pdfFrame(job,part.markup,part.width,part.height,false);
+    // Each long-flow part has an independently verified page-sized viewport.
+    item.style.zoom=String(Math.min(1,(slides?945:680)/part.width,slides?529/part.height:1));
+    await pdfWait(job,loaded);pdfCheck(job);
+   }
   }
   document.head.append(pageStyle);job.area.dataset.printing='';
   await window.print();
