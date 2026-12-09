@@ -10410,6 +10410,86 @@ async function diagnoseFlowPdf(page,tmp,sourceHtml,editorBytes,frame,segments){
   }
 }
 
+// Feasibility experiment for the fixed synthetic flow fixture in case 188.
+// Keep empty sandbox and native browser print. Split only at known whole
+// paragraph boundaries; this is NOT a general HTML pagination algorithm.
+// A successful control does not make the failing product test pass.
+async function probeWholeParagraphPrint(page,tmp,frame,segments){
+  assert.equal(frame.sandbox,'');
+  assert.equal(frame.width,'680px');
+  assert.equal(frame.zoom,'1');
+  assert.equal(segments.length,31);
+  const groups=[segments.slice(0,11),segments.slice(11,22),segments.slice(22)];
+  const pageTexts=groups.map(group=>group.flat().join(''));
+  const markups=await page.evaluate(({markup,expected})=>{
+    const compact=s=>s.replace(/\s+/g,'');
+    const original=new DOMParser().parseFromString(markup,'text/html');
+    const children=Array.from(original.body.children);
+    if(children.length!==expected.length||children.some((p,i)=>p.localName!=='p'||compact(p.textContent)!==expected[i]))
+      throw Error('Unexpected synthetic flow fixture');
+    const policy=original.querySelector('meta[http-equiv="Content-Security-Policy"]');
+    if(!policy||!policy.content.includes("script-src 'none'")||!policy.content.includes("connect-src 'none'")||
+      original.querySelector('script,iframe,object,embed'))throw Error('Unexpected prepared print policy/markup');
+    return [[0,11],[11,22],[22,31]].map(([start,end])=>{
+      const doc=original.cloneNode(true);
+      Array.from(doc.body.children).forEach((p,i)=>{
+        if(i<start||i>=end)p.style.setProperty('display','none','important');
+      });
+      // Keep the same document tree and source styles for the retained
+      // paragraphs, including the original CSP. Hide whole other blocks.
+      return '<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
+    });
+  },{markup:frame.markup,expected:segments.map(segment=>segment.join(''))});
+  assert.equal(markups.length,groups.length);
+  // A4 portrait with 12mm margins has about 1032 CSS px of content height.
+  // The fixed fixture fits in 1000px with at most 11 of its 85px paragraphs.
+  // Neither this height nor the group sizes are suitable for arbitrary HTML.
+  const escapeAttribute=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+  const wrapper='<!doctype html><html lang="ja"><head><meta charset="utf-8">'+
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; frame-src about:; script-src \'none\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'">'+
+    '<style>@page{size:A4 portrait;margin:12mm}html,body{margin:0;height:auto;overflow:visible}iframe{display:block;border:0;background:white;break-inside:avoid;break-after:page}iframe:last-child{break-after:auto}</style></head><body>'+
+    markups.map(markup=>'<iframe sandbox="" inert style="width:680px;height:1000px" srcdoc="'+escapeAttribute(markup)+'"></iframe>').join('')+'</body></html>';
+  const control=await page.context().newPage();
+  const errors=[],network=[];
+  control.on('pageerror',error=>errors.push(error.message));
+  control.on('request',request=>{if(/^https?:/i.test(request.url()))network.push(request.url())});
+  try{
+    const file=path.join(tmp,'pdf-flow-whole-paragraph-control.html');
+    await fs.writeFile(file,wrapper,'utf8');
+    await control.goto(pathToFileURL(file).href,{waitUntil:'load'});
+    const handles=await control.locator('iframe').elementHandles();
+    assert.equal(handles.length,groups.length);
+    for(let i=0;i<handles.length;i++){
+      assert.equal(await handles[i].getAttribute('sandbox'),'');
+      const child=await handles[i].contentFrame();
+      assert.ok(child,'Control print frame missing');
+      const geometry=await child.evaluate(async()=>{
+        await document.fonts.ready;
+        const root=document.documentElement,body=document.body;
+        const visible=Array.from(body.children).filter(p=>p.getClientRects().length);
+        const rects=visible.map(p=>p.getBoundingClientRect());
+        return {width:innerWidth,height:innerHeight,
+          scrollWidth:Math.max(root.scrollWidth,body.scrollWidth),
+          scrollHeight:Math.max(root.scrollHeight,body.scrollHeight),
+          text:visible.map(p=>p.textContent).join('').replace(/\s+/g,''),
+          fits:rects.every(r=>r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight)};
+      });
+      assert.equal(geometry.text,pageTexts[i],'Visible source text on control page '+(i+1));
+      assert.ok(geometry.fits&&geometry.scrollWidth<=geometry.width&&geometry.scrollHeight<=geometry.height,
+        'Control page exceeds its viewport: '+JSON.stringify(geometry));
+      console.error('PDF whole-paragraph probe frame '+(i+1)+' '+JSON.stringify(geometry));
+    }
+    const bytes=await control.pdf({preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
+    const pages=await pdfPageTexts(bytes,'whole-paragraph');
+    assert.equal(pages.length,groups.length,'Whole-paragraph control PDF page count');
+    assertPdfMarkers(pages,segments.map(segment=>segment[0]));
+    groups.forEach((group,i)=>assertPdfJapaneseCoverage([pages[i]],group));
+    assert.deepEqual(errors,[],'Control page errors');
+    assert.deepEqual(network,[],'Control HTTP(S) requests');
+    console.error('PDF whole-paragraph probe PASS: 3 pages, all 30 paragraphs and end, page-specific text coverage, no HTTP(S) requests or uncaught errors');
+  }finally{await control.close()}
+}
+
 function assertPdfMarkers(pages,expected){
   // All synthetic markers must occur once, in document order.
   const all=pages.join('');
@@ -10568,8 +10648,11 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
       const frames=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
       assert.equal(frames.length,1);
       assert.equal(frames[0].sandbox,'');
-      await diagnoseFlowPdf(page,tmp,flow,files[2],frames[0],flowSegments);
-    }catch(diagnosticError){console.error('PDF flow diagnostic failed:',diagnosticError)}
+      try{await diagnoseFlowPdf(page,tmp,flow,files[2],frames[0],flowSegments)}
+      catch(diagnosticError){console.error('PDF flow diagnostic failed:',diagnosticError)}
+      try{await probeWholeParagraphPrint(page,tmp,frames[0],flowSegments)}
+      catch(probeError){console.error('PDF whole-paragraph probe FAIL:',probeError)}
+    }catch(diagnosticError){console.error('PDF flow diagnostic setup failed:',diagnosticError)}
     throw error;
   }
   assertPdfJapaneseCoverage([pages.at(-1).slice(pages.at(-1).indexOf('QA-FLOW-END'))],[['QA-FLOW-END',endJa]]);
