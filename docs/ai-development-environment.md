@@ -11,11 +11,11 @@
 | 項目 | 状態・調査結果 | 確認方法・対処 |
 | --- | --- | --- |
 | GitHub | 利用可能: プラグインでリポジトリ・main・Issue・PR・CIログを取得。書き込み権限情報を確認 | 現セッションの操作・許可・対象HEADを確認。ブランチ保護の詳細は未確認 |
-| コード実行 | 利用可能: Linux、Node.js 22.16.0、npm 10.9.2、Git 2.47.3 | `node -v`、`npm -v`、`git --version`。対象ソースを取得できれば構文検査・ロジック検証に使用。Windows相当とは扱わない |
-| ブラウザ | 条件付き: Python版Playwright 1.57.0、Chromium 144.0.7559.96。rootではsandbox有効指定の起動が失敗、既存の非root実行環境では成功。offline contextの初期about:blankでDOM・JSの基本動作を確認。合成HTMLのfile://・data:遷移は `ERR_BLOCKED_BY_ADMINISTRATOR` で拒否 | 必要時に既存の許可された実行環境でsandboxを明示的に有効にして起動可否と通常の読込みを個別確認する。起動成功は製品読込みやsandbox内部状態の完全な検証を意味しない。権限・管理設定を変更せず、制限を回避しない。再現条件は#84 |
-| Node版Playwright | 条件付き: 通常の `playwright` / `playwright-core` の解決は `MODULE_NOT_FOUND`。Python版同梱のplaywright-core（1.57.0系ベータ）を用いたNodeの補助試験ではsandbox有効指定の起動・基本JS動作を確認。正式なテスト指定版とは異なる | [テスト手順](../tests/README.md)の `NODE_PATH` 等と既存依存を確認。内部同梱モジュールは任意の補助検証に限り、利用可否・版・安全条件を確認する。既存テストの依存先を置き換えず必須にしない |
-| 静的解析・単体検証 | 条件付き: TypeScript 5.8.3のcheckJsで合成JSの未定義変数を検出。Node assertで取得済み製品関数の抜粋を検証。HTML/CSS解析ライブラリも存在 | 構文検査を補完する候補。全ソースでの有効性・誤検出、抽出方法・導入負担は#23で評価し、必須依存にはしない |
-| 直接Git/npm通信・artifact取得 | 条件付き: 固定SHAのraw.githubusercontent.comへの直接curlはDNS解決失敗。GitHubプラグインでソースとartifact一覧（0件）を取得。npm通信・artifact本体の取得・全ソースのローカル取得経路は未検証 | 必要時に利用可能な正規経路を確認。直接通信が不可ならGitHubプラグインやActionsを利用し、取得不能は未確認として記録 |
+| コード実行 | 利用可能: Linux、Node.js、npm、Git（実測版は#84） | `node -v`、`npm -v`、`git --version`。対象ソースを取得できれば構文検査・ロジック検証に使用。Windows相当とは扱わない |
+| ブラウザ | 条件付き: sandboxを明示的に有効にしたChromiumの起動とoffline contextの初期about:blankでの基本動作を確認。合成HTMLのfile://・data:遷移は `ERR_BLOCKED_BY_ADMINISTRATOR` で拒否 | 必要時に既存の許可された実行環境でsandboxを明示的に有効にして起動可否と通常の読込みを個別確認する。起動成功は製品読込みやsandbox内部状態の完全な検証を意味しない。権限・管理設定を変更せず、制限を回避しない。実測版・実行ユーザー・再現条件は#84 |
+| Node版Playwright | 条件付き: 通常の `playwright` / `playwright-core` の解決は `MODULE_NOT_FOUND`。内部同梱モジュールによる補助試験は成功したが、正式なテスト指定版とは異なる（詳細は#84） | [テスト手順](../tests/README.md)の `NODE_PATH` 等と既存依存を確認。内部同梱モジュールは任意の補助検証に限り、利用可否・版・安全条件を確認する。既存テストの依存先を置き換えず必須にしない |
+| 静的解析・単体検証 | 条件付き: 合成JSの未定義変数検出と取得済み製品関数の抜粋検証に成功（使用ツール・版・詳細は#84） | 構文検査を補完する候補。利用可能な解析ツールを確認し、全ソースでの有効性・誤検出、抽出方法・導入負担は#23で評価する。必須依存にはしない |
+| 直接Git/npm通信・artifact取得 | 条件付き: raw.githubusercontent.comへの直接取得はDNS解決失敗。GitHubプラグインでソースとartifact一覧を取得。npm通信・artifact本体の取得・全ソースのローカル取得経路は未検証（詳細は#84） | 必要時に利用可能な正規経路を確認。直接通信が不可ならGitHubプラグインやActionsを利用し、取得不能は未確認として記録 |
 | CI | 利用可能: 現行workflowと過去の実行結果を確認 | [CI設定](../.github/workflows/ci.yml)と[テスト手順](../tests/README.md)を参照。対象SHA・イベント・ジョブ・ログを照合する |
 | Windows実機 | 未検証: 管理下の閉域端末、実IME、実OS表示倍率、実業務資料・実機クリップボード等 | [実環境チェックシート](field-test-checklist.html)に従い必要な受入確認を人に引き継ぐ |
 
