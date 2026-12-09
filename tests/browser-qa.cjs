@@ -10660,6 +10660,32 @@ async function pdfSlideGeometry(page){
   }
   return result;
 }
+// Inspect only the known short, non-slide fixture. Do not change its sandbox
+// or emulate a different document: the final live product frame is the test.
+async function pdfShortWideGeometry(page){
+  const result=[];
+  for(const item of await page.locator('#pdfPrintArea:not([data-slides]):not([data-flow-pages]) iframe').elementHandles()){
+    const frame=await item.contentFrame();
+    if(!frame||!await frame.locator('#qa-short-wide').count())continue;
+    const outer=await item.evaluate(f=>{
+      const r=f.getBoundingClientRect();
+      return {cssWidth:parseFloat(f.style.width),cssHeight:parseFloat(f.style.height),
+        clientWidth:f.clientWidth,clientHeight:f.clientHeight,width:r.width,height:r.height,
+        zoom:f.style.zoom,transform:f.style.transform};
+    });
+    const inner=await frame.evaluate(()=>{
+      const dims=e=>({clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollWidth:e.scrollWidth,scrollHeight:e.scrollHeight});
+      const rect=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};
+      const box=document.querySelector('#qa-short-wide'),square=document.querySelector('#qa-short-square'),img=document.querySelector('#qa-short-image');
+      return {viewport:[innerWidth,innerHeight],root:dims(document.documentElement),body:dims(document.body),
+        box:rect(box),right:rect(document.querySelector('#qa-short-right')),bottom:rect(document.querySelector('#qa-short-bottom')),
+        square:rect(square),image:rect(img),colorAdjust:getComputedStyle(square).printColorAdjust,
+        background:getComputedStyle(square).backgroundColor,imageReady:img.complete&&img.naturalWidth>0};
+    });
+    result.push({outer,inner});
+  }
+  return result;
+}
 function assertPdfSlideGeometry(geometry,label){
   for(const [i,{outer:o,inner:d}] of geometry.entries()){
     const where=label+' slide '+(i+1);
@@ -10707,7 +10733,7 @@ async function samplePdfPositionedBlocks(bytes,blocks,scale){
   }finally{await task.destroy()}
 }
 // Rasterize the real PDF: magenta CSS square at right, cyan image at bottom.
-async function assertPdfSlideEdgePaint(bytes,scales){
+async function assertPdfSlideEdgePaint(bytes,scales,portraitRects=null){
   const {getDocument}=await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
   const task=getDocument({data:Uint8Array.from(bytes),isEvalSupported:false,stopAtErrors:true});
   try{
@@ -10731,7 +10757,16 @@ async function assertPdfSlideEdgePaint(bytes,scales){
         for(const [i,c] of colors.entries()){
           try{
             assert.ok(c.r-c.l+1>=expected-3&&c.b-c.t+1>=expected-3&&c.count>=expected*expected*.75,'Clipped/missing PDF edge paint on page '+n+' '+['CSS square','data image'][i]+': '+JSON.stringify(c));
-            assert.ok(i===0?c.l>w/2:c.t>h/2,'PDF edge paint in wrong half on page '+n);
+            if(portraitRects){
+              // Portrait short documents may legitimately end above the
+              // page midpoint. Check the expected source edge coordinates
+              // instead of reusing the landscape half-page assumption.
+              assert.ok(viewport.height>viewport.width,'Expected portrait PDF');
+              const [x,y]=portraitRects[n-1][i],margin=12*72/25.4*2;
+              assert.ok(Math.abs(c.l-(margin+x*1.5*scales[n-1]))<=5&&
+                Math.abs(c.t-(margin+y*1.5*scales[n-1]))<=5,
+                'PDF short edge paint misplaced on page '+n+' '+JSON.stringify(c));
+            }else assert.ok(i===0?c.l>w/2:c.t>h/2,'PDF edge paint in wrong half on page '+n);
           }catch(error){errors.push(error)}
         }
       }finally{factory.destroy(canvas)}
@@ -10824,15 +10859,18 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   const files=[],geometry=[];
   await page.exposeFunction('qaRenderPdf',async()=>{
     const file=path.join(tmp,'pdf-acceptance-'+files.length+'.pdf');
-    const screen=await pdfSlideGeometry(page);
-    let printed=[];
-    if(screen.length){
-      try{await page.emulateMedia({media:'print'});printed=await pdfSlideGeometry(page)}
-      finally{await page.emulateMedia({media:null})}
-      console.log('PDF slide geometry '+files.length+': '+JSON.stringify({screen,printed}));
+    const screen=await pdfSlideGeometry(page),shortScreen=await pdfShortWideGeometry(page);
+    let printed=[],shortPrinted=[];
+    if(screen.length||shortScreen.length){
+      try{
+        await page.emulateMedia({media:'print'});
+        printed=await pdfSlideGeometry(page);shortPrinted=await pdfShortWideGeometry(page);
+      }finally{await page.emulateMedia({media:null})}
+      if(screen.length)console.log('PDF slide geometry '+files.length+': '+JSON.stringify({screen,printed}));
+      if(shortScreen.length)console.log('PDF short geometry '+files.length+': '+JSON.stringify({screen:shortScreen,printed:shortPrinted}));
     }
     const bytes=await page.pdf({path:file,preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
-    files.push(bytes);geometry.push({screen,printed});
+    files.push(bytes);geometry.push({screen,printed,shortScreen,shortPrinted});
   });
   await page.evaluate(()=>{
     // A visible synthetic marker outside the print area must not be printed.
@@ -11073,6 +11111,58 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   }
   if(staticFailures.length)throw new AggregateError(staticFailures,'Static PDF regression failed: '+staticFailures.map(e=>e.message).join('; '));
   console.log('Built-in sample: 5 pages, edited text and full page text coverage; wide slides: 2 pages and edge paint verified');
+  // Review P1 candidate: exercise the actual short non-slide path at
+  // zoom=1 and at two widths requiring shrinkage. No .slide and no
+  // long-flow split. Explicit source print color fidelity isolates clipping
+  // from the separate browser background setting; the source is unchanged.
+  for(const [width,height] of [[680,450],[960,540],[1280,720]]){
+    const label='Short non-slide '+width+'x'+height;
+    const expected='QA-SHORT-RIGHT-'+width+'QA-SHORT-BOTTOM-'+width;
+    const raw='<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}#qa-short-wide{position:relative;box-sizing:border-box;font:16px Arial,sans-serif}#qa-short-square{print-color-adjust:exact;-webkit-print-color-adjust:exact}</style></head><body>'+
+      '<div id="qa-short-wide" style="width:'+width+'px;height:'+height+'px">'+
+      '<span id="qa-short-right" style="position:absolute;right:4px;top:100px">QA-SHORT-RIGHT-'+width+'</span>'+
+      '<span id="qa-short-bottom" style="position:absolute;left:4px;bottom:4px">QA-SHORT-BOTTOM-'+width+'</span>'+
+      '<div id="qa-short-square" style="position:absolute;right:4px;top:160px;width:24px;height:24px;background:#e600aa"></div>'+
+      '<img id="qa-short-image" alt="" src="'+cyan+'" style="position:absolute;right:4px;bottom:4px;width:24px;height:24px"></div></body></html>';
+    await loadPayload(page,'pdf-short-wide-'+width+'.html',raw);
+    const idx=files.length,startFailures=staticFailures.length;
+    const output=await capture(idx+1,[expected]);
+    check(label+' page count and exact edge text',()=>assert.deepEqual(output,[expected]));
+    const frame=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
+    const g=geometry[idx];
+    check(label+' print handoff',()=>{
+      assert.equal(frame.length,1);assert.equal(frame[0].sandbox,'');
+      assert.equal(parseFloat(frame[0].width),width);assert.equal(parseFloat(frame[0].height),height);
+      assert.equal(g.shortScreen.length,1);assert.equal(g.shortPrinted.length,1);
+      for(const {outer:o,inner:d} of [...g.shortScreen,...g.shortPrinted]){
+        assert.deepEqual([o.clientWidth,o.clientHeight],[width,height],label+' outer layout size');
+        assert.deepEqual(d.viewport,[width,height],label+' internal viewport');
+        assert.deepEqual([d.root.clientWidth,d.root.clientHeight],d.viewport,label+' scrollbar-free root');
+        assert.ok(d.root.scrollWidth<=width&&d.root.scrollHeight<=height&&d.body.scrollWidth<=width&&d.body.scrollHeight<=height,label+' scroll extent');
+        for(const r of [d.box,d.right,d.bottom,d.square,d.image])assert.ok(r[0]>=-.5&&r[1]>=-.5&&r[2]<=width+.5&&r[3]<=height+.5,label+' content bounds '+JSON.stringify(r));
+        assert.ok(d.imageReady,label+' embedded image loaded');
+        assert.equal(d.background,'rgb(230, 0, 170)');assert.equal(d.colorAdjust,'exact');
+        assert.ok(o.width<=703&&o.height<=1032,label+' portrait printable bounds');
+        assert.ok(Math.abs(o.width/width-o.height/height)<.002,label+' uniform scale');
+        assert.ok(width===680?Math.abs(o.width/width-1)<.002:o.width/width<1,label+' control/required shrinkage');
+      }
+    });
+    if(g.shortPrinted.length===1){
+      const scale=g.shortPrinted[0].outer.width/width;
+      try{
+        await assertPdfSlideEdgePaint(files[idx],[scale],[[[width-28,160],[width-28,height-28]]]);
+        console.log(label+' actual PDF edge paint PASS');
+      }catch(error){staticFailures.push(error);console.error(label+' actual PDF edge paint FAIL: '+error.message)}
+    }else{
+      staticFailures.push(Error(label+' no print-media geometry'));
+    }
+    if(staticFailures.length>startFailures){
+      try{await pdfStaticDiagnostic(files[idx],'short-editor-'+width,[1],[expected],true)}
+      catch(error){console.error(label+' diagnostic error: '+error.message)}
+    }
+  }
+  if(staticFailures.length)throw new AggregateError(staticFailures,'Short/non-slide PDF regression failed: '+staticFailures.map(e=>e.message).join('; '));
+  console.log('Short non-slide PDFs: 680px control, 960px and 1280px scaled documents verified');
   if(strictJapanese){
     // Preserve the original strict checks; run after the base checks.
     try{assertJapanesePdfText(one,[singleJa,tableJa])}
