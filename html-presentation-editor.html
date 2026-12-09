@@ -7761,7 +7761,16 @@ async function savePdf(){
    throw Error('ページ全体を安全に特定できないためPDF保存できません。');
   if(count>50||utf8.encode(pdfMarkup(doc)).length*count>64*MIB)
    throw Error('PDF保存用資料のページ数（50）または容量の上限を超えています。');
-  if(slides)job.area.dataset.slides='';
+  if(slides){
+   job.area.dataset.slides='';
+   // The print engine can omit nested-document backgrounds even when the
+   // outer document prints them. Request color fidelity only in the static
+   // print copy; browser/user print preferences still take precedence.
+   const colorStyle=doc.createElement('style');
+   colorStyle.setAttribute('data-pdf-static-color','');
+   colorStyle.textContent='@media print{:root{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
+   doc.head.append(colorStyle);
+  }
   pageStyle.textContent='@page{size:A4 '+(slides?'landscape':'portrait')+';margin:12mm}';
   document.body.append(job.area);
   let bytes=0,pixels=0,outputCount=0;

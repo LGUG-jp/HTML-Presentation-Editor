@@ -10646,7 +10646,14 @@ async function pdfSlideGeometry(page){
       const root=document.documentElement,body=document.body,slide=document.querySelector('.slide.on')||document.querySelector('.slide');
       const dims=e=>({clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollWidth:e.scrollWidth,scrollHeight:e.scrollHeight});
       const r=slide.getBoundingClientRect();
-      return {viewport:[innerWidth,innerHeight],root:dims(root),body:dims(body),
+      // Capture text block geometry for the actual built-in sample, rather
+      // than assuming PDF extraction order follows DOM order.
+      const blocks=Array.from(slide.children).filter(e=>e.matches('p,h1')&&e.textContent.trim()).map(e=>{
+        const rect=e.getBoundingClientRect();
+        return {text:e.textContent.replace(/\s+/g,''),rect:[rect.left,rect.top,rect.right,rect.bottom],position:getComputedStyle(e).position};
+      });
+      return {viewport:[innerWidth,innerHeight],root:dims(root),body:dims(body),blocks,
+        colorAdjust:getComputedStyle(root).printColorAdjust,
         slide:[r.left,r.top,r.right,r.bottom],visible:Array.from(document.querySelectorAll('.slide')).filter(e=>e.getClientRects().length).length};
     });
     result.push({outer,inner});
@@ -10667,6 +10674,38 @@ function assertPdfSlideGeometry(geometry,label){
     assert.ok(o.x>=-.5&&o.y>=-.5&&o.x+o.width<=o.parentWidth+.5&&o.y+o.height<=o.parentHeight+.5,where+' wrapper fit');
   }
 }
+// Only the known absolute-positioned sample page needs spatial matching.
+// Every non-whitespace text item must belong to exactly one source block;
+// all blocks must match, including the two absolute-positioned paragraphs.
+// Do not sort characters, normalize Han or ignore unmatched PDF text.
+function matchSamplePdfBlocks(items,blocks,pageView,scale){
+  const margin=12*72/25.4, factor=.75*scale, tol=4;
+  const matched=blocks.map(()=>'');
+  for(const item of items){
+    const text=(item.str||'').replace(/\s+/g,'');
+    if(!text)continue;
+    const [,,,,x,y]=item.transform;
+    const px=x-pageView[0],py=pageView[3]-y;
+    const candidates=blocks.map((b,i)=>{
+      const [l,t,r,bottom]=b.rect.map(v=>margin+v*factor);
+      return px>=l-tol&&px+item.width<=r+tol&&py>=t-tol&&py<=bottom+tol?i:-1;
+    }).filter(i=>i>=0);
+    assert.equal(candidates.length,1,'PDF text not uniquely within source block: '+JSON.stringify({text,px,py,candidates}));
+    matched[candidates[0]]+=text;
+  }
+  return matched;
+}
+async function samplePdfPositionedBlocks(bytes,blocks,scale){
+  const {getDocument}=await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
+  const task=getDocument({data:Uint8Array.from(bytes),isEvalSupported:false,stopAtErrors:true});
+  try{
+    const pdf=await task.promise,p=await pdf.getPage(4);
+    const {items}=await p.getTextContent({disableNormalization:true});
+    const matched=matchSamplePdfBlocks(items,blocks,p.view,scale);
+    console.log('Built-in sample page 4 spatial blocks '+JSON.stringify({expected:blocks.map(b=>b.text),matched}));
+    return matched;
+  }finally{await task.destroy()}
+}
 // Rasterize the real PDF: magenta CSS square at right, cyan image at bottom.
 async function assertPdfSlideEdgePaint(bytes,scales){
   const {getDocument}=await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
@@ -10674,6 +10713,7 @@ async function assertPdfSlideEdgePaint(bytes,scales){
   try{
     const pdf=await task.promise;
     assert.equal(pdf.numPages,scales.length);
+    const errors=[];
     for(let n=1;n<=pdf.numPages;n++){
       const p=await pdf.getPage(n),viewport=p.getViewport({scale:2});
       const factory=pdf.canvasFactory,canvas=factory.create(Math.ceil(viewport.width),Math.ceil(viewport.height));
@@ -10687,12 +10727,16 @@ async function assertPdfSlideEdgePaint(bytes,scales){
           if(c){c.count++;c.l=Math.min(c.l,x);c.r=Math.max(c.r,x);c.t=Math.min(c.t,y);c.b=Math.max(c.b,y)}
         }
         const expected=24*1.5*scales[n-1];
-        for(const c of colors)assert.ok(c.r-c.l+1>=expected-3&&c.b-c.t+1>=expected-3&&c.count>=expected*expected*.75,'Clipped/missing PDF edge paint on page '+n+': '+JSON.stringify(c));
-        assert.ok(colors[0].l>w/2,'Right-edge square not on right half');
-        assert.ok(colors[1].t>h/2,'Bottom-edge image not on bottom half');
         console.log('PDF slide edge paint page '+n+': '+JSON.stringify({expected,colors}));
+        for(const [i,c] of colors.entries()){
+          try{
+            assert.ok(c.r-c.l+1>=expected-3&&c.b-c.t+1>=expected-3&&c.count>=expected*expected*.75,'Clipped/missing PDF edge paint on page '+n+' '+['CSS square','data image'][i]+': '+JSON.stringify(c));
+            assert.ok(i===0?c.l>w/2:c.t>h/2,'PDF edge paint in wrong half on page '+n);
+          }catch(error){errors.push(error)}
+        }
       }finally{factory.destroy(canvas)}
     }
+    if(errors.length)throw new AggregateError(errors,errors.map(e=>e.message).join('; '));
   }finally{await task.destroy()}
 }
 // Synthetic-only diagnostics. Neither the direct-print nor the old-zoom
@@ -10727,7 +10771,7 @@ async function pdfStaticDiagnostic(bytes,label,pageNumbers,expected,raster=false
     }
   }finally{await task.destroy()}
 }
-async function pdfStaticControl(page,tmp,frame,label,expected,oldZoom,raster=false){
+async function pdfStaticControl(page,tmp,frame,label,expected,oldZoom,raster=false,compareBackground=false){
   const w=parseFloat(frame.width),h=parseFloat(frame.height);
   assert.ok(Number.isFinite(w)&&w>0&&w<=4096&&Number.isFinite(h)&&h>0&&h<=32768);
   assert.equal(frame.sandbox,'');
@@ -10742,11 +10786,18 @@ async function pdfStaticControl(page,tmp,frame,label,expected,oldZoom,raster=fal
   const scale=Math.min(1,945/w,529/h);
   // Direct printing uses the same prepared, JS-free synthetic document
   // and CSP. Old zoom control reproduces the former isolated frame CSS.
+  // Remove the new product-only rule for the old-zoom and baseline controls.
+  // Do not touch source CSS or the prepared document policy.
+  const baseline=await page.evaluate(markup=>{
+    const doc=new DOMParser().parseFromString(markup,'text/html');
+    doc.querySelectorAll('style[data-pdf-static-color]').forEach(e=>e.remove());
+    return '<!doctype html>\n'+doc.documentElement.outerHTML;
+  },frame.markup);
   const markup=oldZoom?
     '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; frame-src about:; script-src \'none\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><style>'+
     css+'html,body{margin:0;height:auto;overflow:visible}iframe{display:block;border:0;background:white;break-inside:avoid;break-after:auto}</style></head><body>'+
-    '<div id="pdfPrintArea" data-slides><iframe sandbox="" inert style="width:'+w+'px;height:'+h+'px;zoom:'+scale+'" srcdoc="'+escape(frame.markup)+'"></iframe></div></body></html>':
-    frame.markup.replace('</head>','<style>'+css+'html{width:'+w+'px;min-height:'+h+'px}</style></head>');
+    '<div id="pdfPrintArea" data-slides><iframe sandbox="" inert style="width:'+w+'px;height:'+h+'px;zoom:'+scale+'" srcdoc="'+escape(baseline)+'"></iframe></div></body></html>':
+    baseline.replace('</head>','<style>'+css+'html{width:'+w+'px;min-height:'+h+'px}</style></head>');
   const control=await page.context().newPage();
   try{
     const file=path.join(tmp,'pdf-static-control-'+label+'.html');
@@ -10762,6 +10813,10 @@ async function pdfStaticControl(page,tmp,frame,label,expected,oldZoom,raster=fal
     }
     const bytes=await control.pdf({preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
     await pdfStaticDiagnostic(bytes,label,[1],[expected],raster);
+    if(compareBackground){
+      try{await assertPdfSlideEdgePaint(bytes,[1]);console.log('PDF static direct edge paint PASS '+label)}
+      catch(error){console.error('PDF static direct edge paint FAIL '+label+': '+error.message)}
+    }
   }finally{await control.close()}
 }
 test('188 PDF actual print-engine output',async (page,tmp)=>{
@@ -10932,10 +10987,30 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
     catch(error){staticFailures.push(error);console.error(label+' FAIL: '+error.message);return false}
   };
   check('Built-in sample page count',()=>assert.equal(samplePages.length,5,'Built-in sample page count'));
+  const sourceBlocks=await page.evaluate(raw=>{
+    const doc=new DOMParser().parseFromString(raw,'text/html');
+    return Array.from(doc.querySelectorAll('.slide')[3].children).filter(e=>e.matches('p,h1')&&e.textContent.trim()).map(e=>e.textContent.replace(/\s+/g,''));
+  },sampleEdited);
+  const positioned=geometry[4].printed[3],blocks=positioned.inner.blocks;
+  let positionedMatches=null;
+  // Exact DOM sequence is still checked by capture(). The PDF is checked
+  // against every source paragraph and its rendered position, not raw
+  // text-item emission order (normal flow precedes absolute boxes).
+  try{
+    assert.deepEqual(blocks.map(b=>b.text),sourceBlocks);
+    assert.equal(blocks.filter(b=>b.position==='absolute').length,2);
+    assert.deepEqual(geometry[4].screen[3].inner.blocks,blocks,'Sample block geometry changed in print media');
+    positionedMatches=await samplePdfPositionedBlocks(files[4],blocks,positioned.outer.width/positioned.outer.cssWidth);
+  }catch(error){staticFailures.push(error);console.error('Built-in sample spatial diagnostic FAIL: '+error.message)}
   for(let i=0;i<5;i++){
     if(!check('Built-in sample page '+(i+1)+' text coverage',()=>{
       assert.ok(samplePages[i]?.startsWith('0'+(i+1)+'/05'),'Built-in sample page order');
-      assertPdfJapaneseCoverage([samplePages[i]],[['',sampleTexts[i]]]);
+      if(i===3){
+        assert.ok(positionedMatches,'Sample spatial matching did not complete');
+        assert.equal(positionedMatches.length,sourceBlocks.length);
+        assert.equal(Array.from(samplePages[i]).length,Array.from(sampleTexts[i]).length,'Sample page 4 full text length');
+        for(const [j,block] of sourceBlocks.entries())assertPdfJapaneseCoverage([positionedMatches[j]],[['',block]]);
+      }else assertPdfJapaneseCoverage([samplePages[i]],[['',sampleTexts[i]]]);
       assert.doesNotMatch(samplePages[i],/QA-EDITOR-UI|PDF保存|HTMLプレゼンテーションエディター/);
     }))sampleFailed.push(i+1);
   }
@@ -10984,6 +11059,10 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
   try{await assertPdfSlideEdgePaint(files[5],scales);console.log('Wide slides actual PDF edge paint PASS')}
   catch(error){staticFailures.push(error);console.error('Wide slides actual PDF edge paint FAIL: '+error.message)}
   const wideFrames=await page.evaluate(()=>window.qaPdfPrintFrames.at(-1));
+  // Direct control with original background CSS, no product color request.
+  // Use the 960px fixture only: 1280px cannot fit unscaled on A4.
+  try{await pdfStaticControl(page,tmp,wideFrames[0],'wide-direct-background',wideTexts[0],false,true,true)}
+  catch(error){console.error('PDF static background direct control error: '+error.message)}
   if(staticFailures.length){
     try{await pdfStaticDiagnostic(files[5],'wide-editor',[1,2],wideTexts,true)}
     catch(error){console.error('PDF static wide diagnostic error: '+error.message)}
@@ -11007,7 +11086,10 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
     assertJapanesePdfText(pages,[...flowJa,endJa]);
     assert.ok(pages.at(-1).includes(endJa),'Japanese flow end must be on the final page');
     mixedGroups.forEach((group,i)=>assertJapanesePdfText([mixedPages[i]],group.map(segment=>segment[1])));
-    assert.deepEqual(samplePages,sampleTexts,'Strict Japanese built-in sample text');
+    for(let i=0;i<5;i++){
+      if(i===3)assert.deepEqual(positionedMatches,sourceBlocks,'Strict Japanese positioned sample blocks');
+      else assert.equal(samplePages[i],sampleTexts[i],'Strict Japanese built-in sample page '+(i+1));
+    }
     console.log('Strict Japanese PDF text verified: single/table, slides, edited text, flow, end, mixed flow and built-in sample');
   }else{
     console.log('DEFERRED #82: strict Japanese PDF extraction (QA_PDF_STRICT_JAPANESE=1 to run); not verified');
