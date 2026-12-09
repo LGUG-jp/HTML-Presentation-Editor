@@ -7597,7 +7597,7 @@ async function pdfFlowPages(job,doc,probe,width){
  // table/list/paragraph internally, or change the original HTML.
  const blockTags=new Set('p h1 h2 h3 h4 h5 h6 div section article blockquote pre ul ol table figure'.split(' '));
  const tags=new Set([...blockTags,...'span b strong i em u s small sub sup br hr code mark q cite abbr img li caption colgroup col thead tbody tfoot tr th td figcaption'.split(' ')]);
- const attrs=new Set('style id class lang dir title alt src width height colspan rowspan scope start type value span'.split(' '));
+ const attrs=new Set('style id class lang dir title alt src loading width height colspan rowspan scope start type value span'.split(' '));
  const css=/^(?:font(?:-family|-size|-weight|-style)?|line-height|color|background-color|text-align|text-decoration(?:-line|-style|-color)?|white-space|vertical-align|(?:min-|max-)?(?:width|height)|margin(?:-top|-right|-bottom|-left)?|padding(?:-top|-right|-bottom|-left)?|border(?:-(?:top|right|bottom|left))?(?:-width|-style|-color)?|border-collapse|border-spacing|box-sizing|list-style-type)$/;
  const elements=Array.from(body.querySelectorAll('*'));
  if(width>680||!blocks.length||blocks.length>1000||elements.length>4000||
@@ -7607,7 +7607,8 @@ async function pdfFlowPages(job,doc,probe,width){
  for(const el of elements){
   if(el.namespaceURI!=='http://www.w3.org/1999/xhtml'||!tags.has(el.localName))reject();
   for(const a of el.attributes){
-   if(a.namespaceURI||!attrs.has(a.name)||a.name==='src'&&(el.localName!=='img'||!/^data:image\//i.test(a.value)))reject();
+   if(a.namespaceURI||!attrs.has(a.name)||a.name==='src'&&(el.localName!=='img'||!/^data:image\//i.test(a.value))||
+      a.name==='loading'&&(el.localName!=='img'||a.value!=='eager'))reject();
   }
   for(const name of Array.from(el.style)){
    const value=el.style.getPropertyValue(name);
