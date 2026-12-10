@@ -7,6 +7,8 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 const HTML_LIMIT = 30 * 1024 * 1024;
+const qaFont=require('node:fs').readFileSync(require('node:path').join(__dirname,'fixtures','Ahem.ttf')).toString('base64');
+const qaFontCss='@font-face{font-family:QA;src:url(data:font/ttf;base64,'+qaFont+')}body{font-family:QA}';
 const root = path.resolve(__dirname, '..');
 const app = process.env.QA_APP || path.join(root, 'html-presentation-editor.html');
 const fixture = path.join(__dirname, 'fixtures', 'ui-regression.html');
@@ -2263,9 +2265,9 @@ test('49 部分文章の安全な拒否・親要素切替・JS実行時の制限
 test('50 拡大縮小時のクリックと枠の一致・スクロール・表セルへの切替', async (page) => {
   const long = 'クリックした行を確かめるための文章がここで折り返されます。';
   const cell = '<td id="cell">' + long + '<strong>強調</strong> 後ろの文字</td>';
-  const raw = html('<style>body{margin:0}#top{height:280px}#bottom{height:2400px}' +
+  const raw = html('<style>'+qaFontCss+'body{margin:0}#top{height:280px}#bottom{height:2400px}' +
     '#scroll{width:380px;height:250px;overflow:auto}#scroll>div:first-child{height:100px}' +
-    '#scroll>div:last-child{height:540px}#cell{font:21px/1.4 sans-serif;width:240px;padding:12px}</style>' +
+    '#scroll>div:last-child{height:540px}#cell{font:21px/1.4 QA;width:240px;padding:12px}</style>' +
     '<div id="top"></div><div id="scroll"><div></div><table><tr>' + cell +
     '<td>隣のセル</td></tr></table><div></div></div><div id="bottom"></div>');
   await paste(page, raw);
@@ -3814,7 +3816,7 @@ test('78 書式ボタンの現在値・未反映・取消・履歴', async (page
   const state = (id, value) => choice(id, value).getAttribute('data-state');
   const weight = page.getByRole('group', { name: '太字', exact: true });
   assert.equal(await choice('fontWeight', 'bold').isDisabled(), true);
-  const raw = html('<style>#title{font-weight:700;text-align:center;font-style:italic;text-decoration:underline line-through}</style>' +
+  const raw = html('<style>'+qaFontCss+'#title{font-weight:700;text-align:center;font-style:italic;text-decoration:underline line-through}</style>' +
     '<h1 id="title">書式の確認</h1><p id="rtl" dir="rtl">右から左へ</p>' +
     '<p id="unknown" style="text-align:-webkit-center">揃えの選択肢にない段落</p>'+
     '<p id="medium" style="font-weight:500">中間の太さ</p>'+
@@ -4956,7 +4958,7 @@ test('96 後続ページの段落直後への画像挿入・自動選択・履�
   const png = await imageData(page, 'image/png', 40, 20);
   const target = '<p><strong id="target">同じ文章</strong></p>';
   const rest = '<p>次の段落</p>'.repeat(85);
-  const css = '<style>.slide{display:none;width:700px;height:1450px;box-sizing:border-box;padding:16px}' +
+  const css = '<style>'+qaFontCss+'.slide{display:none;width:700px;height:1450px;box-sizing:border-box;padding:16px}' +
     '.slide.on{display:flex;flex-direction:column;gap:1px}.slide p{font-size:12px;line-height:14px;margin:0}</style>';
   const raw = staticDeck('<p>同じ文章</p><!-- </p> -->' + target + rest, css)
     .replace(/\n/g, '\r\n');
@@ -7530,7 +7532,7 @@ test('144 参照・段組み・CSSで配置や表示が変わる場合に削除�
     ['<p>拒否する段落</p><script>document.querySelector("p")<\/script>', /JavaScript/],
     ['<div style="display:flex"><p>拒否する段落</p><p>隣</p></div>', /Flexbox/],
     ['<div style="display:grid"><p>拒否する段落</p><p>隣</p></div>', /Grid/],
-    ['<style>p + #remaining{color:red}</style><p>拒否する段落</p><p id="remaining">隣</p>', /配置や表示/],
+    ['<style>'+qaFontCss+'p + #remaining{color:red}</style><p>拒否する段落</p><p id="remaining">隣</p>', /配置や表示/],
     ['<style>body{margin:0}p{margin:0;height:32px}p + #remaining::first-letter{color:red}</style>' +
      '<p>拒否する段落</p><div id="remaining">残す文章</div>', /配置や表示/],
     ['<style>body{margin:0}p{margin:0;height:32px}@media all{p + #remaining::first-line{background-color:lime}}</style>' +
@@ -7864,24 +7866,31 @@ test('154 保存時だけ成立するCSSがある場合は削除を拒否する'
 });
 
 // Find real pointer coordinates that Chrome maps to the requested caret.
-async function formatBoundary(page, selector, nodeIndex, offset) {
+async function formatBoundary(page, selector, nodeIndex, offset, inward=0) {
   const target=preview(page).locator(selector);
   await target.scrollIntoViewIfNeeded();
-  const local=await target.evaluate((el,{nodeIndex,offset})=>{
+  const local=await target.evaluate((el,{nodeIndex,offset,inward})=>{
     const node=el.childNodes[nodeIndex],range=document.createRange();
     if(node?.nodeType!==3)throw Error('Expected a text node');
     range.setStart(node,offset);range.collapse(true);
     const rect=range.getBoundingClientRect(),y=(rect.top+rect.bottom)/2;
-    for(const dx of [0,1,-1,2,-2,3,-3]){
+    // A drag that ends exactly on the edge of a line can collapse the native
+    // selection on some platforms, so the end point prefers the inside of the
+    // last selected character when one maps to the same boundary.
+    const order=inward<0?[-1,-2,-3,0,1,2,3]:inward>0?[1,2,3,0,-1,-2,-3]:[0,1,-1,2,-2,3,-3];
+    for(const dx of order){
       const x=rect.left+dx,caret=document.caretRangeFromPoint(x,y);
       if(caret?.startContainer===node&&caret.startOffset===offset)return {x,y};
     }
     throw Error('No pointer position for the requested text boundary');
-  },{nodeIndex,offset});
+  },{nodeIndex,offset,inward});
   return previewClientPoint(page,local);
 }
 async function dragFormatRange(page, start, end) {
-  const a=await formatBoundary(page,...start),b=await formatBoundary(page,...end);
+  const a=await formatBoundary(page,...start);
+  let b=await formatBoundary(page,...end);
+  const forward=b.y>a.y+1||Math.abs(b.y-a.y)<=1&&b.x>a.x;
+  b=await formatBoundary(page,...end,forward?-1:1);
   await page.mouse.move(a.x,a.y);
   await page.mouse.down();
   await page.mouse.move(b.x,b.y,{steps:8});
@@ -7900,7 +7909,7 @@ async function expectRangeFormat(page,property,pressed){
 
 test('155 文字範囲の4種類の書式・履歴・保存と再読込',async page=>{
   const text='XX & 日本語 👩‍💻 YY';
-  const raw=html('<style>p {font: 20px/1.5 monospace}</style>'+
+  const raw=html('<style>'+qaFontCss+'p {font: 20px/1.5 QA}</style>'+
    '<p id="first">XX &amp; 日本語 👩‍💻 YY</p><p id="second">XX &amp; 日本語 👩‍💻 YY</p>'+
    '<script>document.body.dataset.rangeScript = "ran";</script>');
   await paste(page,raw);
@@ -8280,7 +8289,7 @@ test('158 全画面の未反映入力保護・拒否時の復帰・スクロー�
 });
 
 test('159 箇条書きの部分装飾・入れ子・マーカーの保護',async page=>{
-  const raw=html('<style>li {font:20px/1.5 monospace} #risk:has(span)::marker {color:red}'+
+  const raw=html('<style>'+qaFontCss+'li {font:20px/1.5 QA} #risk:has(span)::marker {color:red}'+
    '#counter span {counter-increment:list-item 5}</style>'+
    '<ul><li id="plain">before words after</li><li id="sibling">other item</li></ul>'+
    '<ol start="3"><li id="outer">outer words after<ul><li id="inner"><strong>HEAD</strong> tail</li></ul></li>'+
@@ -8714,8 +8723,8 @@ test('164 箇条書きの下線と取り消し線を独立して切り替える'
 });
 
 test('165 部分装飾の折り返し・はみ出し・選択変更時の入力保護',async page=>{
-  const raw=html('<style>.slide{display:none;width:720px;height:420px}.slide.on{display:block}'+
-    'p{font:20px/1.5 monospace;margin:0;width:210px}.sample{margin:0 0 25px}'+
+  const raw=html('<style>'+qaFontCss+'.slide{display:none;width:720px;height:420px}.slide.on{display:block}'+
+    'p{font:12px/30px QA;margin:0;width:210px}.sample{margin:0 0 25px}'+
     '#clipped{height:30px;overflow:hidden}#shared{position:relative;height:90px}'+
     '#overlaps{height:90px}#overlay{position:absolute;top:28px;left:150px;width:55px;height:15px;background:#ddd}'+
     '#push-box{height:100px;overflow:hidden}#footer{height:46px}</style>'+
@@ -8782,8 +8791,8 @@ async function assertMoved(locator,before,dx,dy,zoom=1){
 }
 
 test('166 範囲を指定したテキストの配置・移動・編集と保存',async page=>{
-  const css='<style>.slide{display:none;width:680px;height:430px;padding:12px;border:4px solid #def;box-sizing:border-box;overflow:hidden}'+
-    '.slide.on{display:block}p{margin:0;font:20px/1.4 sans-serif}</style>';
+  const css='<style>'+qaFontCss+'.slide{display:none;width:680px;height:430px;padding:12px;border:4px solid #def;box-sizing:border-box;overflow:hidden}'+
+    '.slide.on{display:block}p{margin:0;font:20px/1.4 QA}</style>';
   const raw=staticDeck('<p id="keep">既存の文章</p>',css);
   await loadPayload(page,'text-placement.html',raw);
   await staticPage(page,1,3);
@@ -9004,7 +9013,7 @@ test('169 疑似要素の描画範囲を確認できないページでは画像�
 });
 
 test('170 枠線付きテキストを移動し、CSSトランジションで収まりを測れない変更は取り消す',async page=>{
-  const raw=html('<style>.page{position:relative;width:500px;height:300px}'+
+  const raw=html('<style>'+qaFontCss+'.page{position:relative;width:500px;height:300px}'+
     '#box{transition:font-size 2s;border:3px solid navy;overflow:hidden}</style><div class="page"><p id="box" '+
     'style="position:absolute;left:56px;top:56px;width:120px;height:50px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:20px">Text</p></div>');
   await paste(page,raw);
@@ -9572,7 +9581,7 @@ test('178 初期画面のドロップ・サンプル・貼付・読み込み中�
 
 test('179 挿入メニューの表示・キーボード操作と段落選択時の空白', async page => {
   await page.setViewportSize({width:390,height:844});
-  const raw = html('<p id="anchor">追加先の段落</p><span id="blank" style="display:block;height:48px"></span>');
+  const raw = html('<p id="anchor">追加先の段落</p><span id="blank" style="display:block;height:240px"></span>');
   await loadPayload(page, 'insert-menu.html', raw);
   const text = field(page, 'addTextMenuButton'), image = field(page, 'addImageMenuButton');
   assert.match(await text.innerText(), /文章を追加/);
@@ -9828,8 +9837,8 @@ test('181 既存の自由配置テキストボックスのリサイズ・数値�
 });
 
 test('182 子要素の文字欠け・ページ境界・重なりを拒否し数値入力を保持する',async page=>{
-  const raw=html('<style>body{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
-    '#nested{position:absolute;left:50px;top:50px;width:400px;height:120px;font:20px/24px monospace;padding:4px;border:2px solid navy;box-sizing:content-box}'+
+  const raw=html('<style>'+qaFontCss+'body{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
+    '#nested{position:absolute;left:50px;top:50px;width:400px;height:120px;font:12px/24px QA;padding:4px;border:2px solid navy;box-sizing:content-box}'+
     '#nested span{display:block;height:24px;overflow:hidden}'+
     '#nested[style*="width: 350"] span{text-transform:lowercase}'+
     '#nested[style*="width: 360"] span{content-visibility:hidden}'+
