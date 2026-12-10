@@ -146,19 +146,26 @@ async function settledLoad(page) {
     assert.deepEqual(await snapshot(),before,'Preview layout changed after ready');
   });
 }
-async function openFile(page, file = fixture, expectOpen = true) {
+async function openFile(page, file = fixture, expectOpen = true, fileNameTimeout) {
   const chooser = page.waitForEvent('filechooser');
   await click(page, await field(page,'startup').isVisible() ? 'startupDrop' : 'open');
   await (await chooser).setFiles(file);
   if (expectOpen) {
     const name = typeof file === 'string' ? path.basename(file) : file.name;
-    await until(async () => assert.equal(await field(page, 'fileName').innerText(), name));
+    if (fileNameTimeout === undefined) {
+      await until(async () => assert.equal(await field(page, 'fileName').innerText(), name));
+    } else {
+      const deadline = Date.now() + fileNameTimeout;
+      await until(async () => assert.equal(await field(page, 'fileName').innerText({
+        timeout: Math.max(1, deadline - Date.now())
+      }), name), fileNameTimeout);
+    }
     await settledLoad(page);
   }
 }
 
-function loadPayload(page, name, buffer, expectOpen = true) {
-  return openFile(page, { name, mimeType: 'text/html', buffer: Buffer.from(buffer) }, expectOpen);
+function loadPayload(page, name, buffer, expectOpen = true, fileNameTimeout) {
+  return openFile(page, { name, mimeType: 'text/html', buffer: Buffer.from(buffer) }, expectOpen, fileNameTimeout);
 }
 
 // The explicitly opened sample is named sample.html, so the legacy copy gets its own name: openFile() waits for the
@@ -4543,7 +4550,8 @@ test('88 省略HTMLの安全性・JS切替・境界', async (page) => {
   await status(page,'status',/読み込みできません/);
   const large=prefix+'<!--'+'a'.repeat(HTML_LIMIT-Buffer.byteLength(prefix)-7)+'-->';
   assert.equal(Buffer.byteLength(large),HTML_LIMIT);
-  await loadPayload(page,'optional-limit.html',large);
+  // The 30 MiB boundary tests safety, not interactive latency; keep other waits unchanged.
+  await loadPayload(page,'optional-limit.html',large,true,15_000);
   assert.equal((await source(page)).length,large.length);
   await loadPayload(page,'optional-over.html',large+'a',false);
   await status(page,'status',/上限は30MiB/);
