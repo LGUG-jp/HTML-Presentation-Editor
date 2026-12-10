@@ -10481,9 +10481,20 @@ test('189 文章の直接編集ポップアップを元の文字から離して�
 async function main() {
   const selection = process.env.QA_CASE;
   const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '91', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186', '189']);
+  // Release checks (#23). The main browser runs representative open, edit and
+  // save operations; the other browser runs only what differs between browsers
+  // (IME, zoom, pointer and drag geometry, text layout, viewport sizes).
+  const releaseSets = {
+    'release-main': ['01', '02', '03', '05', '08', '10', '11', '16', '17', '21', '31', '34', '83', '124', '155'],
+    'release-diff': ['05', '22', '50', '67', '80', '98', '128', '165'],
+  };
+  const number = name => name.split(' ', 1)[0];
   const chosen = selection === 'smoke'
-    ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
-    : cases.filter(({ name }) => !selection || name.startsWith(selection));
+    ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(number(name))))
+    : releaseSets[selection]
+      ? cases.filter(({ name }) => releaseSets[selection].includes(number(name)))
+      : cases.filter(({ name }) => !selection || name.startsWith(selection));
+  if (releaseSets[selection]) assert.equal(chosen.length, releaseSets[selection].length, 'A release case was renamed or removed');
   assert.ok(chosen.length, 'No case matches QA_CASE');
   const started = performance.now();
   const workers = process.env.QA_WORKERS ?? (smoke && !captures ? '2' : '1');
