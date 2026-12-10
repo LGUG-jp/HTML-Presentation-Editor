@@ -6,7 +6,7 @@
 
 - `main` 宛てのPRでは、Linux（Ubuntu 24.04）のNode.jsジョブ1本だけを実行します。JavaScriptの構文を確認したあと、`tests/node-qa.cjs` を実行します。PRではPlaywright・Windowsのジョブは実行しません。
 - リリース前は、リポジトリの［Actions］→［CI］→［Run workflow］で実ブラウザーのテストを実行します。`scope` で範囲を選びます。
-  - `release`（既定）：Windows版Edgeで代表操作（`release-main`、17件）、Windows版Chromeでブラウザー差の出やすい操作（`release-diff`、8件）を実行します。
+  - `release`（既定）：Windows版Edgeで代表操作（`release-main`、16件）、Windows版Chromeでブラウザー差の出やすい操作（`release-diff`、8件）を実行します。
   - `full`：Windows版Edge・Chromeで全件を実行します。製品の広い範囲を変えたときや、リリース用の結果に疑問があるときに使います。
   - `smoke`：従来のsmoke範囲を実行します。
 - `release-main` と `release-diff` のケース番号は `tests/browser-qa.cjs` の `releaseSets` にあります。該当するケースの名前を変えたり削除したりすると、実行時にエラーになります。
