@@ -1115,7 +1115,12 @@ function syncCode(force=false){if(!force&&codeBase===source)return;const box=$('
 function scheduleCode(){cancelCode();if(textBoxDirty()||editingBlocked()||pasteDialog.open||$('helpDialog').open||designDirty()||tableDirty()||tableComposing||!$('codeLive').checked||pending||codeComposing||!codeDirty())return;const base=source,group=codeGroup??nextGroup();codeTimer=setTimeout(()=>{codeTimer=null;if(source===base&&!codeComposing&&$('codeLive').checked)applyCode(group)},500)}
 // Convert a normalized textarea position back to the original raw string. Preserve unchanged bytes/line endings.
 function rawOffset(raw,offset){let i=0,n=0;while(i<raw.length&&n<offset){if(raw[i]==='\r'&&raw[i+1]==='\n')i++;i++;n++}return i}
-function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';return raw.slice(0,a)+edited.slice(d.start,d.endB).replace(/\n/g,lineBreak)+raw.slice(b)}
+function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';let insert=edited.slice(d.start,d.endB).replace(/\n/g,lineBreak),end=b;
+ // A lone CR right before the edit would join a following LF into one CRLF and drop a
+ // line break (#92). Write that line break as CR instead; when nothing is inserted, the
+ // following lone LF becomes CR. Bytes outside the edit are otherwise kept.
+ if(raw[a-1]==='\r'){if(insert[0]==='\n')insert='\r'+insert.slice(1);else if(!insert&&raw[end]==='\n'){insert='\r';end++}}
+ return raw.slice(0,a)+insert+raw.slice(end)}
 // Raw code edits may shift DOM paths. Reuse an indexed path only when its
 // identity is still supported by both documents (no generated preview IDs).
 function sameCodePath(before,after,path){
