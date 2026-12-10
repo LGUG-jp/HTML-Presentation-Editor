@@ -1,19 +1,53 @@
-# ブラウザ回帰テスト
+# テスト
+
+テストは2層です。PRごとの確認はNode.jsのテスト（`tests/node-qa.cjs`）、実ブラウザーでの確認はリリース前の手動実行（`tests/browser-qa.cjs`）で行います。経緯は[#23](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/23)と[#89](https://github.com/LGUG-jp/HTML-Presentation-Editor/pull/89)を参照してください。製品の対象環境（Windows版Edge・Chrome）は変わりません。
 
 ## GitHub Actions
 
-- `main` 宛てのPRでは、JavaScriptの構文とWindows版Edgeでの主要操作を確認します。1台のWindowsランナーで最大2つのブラウザーを動かし、OSのクリップボードを使うケースは並列実行の終了後に1件ずつ実行します。ログにはケースごとの所要時間と全体の所要時間を出力します。
-- リポジトリの［Actions］→［CI］→［Run workflow］で、Windows版EdgeとChromeの全件を実行できます。画像の30MiBに関する容量超過テスト（32・97の一部と119）は全件実行または個別指定で確認できます。PRでは小さな素材で画像の形式、差し替え、挿入、クリップボード操作などを確認します。
-- ローカルで同じ範囲を実行するには、下記のPlaywright準備手順のあとに `QA_CASE` を `smoke` に設定してください。アプリ側の構文は `node tests/check-js.cjs` で確認できます。
-- `QA_WORKERS=1` で逐次実行、`QA_WORKERS=2` で最大2並列を指定できます。指定を省略すると、スクリーンショット出力を伴わない `smoke` は最大2並列、全件実行と個別指定は逐次実行です。
+- `main` 宛てのPRでは、Linux（Ubuntu 24.04）のNode.jsジョブ1本だけを実行します。JavaScriptの構文を確認したあと、`tests/node-qa.cjs` を実行します。PRではPlaywright・Windowsのジョブは実行しません。
+- リリース前は、リポジトリの［Actions］→［CI］→［Run workflow］で実ブラウザーのテストを実行します。`scope` で範囲を選びます。
+  - `release`（既定）：Windows版Edgeで代表操作（`release-main`、17件）、Windows版Chromeでブラウザー差の出やすい操作（`release-diff`、8件）を実行します。
+  - `full`：Windows版Edge・Chromeで全件を実行します。製品の広い範囲を変えたときや、リリース用の結果に疑問があるときに使います。
+  - `smoke`：従来のsmoke範囲を実行します。
+- `release-main` と `release-diff` のケース番号は `tests/browser-qa.cjs` の `releaseSets` にあります。該当するケースの名前を変えたり削除したりすると、実行時にエラーになります。
+
+## Node.jsのテスト（PRごと）
+
+`tests/node-qa.cjs` は、本物の `html-presentation-editor.html` をjsdomに読み込み、製品自身の関数を呼んで確認します。テスト内に製品のロジックを複製しません。期待値は、決め打ちの文字列、往復の一致、入力とのバイト比較など、製品のコードとは独立した方法で決めます。
+
+- 確認する内容：文章・書式・部分書式・コード編集とUndo/Redo、保存データのバイト列（BOM・CRLF）と原本の保持、貼り付けと破棄前の確認、危険な入力の拒否、未反映入力のときの保存抑止、20MiBのファイルの読み込みと保存、30MiB境界、履歴・差分の性質、CSP・sandboxの宣言とメッセージの受け付け条件。
+- jsdomにないブラウザーAPI（ResizeObserver、Popover、dialog等）は、合否に関わらない代替だけを用意します。
+- jsdomでは確認できないもの：CSP・sandboxが実際に効くこと、プレビューiframeとの実際のやり取り、レイアウト、実際のクリック位置、IME、クリップボード、ファイル選択ダイアログ。これらはリリース前の実ブラウザーのテストで確認します。
+- 既知の製品不具合は `known` に、Issue番号とともに登録します（現在はK01＝#92）。不具合が直って再現しなくなると、そのテストが失敗します。そのときは通常のテストに移してください。
+
+ローカルでは次のように実行します（約10秒）。
+
+```powershell
+$qaTools = Join-Path $env:TEMP 'hpe-qa-tools'
+npm install --no-save --no-package-lock --prefix $qaTools jsdom@26.1.0
+$env:NODE_PATH = Join-Path $qaTools 'node_modules'
+node tests/check-js.cjs
+node tests/node-qa.cjs
+```
+
+`QA_CASE` にテスト名の先頭（例：`N01`）、`QA_APP` に別のHTMLの絶対パスを指定できます。
+
+## 実ブラウザーのテスト（リリース前）
+
+- Linuxで実行する場合、Playwright同梱のChromiumはOSの制限でsandboxを有効にしたまま起動できないため使用せず、配布版のEdgeを使用します。sandboxを無効にして実行してはいけません。日本語フォント（Noto CJK等）も必要です。
+- `QA_WORKERS=1` で逐次実行、`QA_WORKERS=2` で最大2並列を指定できます。指定を省略すると、スクリーンショット出力を伴わない `smoke` は最大2並列、それ以外は逐次実行です。
+
+## レイアウト判定とフォント
+
+文字の幅・高さで合否が決まるケース（50・78・96・144・155・159・165・166・170・182）は、資料に同梱のAhem（`qaFontCss`）を埋め込み、OSのフォントに依存しない寸法で判定します。等幅フォントを想定していたケースは、Ahemを12pxにして文字幅を従来に合わせています。新たにレイアウトで合否を判定するケースを追加する場合も、同じ方法でフォントを固定してください。Ahemは日本語の字形を持たないため、寸法で判定する文字列は英数字にします。フォントそのものを確認するケース（56・82・163）には適用しません。
 
 ## 対応環境と検証方針（2026-12-02）
 
 Windows版Chrome・Edge、マウス・キーボードを対象とする。主な画面は1920×1080と1366×768、表示倍率やウィンドウ変更の確認として1093×614程度（125%の近似。実OS倍率は別途確認）を含める。狭いPCウィンドウは主要操作と重大な表示崩れを確認する。390×844・760×900等のモバイル相当サイズ、タッチ、モバイル専用UIの完全対応は必須としない。
 
-既存81ケースは削除せず回帰資産として維持する。ケース80・81のモバイル相当サイズの結果は参考情報であり、PC機能・安全性の確認を維持した上で将来見直してよい。原本保全、別名保存、Undo/Redo、CSP・sandbox・メッセージ検証の水準は維持する。製品またはテストを修正した場合は影響範囲を確認し、統合前に両ブラウザーで全体回帰する。失敗は原因と実利用への影響を評価し、合格率だけで判断しない。
+既存81ケースは削除せず回帰資産として維持する。ケース80・81のモバイル相当サイズの結果は参考情報であり、PC機能・安全性の確認を維持した上で将来見直してよい。原本保全、別名保存、Undo/Redo、CSP・sandbox・メッセージ検証の水準は維持する。PRでは、製品またはテストの修正ごとにNode.jsのテストで確認する。実ブラウザーでの確認はリリース前に行い、Windows版Edgeで代表操作、Chromeでブラウザー差の出やすい操作を確認する。影響が広い変更は、リリース前に両ブラウザーで全件を実行する（2026-12-10、#23・#89で変更）。失敗は原因と実利用への影響を評価し、合格率だけで判断しない。
 
-リポジトリのルートから実行します。Node.js と Playwright 1.62.1、Windows にインストール済みの Chrome / Edge を使用します。Playwright は開発用で、配布ファイルには含まれません。
+リポジトリのルートから実行します。Node.js と Playwright 1.62.1、インストール済みの Chrome / Edge を使用します（Windowsのほか、LinuxではCIと同じく `npx playwright install --with-deps msedge` で導入したEdgeを使用できます）。Playwright は開発用で、配布ファイルには含まれません。
 
 ```powershell
 $qaTools = Join-Path $env:TEMP 'hpe-qa-tools'

@@ -1,9 +1,20 @@
 name: CI
 
+# Pull requests: one Linux Node.js job (syntax check, then tests/node-qa.cjs on
+# the real editor in jsdom). No browser runs on pull requests.
+# Before a release: Run workflow (manual) on main. Windows Edge runs the
+# representative operations, Windows Chrome only the operations that differ
+# between browsers. scope=full runs every browser case on both (see tests/README.md).
 on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      scope:
+        description: 'Browser cases: release (release check), full (every case), smoke'
+        type: choice
+        options: [release, full, smoke]
+        default: release
 
 permissions:
   contents: read
@@ -13,14 +24,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  browser-tests:
-    name: Windows / ${{ matrix.browser }}
-    runs-on: windows-2025
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: ${{ github.event_name == 'pull_request' && fromJSON('["msedge"]') || fromJSON('["msedge","chrome"]') }}
+  node-tests:
+    name: Node.js / Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -32,12 +39,51 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node tests/check-js.cjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check tests/node-qa.cjs
           node --check tests/browser-qa.cjs
+      - name: Install jsdom
+        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/hpe-ci" jsdom@26.1.0
+      - name: Run Node.js tests
+        env:
+          NODE_PATH: ${{ runner.temp }}/hpe-ci/node_modules
+        run: node tests/node-qa.cjs
+
+  browser-tests:
+    if: github.event_name == 'workflow_dispatch'
+    name: Windows / ${{ matrix.browser }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: msedge
+            release-set: release-main
+          - browser: chrome
+            release-set: release-diff
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Install the browser test driver
-        run: npm install --no-save --no-package-lock --prefix "${{ runner.temp }}/hpe-ci" playwright@1.62.1
+        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/hpe-ci" playwright@1.62.1
       - name: Run browser tests
         env:
           NODE_PATH: ${{ runner.temp }}/hpe-ci/node_modules
-          QA_CASE: ${{ github.event_name == 'pull_request' && 'smoke' || '' }}
-        run: node tests/browser-qa.cjs ${{ matrix.browser }}
+          SCOPE: ${{ inputs.scope }}
+          RELEASE_SET: ${{ matrix.release-set }}
+        run: |
+          case "$SCOPE" in
+            release) export QA_CASE="$RELEASE_SET" ;;
+            smoke) export QA_CASE=smoke ;;
+            full) unset QA_CASE ;;
+            *) echo "Unknown scope: $SCOPE" >&2; exit 2 ;;
+          esac
+          node tests/browser-qa.cjs ${{ matrix.browser }}
