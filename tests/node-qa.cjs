@@ -327,22 +327,29 @@ test('N19 プレビューからのメッセージは、プレビュー自身か�
   assert.equal(t.w.eval('ready'), true, 'Positive control: the genuine message must be accepted');
 });
 
+contract('N20 改行コードが混在する資料でも、コード欄の改行を失わない（#92）', w => {
+  const normalize = w.eval('normalizeText');
+  // The case reproduced on real Edge and Chrome: a blank line typed right after a lone CR.
+  const raw = '<!doctype html>\r\n<html lang="ja"><head><meta charset="utf-8"></head><body>\r<p>一行目</p>\r<p>二行目</p>\n</body></html>\n';
+  const shown = normalize(raw), at = shown.indexOf('<body>') + '<body>'.length + 1;
+  const cr = raw.indexOf('<body>') + '<body>'.length + 1;
+  assert.equal(w.codeCandidate(raw, shown.slice(0, at) + '\n' + shown.slice(at)), raw.slice(0, cr) + '\r' + raw.slice(cr));
+  // Deleting what separates a lone CR from a lone LF must keep both line breaks.
+  assert.equal(normalize(w.codeCandidate('a\rX\nb', 'a\n\nb')), 'a\n\nb');
+  // Any edit of a document that mixes CRLF, CR and LF.
+  const plain = textAlphabet.filter(c => !/[\r\n]/.test(c));
+  for (let k = 0; k < 3000; k++) {
+    let raw = '';
+    for (let j = 0; j < 1 + rnd(8); j++) raw += randomText(plain, rnd(4)) + ['\r\n', '\r', '\n'][rnd(3)];
+    const edited = normalize(randomEdit([...plain, '\n', '\n'], normalize(raw)));
+    assert.equal(normalize(w.codeCandidate(raw, edited)), edited, JSON.stringify([raw, edited]));
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Known product bugs: kept visible, and the run fails once one is fixed so the
-// mark can be removed. Each entry names its Issue.
+// mark can be removed. Each entry names its Issue. None at present (K01 was #92).
 const known = [];
-known.push({
-  name: 'K01 改行コードが混在する資料（単独のCRを含む）で、コード欄の改行が失われる',
-  issue: '#92',
-  fn: w => {
-    // Reproduced on real Edge and Chrome through the code panel: a blank line typed
-    // right after a lone CR disappears from the applied source.
-    const raw = '<!doctype html>\r\n<html lang="ja"><head><meta charset="utf-8"></head><body>\r<p>一行目</p>\r<p>二行目</p>\n</body></html>\n';
-    const normalize = w.eval('normalizeText'), shown = normalize(raw);
-    const at = shown.indexOf('<body>') + '<body>'.length + 1, edited = shown.slice(0, at) + '\n' + shown.slice(at);
-    assert.equal(normalize(w.codeCandidate(raw, edited)), edited);
-  },
-});
 
 async function main() {
   const started = performance.now(), only = process.env.QA_CASE;
