@@ -72,8 +72,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Install the browser test driver
-        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/hpe-ci" playwright@1.62.1
+      - name: Install the browser test driver and PDF test parser
+        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/hpe-ci" playwright@1.62.1 pdfjs-dist@5.4.624
       - name: Run browser tests
         env:
           NODE_PATH: ${{ runner.temp }}/hpe-ci/node_modules
