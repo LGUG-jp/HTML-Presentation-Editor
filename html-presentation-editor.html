@@ -366,7 +366,14 @@ dialog::backdrop{background:#1f2a3780}
 dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
 #directTextDialog{position:fixed;inset:auto;margin:0;max-width:calc(100% - 16px);max-height:calc(100% - 16px);padding:10px 12px;overflow:auto;box-shadow:0 6px 24px #1f2a3750}
 #directTextDialog::backdrop{background:transparent}
-#directTextValue{display:block;width:100%;min-height:60px;max-height:40vh;resize:vertical;padding:8px;border:2px solid var(--accent);border-radius:var(--r-ctl);font-family:inherit;line-height:1.45;color:var(--text);background:var(--surface)}
+#directTextDialog[open]:not(.inlineEdit){display:flex;flex-direction:column}
+#directTextDialog[open]:not(.inlineEdit)>:not(#directTextInput){flex:none}
+#directTextDialog:not(.inlineEdit) #directTextInput{position:relative;display:flex;flex:1 1 auto;min-height:60px}
+#directTextValue{display:block;width:100%;min-height:0;resize:none;padding:8px;border:2px solid var(--accent);border-radius:var(--r-ctl);font-family:inherit;line-height:1.45;color:var(--text);background:var(--surface)}
+#directTextDialog:not(.inlineEdit) #directTextValue{padding-right:44px}
+#directTextResize{position:absolute;right:18px;bottom:3px;width:24px;height:24px;padding:0;border:0;border-radius:3px;cursor:nwse-resize;touch-action:none}
+#directTextResize::before,#directTextResize::after{content:"";position:absolute;right:5px;bottom:5px;width:12px;height:12px;border-right:2px solid currentColor;border-bottom:2px solid currentColor}
+#directTextResize::after{width:6px;height:6px}
 #directTextError{color:var(--danger);overflow-wrap:anywhere;white-space:pre-wrap;margin:6px 0}
 #directTextDialog .dlgNote{margin:4px 0 6px}
 #directTextDialog .dlgActions{margin-top:8px}
@@ -374,7 +381,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
 #directTextDialog.inlineEdit #directTextTitle,#directTextDialog.inlineEdit #directTextHint{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 #directTextDialog.inlineEdit #directTextValue{min-height:0;max-height:none;padding:0 1px;border:1px solid var(--accent);border-radius:2px;resize:none;outline:none;box-shadow:0 0 0 1px var(--accent)}
 /* Direct editing has no floating command row. The modal fallback retains explicit commands. */
-#directTextDialog.inlineEdit .dlgActions{display:none}
+#directTextDialog.inlineEdit .dlgActions,#directTextDialog.inlineEdit #directTextResize{display:none}
 #directTextDialog.inlineEdit #directTextError:not([hidden]){padding:6px;background:var(--surface);border:1px solid var(--danger-line);border-radius:4px}
 #paragraphDialog{width:min(450px,calc(100% - 32px))}
 #paragraphDialog .dlgActions{margin-top:12px}
@@ -921,7 +928,7 @@ SOFTWARE.
   </section>
   <section aria-labelledby="helpPractice"><h3 id="helpPractice">体験型ヘルプ</h3><p>練習用のサンプルを通常の編集画面で開きます。編集中の資料がある場合は切り替えます。未保存の変更がある場合は確認します。</p><button id="helpSample" type="button">サンプルで使い方を学ぶ</button><p id="helpSampleError" role="alert"></p></section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。画面に空きがあれば、ポップアップは元の文字を避けて表示します。入力欄の右下をドラッグすると縦横のサイズを調整できます。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・空白</h3>
    <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置の空白を任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれる空白の編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。他の要素の位置を保つため、空白に置き換わる場合があります。［空白を表示］をオンにすると既存の空白が点線で表示されます。コンテナで隠れた部分は表示・選択しません。変形などで表示範囲を安全に判定できない空白は表示対象外です。空白をクリックすると編集でき、文章・画像等が重なる場合やキーボード操作では隣の［空白を順に選択］を利用できます。オフにすると空白の一覧表示を隠します。選択済みの編集枠は維持します。</li></ul>
@@ -939,7 +946,7 @@ SOFTWARE.
 </dialog>
 <dialog id="pasteDialog" aria-labelledby="pasteTitle"><h2 id="pasteTitle"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>HTMLを貼り付け</h2><p class="dlgNote">HTML文書全体、またはMarkdownの html コードブロック</p><textarea id="pasteSource" aria-label="貼り付けるHTMLソース" spellcheck="false" autocapitalize="off" placeholder="&lt;!DOCTYPE html&gt;"></textarea><p id="pasteError" role="alert"></p><div id="pasteActions"><button id="pasteCancel">キャンセル</button><button id="pasteLoad" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>読み込む</button></div></dialog>
 <dialog id="paragraphDialog" aria-labelledby="paragraphTitle"><h2 id="paragraphTitle">段落を追加</h2><label id="paragraphPrompt" for="paragraphValue" class="dlgNote">選択した段落の直後に入れる文章</label><textarea id="paragraphValue" required></textarea><p id="paragraphError" class="msg" role="alert" hidden></p><div class="dlgActions"><button id="paragraphImage" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像を挿入</button><button id="paragraphCancel" type="button">キャンセル</button><button id="paragraphAdd" type="button" class="primary">追加</button></div></dialog>
-<dialog id="directTextDialog" aria-labelledby="directTextTitle"><h2 id="directTextTitle">文章の直接編集</h2><p id="directTextHint" class="dlgNote">確定するまで資料は変わりません。</p><textarea id="directTextValue" aria-label="編集する文章" aria-describedby="directTextHint" spellcheck="false"></textarea><p id="directTextError" role="alert" hidden></p><div class="dlgActions"><button id="directTextCancel" type="button">キャンセル</button><button id="directTextApply" type="button" class="primary">確定</button></div></dialog>
+<dialog id="directTextDialog" aria-labelledby="directTextTitle"><h2 id="directTextTitle">文章の直接編集</h2><p id="directTextHint" class="dlgNote">確定するまで資料は変わりません。</p><div id="directTextInput"><textarea id="directTextValue" aria-label="編集する文章" aria-describedby="directTextHint" spellcheck="false"></textarea><button id="directTextResize" type="button" aria-label="入力欄のサイズを変更（矢印キー）" title="入力欄のサイズを変更（ドラッグまたは矢印キー）"></button></div><p id="directTextError" role="alert" hidden></p><div class="dlgActions"><button id="directTextCancel" type="button">キャンセル</button><button id="directTextApply" type="button" class="primary">確定</button></div></dialog>
 <dialog id="pageDeleteDialog" aria-labelledby="pageDeleteTitle" aria-describedby="pageDeletePrompt"><h2 id="pageDeleteTitle">ページを削除</h2><p id="pageDeletePrompt" class="dlgNote"></p><div class="dlgActions"><button id="pageDeleteCancel" type="button" autofocus>キャンセル</button><button id="pageDeleteConfirm" type="button" class="danger">削除する</button></div></dialog>
 <dialog id="diffDialog" aria-labelledby="diffTitle"><h2 id="diffTitle"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg>原本との差分</h2><p id="diffSummary"></p><p class="dlgNote">最初から最後の変更までの範囲を表示（途中の未変更部分を含む）</p><h3 class="before">変更前</h3><pre id="diffBefore"></pre><h3 class="after">変更後</h3><pre id="diffAfter"></pre><div class="dlgActions"><button id="diffClose">閉じる</button></div></dialog>
 <pre id="source" hidden aria-hidden="true"></pre>
@@ -4865,15 +4872,16 @@ SOFTWARE.
     if(target.empty){
      const {left,top,width,height}=target.rect;
      return {id:target.id,node:null,value:null,rect:[left,top,width,height],clickX,
-      textSize:[width,height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline:null};
+      textRect:[left,top,width,height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline:null};
     }
     const range=document.createRange();range.selectNodeContents(target.textNode);
     const {left,top,width,height}=target.rect,bounds=range.getBoundingClientRect();
     target.clickX=clickX;target.clickY=clickY;
     const inline=trustedPreview?null:inlineTextGeometry(target,bounds);
     if(inline&&keyboard)inline.caret=null;
+    const visible=inline?bounds:directVisibleBounds(target.el,bounds)??bounds;
     return {id:target.id,node:target.node,value:target.value,
-     rect:[left,top,width,height],clickX,textSize:[bounds.width,bounds.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline};
+     rect:[left,top,width,height],clickX,textRect:[visible.left,visible.top,visible.width,visible.height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline};
    }
    function requestDirectText(target,clickX,clickY,keyboard=false){
     if(!target||unique(target.id)!==target.el||!selectable(target.el))return false;
@@ -4882,11 +4890,10 @@ SOFTWARE.
     if(!details)return false;
     send('direct-text',details);return true;
    }
-   // Intersect viewport and clipping ancestors, then require an actual hit.
-   function cellVisiblePoint(cell,rect,text=false){
+   function directVisibleBounds(start,rect){
     let left=Math.max(0,rect.left),top=Math.max(0,rect.top),
      right=Math.min(innerWidth,rect.right),bottom=Math.min(innerHeight,rect.bottom);
-    for(let el=text?cell:cell.parentElement;el&&el!==document.documentElement;el=el.parentElement){
+    for(let el=start;el&&el!==document.documentElement;el=el.parentElement){
      const css=getComputedStyle(el);
      if(css.overflowX==='visible'&&css.overflowY==='visible')continue;
      // Hit testing handles transformed shapes without treating client
@@ -4897,9 +4904,15 @@ SOFTWARE.
      if(css.overflowX!=='visible'){left=Math.max(left,x);right=Math.min(right,x+el.clientWidth)}
      if(css.overflowY!=='visible'){top=Math.max(top,y);bottom=Math.min(bottom,y+el.clientHeight)}
     }
-    if(right<=left||bottom<=top)return null;
+    return right>left&&bottom>top?{left,top,width:right-left,height:bottom-top}:null;
+   }
+   // Intersect viewport and clipping ancestors, then require an actual hit.
+   function cellVisiblePoint(cell,rect,text=false){
+    const bounds=directVisibleBounds(text?cell:cell.parentElement,rect);
+    if(!bounds)return null;
+    const {left,top,width,height}=bounds;
     for(const fx of [.5,.2,.8])for(const fy of [.5,.2,.8]){
-     const x=left+(right-left)*fx,y=top+(bottom-top)*fy;
+     const x=left+width*fx,y=top+height*fy;
      if(cell.contains(document.elementFromPoint(x,y)))return {x,y};
     }
     return null;
@@ -6457,10 +6470,12 @@ function applyText(direct){
   render(message,false,previewScroll);
   if(request&&request===directEdit)invalidateDirectText(request,message);
  }
- // Host-owned modal textarea positioned over the selected preview text.
+ // Host-owned modal textarea positioned over or alongside the selected text.
  // Its draft is independent of the original DOM and the side panel.
  const directDialog=$('directTextDialog'),directValue=$('directTextValue'),directError=$('directTextError');
+ const directInput=$('directTextInput'),directResize=$('directTextResize');
  let directComposing=false,directImeEscape=false,directOutside=null;
+ let directResizeDrag=null;
  function directDirty(){return !!directEdit&&(directComposing||directValue.value!==normalizeText(directEdit.target.old??''))}
  function directTextAvailable(){
   return !rangeFormat&&!insertionBlocked()&&!imageReadInProgress()&&!imagePlacement&&!resizeLoading&&!document.hidden;
@@ -6547,9 +6562,24 @@ function applyText(direct){
   directValue.style.height=directEdit.inlineHeight+'px';
   directValue.style.height=Math.min(max,Math.max(directEdit.inlineHeight,directValue.scrollHeight+2))+'px';
  }
+ function directPopupPosition(vw,vh,w,h,target,nearX){
+  const margin=8,gap=8,maxX=Math.max(margin,vw-w-margin),maxY=Math.max(margin,vh-h-margin);
+  const fitX=x=>Math.max(margin,Math.min(maxX,x)),fitY=y=>Math.max(margin,Math.min(maxY,y));
+  if(!target)return [fitX((vw-w)/2),fitY((vh-h)/2)];
+  const [left,top,right,bottom]=target,x=fitX(nearX);
+  if(bottom+gap<=maxY)return [x,bottom+gap];
+  if(top-gap-h>=margin)return [x,top-gap-h];
+  const y=fitY(top);
+  if(right+gap<=maxX)return [right+gap,y];
+  if(left-gap-w>=margin)return [left-gap-w,y];
+  // All sides are tight. Compare placements against the visible text rectangle.
+  const overlap=(x,y)=>Math.max(0,Math.min(x+w,right)-Math.max(x,left))*Math.max(0,Math.min(y+h,bottom)-Math.max(y,top));
+  const candidates=[[x,maxY],[x,margin],[maxX,y],[margin,y],[margin,margin],[margin,maxY],[maxX,margin],[maxX,maxY]];
+  return candidates.reduce((best,next)=>overlap(...next)<overlap(...best)?next:best);
+ }
  function positionDirectText(){
   if(!directEdit)return;
-  const fr=frame.getBoundingClientRect(),[left,top]=directEdit.rect,[width,height]=directEdit.textSize;
+  const fr=frame.getBoundingClientRect(),[left,top,width,height]=directEdit.textRect;
   const frameWidth=frame.clientWidth,frameHeight=frame.clientHeight;
   const sx=fr.width/Math.max(1,frameWidth),sy=fr.height/Math.max(1,frameHeight);
   const vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;
@@ -6574,31 +6604,31 @@ function applyText(direct){
     return;
    }
   }
-  // Long/clipped, transformed or otherwise complex text keeps the existing
-  // near-click editor. Never cover unrelated text on purpose.
+  // Only use the recorded text rectangle while it still matches the preview layout.
   directDialog.classList.remove('inlineEdit');
-  directValue.style.cssText='';
-  directDialog.style.width=clamp(width*sx+28,Math.min(320,vw-16),Math.min(640,vw-16))+'px';
+  if(directValue.style.width)directValue.style.cssText='';
+  const popup=directEdit.popupSize;
+  const initialWidth=clamp(width*sx+28,320,640);
+  directDialog.style.width=clamp(popup?.width??initialWidth,Math.min(280,vw-16),vw-16)+'px';
   directValue.style.fontSize=clamp(directEdit.fontSize*sx,14,36)+'px';
-  directValue.style.height=clamp(height*sy+18,60,Math.max(60,Math.min(200,vh*.4)))+'px';
-  const dialogWidth=directDialog.offsetWidth,dialogHeight=directDialog.offsetHeight;
-  const lineLeft=fr.left+left*sx-12;
-  const leftAtClick=fr.left+directEdit.clickX*sx-dialogWidth/2;
-  const center=directEdit.reflowed||directEdit.forcePopup;
-  const x=center?(vw-dialogWidth)/2:Math.max(lineLeft,leftAtClick);
-  const y=center?(vh-dialogHeight)/2:fr.top+top*sy-50;
-  directDialog.style.left=clamp(x,8,Math.max(8,vw-dialogWidth-8))+'px';
-  directDialog.style.top=clamp(y,8,Math.max(8,vh-dialogHeight-8))+'px';
+  const initialHeight=clamp(height*sy+18,60,Math.min(200,vh*.4));
+  directInput.style.height=clamp(popup?.height??initialHeight,60,vh-16)+'px';
+  const {width:w,height:h}=directDialog.getBoundingClientRect();
+  const x1=Math.max(0,fr.left,fr.left+left*sx),y1=Math.max(0,fr.top,fr.top+top*sy);
+  const x2=Math.min(vw,fr.right,fr.left+(left+width)*sx),y2=Math.min(vh,fr.bottom,fr.top+(top+height)*sy);
+  const target=!directEdit.reflowed&&x2>x1&&y2>y1?[x1,y1,x2,y2]:null;
+  const nearX=Math.max(x1-12,fr.left+directEdit.clickX*sx-w/2);
+  const [x,y]=directPopupPosition(vw,vh,w,h,target,nearX);
+  directDialog.style.left=x+'px';
+  directDialog.style.top=y+'px';
  }
  function directNotice(message){
+  const changed=directError.textContent!==message;
   directError.textContent=message;directError.hidden=!message;
-  if(directEdit?.inlineActive&&message){
+  if(changed&&directEdit&&directDialog.open){
    // Error recovery must expose explicit actions and keep the independent draft.
-   directEdit.forcePopup=true;positionDirectText();
-  }
-  if(directEdit){
-   const limit=Math.max(8,document.documentElement.clientHeight-directDialog.offsetHeight-8);
-   directDialog.style.top=Math.min(parseFloat(directDialog.style.top)||8,limit)+'px';
+   if(directEdit.inlineActive&&message)directEdit.forcePopup=true;
+   positionDirectText();
   }
  }
  function syncDirectControls(){
@@ -6623,11 +6653,11 @@ function applyText(direct){
    return;
   }
   if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
-  const {rect,clickX,textSize}=d;
+  const {rect,clickX,textRect}=d;
   if(!Array.isArray(rect)||rect.length!==4||!rect.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<1e7)||
    rect[2]<=0||rect[3]<=0||rect[0]+rect[2]<=0||rect[1]+rect[3]<=0||rect[0]>=frame.clientWidth||rect[1]>=frame.clientHeight||
    !Number.isFinite(clickX)||clickX<rect[0]||clickX>rect[0]+rect[2]||
-   !Array.isArray(textSize)||textSize.length!==2||!textSize.every(n=>typeof n==='number'&&n>0&&n<1e7)||
+   !Array.isArray(textRect)||textRect.length!==4||!textRect.every(n=>Number.isFinite(n)&&Math.abs(n)<1e7)||textRect[2]<=0||textRect[3]<=0||
    !Number.isFinite(d.fontSize)||d.fontSize<=0)return;
   // Prove the source span before showing the editor as well as at commit.
   try{
@@ -6639,7 +6669,7 @@ function applyText(direct){
    else locate(source,selected.index,selected.old);
   }catch(err){$('status').textContent=err.message;return}
   cancelCode();cancelResize();codeGroup=null;autoFit=null;
-  directEdit={target:selected,before:source,session,revision:trusted?interactionRevision:pageRevision,trusted,loadEpoch,rect,clickX,textSize,fontSize:d.fontSize,
+  directEdit={target:selected,before:source,session,revision:trusted?interactionRevision:pageRevision,trusted,loadEpoch,clickX,textRect,fontSize:d.fontSize,
    frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false,inline:trusted||empty?null:validateInlineText(d),inlineActive:false,empty};
   directComposing=directImeEscape=false;directOutside=null;
   directValue.value=normalizeText(selected.old??'');directNotice('');
@@ -6652,6 +6682,8 @@ function applyText(direct){
  }
  function closeDirectText(message){
   directEdit=null;directComposing=directImeEscape=false;directOutside=null;
+  if(directResizeDrag&&directResize.hasPointerCapture(directResizeDrag.id))directResize.releasePointerCapture(directResizeDrag.id);
+  directResizeDrag=null;directInput.style.height='';
   directDialog.close();directDialog.classList.remove('inlineEdit');directValue.style.cssText='';directValue.value='';directNotice('');syncDirectControls();syncSaveButton();refreshDeleteControls();syncInspectorToolbar();
   // The next Ctrl+Z/Y should use document history, not textarea history.
   $('stage').focus({preventScroll:true});
@@ -6696,6 +6728,30 @@ function applyText(direct){
  }
  $('directTextApply').onclick=finishDirectText;
  $('directTextCancel').onclick=()=>{if(directEdit&&!directComposing&&!directEdit.awaiting)closeDirectText('文章の直接編集を取り消しました。')};
+ function resizeDirectPopup(width,height){
+  directEdit.popupSize={width,height};
+  positionDirectText();
+ }
+ directResize.addEventListener('pointerdown',e=>{
+  if(!directEdit||!e.isPrimary||e.button!==0)return;
+  // Suppress pointer focus so resizing preserves the textarea selection and IME.
+  e.preventDefault();
+  directResize.setPointerCapture(e.pointerId);
+  directResizeDrag={id:e.pointerId,x:e.clientX,y:e.clientY,width:directDialog.offsetWidth,height:directInput.offsetHeight};
+ });
+ directResize.addEventListener('pointermove',e=>{
+  const drag=directResizeDrag;
+  if(drag?.id===e.pointerId)resizeDirectPopup(drag.width+e.clientX-drag.x,drag.height+e.clientY-drag.y);
+ });
+ directResize.addEventListener('lostpointercapture',e=>{
+  if(directResizeDrag?.id===e.pointerId)directResizeDrag=null;
+ });
+ directResize.addEventListener('keydown',e=>{
+  const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];
+  if(!directEdit||!delta||e.isComposing||directComposing||e.altKey||e.ctrlKey||e.metaKey)return;
+  e.preventDefault();
+  resizeDirectPopup(directDialog.offsetWidth+delta[0],directInput.offsetHeight+delta[1]);
+ });
  directValue.addEventListener('input',()=>{if(!directEdit?.failed)directNotice('');growInlineText()});
  directValue.addEventListener('compositionstart',()=>{directComposing=true;syncDirectControls()});
  directValue.addEventListener('compositionend',()=>{directComposing=false;syncDirectControls()});
