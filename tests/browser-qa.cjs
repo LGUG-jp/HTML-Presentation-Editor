@@ -60,8 +60,22 @@ async function click(page, id) {
   }
   const target = field(page, id);
   if (insertionMenus[id] && !(await target.isVisible())) await field(page, insertionMenus[id]).click();
-  if (id !== 'pagePrev' && id !== 'pageNext') return target.click();
-  return clickStableNavigation(page,target,id);
+  if (id === 'pagePrev' || id === 'pageNext' || await overPreview(target)) return clickStableNavigation(page,target,id);
+  return target.click();
+}
+// The preview is an out-of-process iframe (sandboxed srcdoc). Right after a
+// layout change or showModal(), the browser can still route input by the old
+// hit-test data and deliver a click on host UI drawn over the preview to the
+// preview instead (#90, case 53). For such targets, confirm the pointer reaches
+// the target in the host document before the single real press/release.
+async function overPreview(target){
+  await target.waitFor();
+  return target.evaluate(el=>{
+    const preview=document.getElementById('preview');
+    if(!preview||!preview.getClientRects().length)return false;
+    const a=el.getBoundingClientRect(),b=preview.getBoundingClientRect();
+    return a.width>0&&a.height>0&&a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
+  });
 }
 async function clickStableNavigation(page,target,id){
   await target.scrollIntoViewIfNeeded();
