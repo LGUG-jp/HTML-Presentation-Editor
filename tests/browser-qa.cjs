@@ -10485,7 +10485,7 @@ async function main() {
   // save operations; the other browser runs only what differs between browsers
   // (IME, zoom, pointer and drag geometry, text layout, viewport sizes).
   const releaseSets = {
-    'release-main': ['01', '02', '03', '05', '08', '10', '11', '16', '17', '21', '31', '34', '83', '124', '155'],
+    'release-main': ['01', '02', '03', '05', '08', '10', '11', '16', '17', '21', '31', '34', '83', '59', '88', '124', '155'],
     'release-diff': ['05', '22', '50', '67', '80', '98', '128', '165'],
   };
   const number = name => name.split(' ', 1)[0];

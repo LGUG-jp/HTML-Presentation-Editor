@@ -24,7 +24,7 @@
 ## 2. 開発・検証の役割分担
 
 - 着手時は[作業指針](../AGENTS.md)に従い、最新HEADと合意、対象差分、必要な環境を確認する。構文検査・静的確認・実行可能なDOM非依存ロジック試験を優先する。許可された初期ページで合成データによるブラウザ固有挙動（例: textareaの改行正規化）を補助的に切り分けられる場合は活用する。管理ポリシーで拒否された製品HTMLの別経路での読込みや制限回避は行わない。製品の画面操作等は許可された実ブラウザへ切り分け、外部環境が必要な場合は理由・未確認事項を説明する。
-- PR向けのLinux Edge検証、統合・リリース前に必要なWindows版Edge/Chrome回帰（CIの手動実行）、file://・オフラインでの検証を維持する。PRの確認をWindowsからLinuxへ移した経緯は[#23](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/23)を参照する。コマンド・ケース選択は[テスト手順](../tests/README.md)とworkflowを正本とする。静的解析・単体テストの追加、スモークの再構成、失敗時artifact等は[#23](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/23)で検討する。本書だけで新たな必須検証やテスト省略を定めない。
+- PRの確認はLinuxのNode.jsジョブ（jsdomで本物の製品HTMLを読み込むテスト）だけで行い、実ブラウザーの確認はリリース前にCIの手動実行でWindows版Edge・Chromeに対して行う。実ブラウザーはfile://・オフラインで検証する。経緯は[#23](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/23)と[#89](https://github.com/LGUG-jp/HTML-Presentation-Editor/pull/89)を参照する。jsdomで確認できない項目（CSP・sandboxの実効、iframeとのやり取り、レイアウト、IME、クリップボード等）を、Node.jsのテストの合格だけで確認済みとしない。コマンド・ケース選択は[テスト手順](../tests/README.md)とworkflowを正本とする。静的解析、失敗時artifact等は[#23](https://github.com/LGUG-jp/HTML-Presentation-Editor/issues/23)で検討する。本書だけで新たな必須検証やテスト省略を定めない。
 - 失敗時は対象SHA、ケース、実行条件、ログを照合し、製品不具合・テスト設計・タイミング・環境の問題を区別する。必要に応じ逐次・個別実行で切り分ける。固定sleep、強制クリック、無条件再試行や期待値の緩和で失敗を隠さない。
 - AI・CI利用枠を考慮し、関連検証・セルフレビュー後に可能な範囲で一括反映する。同一SHA・範囲・実行条件の結果は、変更・失敗・環境差等がない場合に再利用できる。対象SHA、範囲、条件、コマンドまたはCI URL、結果をPRに記載する。必須CIや受入条件の代替にはしない。影響範囲不明・条件差・失敗時は必要な再検証を行う。
 - 画面操作・保存・OS固有動作など未実施の確認は明示し、必要な人による受入確認に引き継ぐ。必須条件を満たせない場合はマージ・公開を保留する。文書のみの変更でも現行の必須CIを迂回しない。
