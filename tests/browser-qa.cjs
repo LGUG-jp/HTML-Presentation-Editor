@@ -182,7 +182,7 @@ async function paste(page, content) {
   await click(page, 'paste');
   await field(page, 'pasteSource').fill(content);
   await click(page, 'pasteLoad');
-  assert.equal(await field(page, 'pasteDialog').isVisible(), false);
+  assert.equal(await field(page, 'pasteDialog').isVisible(), false, 'Paste was not accepted: ' + await field(page, 'pasteError').innerText());
   await settledLoad(page);
 }
 
