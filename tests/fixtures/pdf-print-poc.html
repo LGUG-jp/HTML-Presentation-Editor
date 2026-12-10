@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src about:; img-src data:; font-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Issue #67 印刷経路の技術検証（合成資料専用）</title>
+<style>
+*{box-sizing:border-box}
+body{font:16px/1.5 sans-serif;margin:16px}
+.controls{max-width:900px;margin-bottom:16px}
+button,select{font:inherit;padding:4px 8px}
+iframe{display:block;border:0;background:white;width:250mm;height:140mm}
+#output>iframe{margin:0 0 12px}
+#output.flow>iframe{width:180mm;height:700mm}
+@media print{
+ body{margin:0}
+ .controls{display:none!important}
+ #output>iframe{margin:0;break-inside:avoid;break-after:page}
+ #output>iframe:last-child{break-after:auto}
+ #output.flow>iframe{break-inside:auto;break-after:auto}
+}
+</style>
+<style id="pageStyle">@page{size:A4 landscape;margin:12mm}</style>
+</head>
+<body>
+<div class="controls">
+<h1>Issue #67：ブラウザー標準印刷の技術検証</h1>
+<p>製品コードではありません。固定の合成資料のみを対象とします。資料を入力・貼り付ける機能はありません。</p>
+<label for="mode">資料：</label>
+<select id="mode">
+<option value="single">単一スライド</option>
+<option value="slides">静的スライド3枚</option>
+<option value="flow">長いフロー型資料</option>
+</select>
+<button id="print" type="button" disabled>印刷プレビュー</button>
+<p id="status" role="status"></p>
+<details open><summary>手動検証手順（Windows Edge / Chrome）</summary>
+<ol>
+<li>このHTMLをローカルに保存し、file:// で直接開く。可能ならオフラインで検証する。</li>
+<li>各資料を選択し、読み込み完了後に印刷プレビューを開く。印刷先はPDF、用紙はA4（スライドは横、フローは縦）を指定する。ブラウザーのヘッダーとフッターは無効にする。</li>
+<li>単一スライドは1枚、静的スライドは3枚を期待する。ページ番号順、末尾マーカー、画像・表・自由配置、操作欄の非混入を確認する。</li>
+<li>フローは段落01〜30が順番に欠落せず、末尾マーカーまで複数ページに出力されるか確認する。ページ数は固定しない。iframeによる切れや余白・空白ページを記録する。</li>
+<li>全資料で「資料JS：停止」のままか、印刷キャンセル後も同じ資料のまま再度印刷できるか確認する。背景グラフィック設定のオン・オフによる差も確認する。</li>
+<li>ブラウザー名・版、設定、ページ数、欠落・順序・余白、キャンセル結果、HTTP(S)要求の有無をPRに記録する。結果不明は未確認とする。</li>
+</ol>
+<p>この候補は親ウィンドウの window.print() を使い、資料はスクリプト・同一オリジン・モーダル権限のない専用iframeに置く。長いiframeのページ分割はブラウザー依存のため、実測前に成立とは判断しない。</p>
+</details>
+</div>
+<main id="output"></main>
+<script>
+'use strict';
+const output=document.getElementById('output');
+const mode=document.getElementById('mode');
+const printButton=document.getElementById('print');
+const status=document.getElementById('status');
+const pageStyle=document.getElementById('pageStyle');
+let revision=0;
+const policy="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+const image='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="#2864b5"/><circle cx="50" cy="25" r="18" fill="white"/></svg>');
+function documentMarkup(body,style){
+ return '<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><style>*{box-sizing:border-box}body{margin:0;font:16px/1.5 sans-serif;color:#172637}'+style+'</style></head><body>'+body+'<p id="js-state">資料JS：停止</p><script>document.getElementById("js-state").textContent="資料JS：実行された";<\/script></body></html>';
+}
+function slide(index,total){
+ return documentMarkup('<section class="slide"><h1>スライド '+index+' / '+total+'</h1><p>確定済み編集の合成例：<strong>変更後の文章</strong></p><img width="100" height="50" alt="合成画像" src="'+image+'"><table><tr><th>項目</th><th>値</th></tr><tr><td>例</td><td>'+index+'</td></tr></table><div class="free">自由配置</div><p>SLIDE-END-'+index+'</p></section>',
+ '.slide{position:relative;padding:12mm;background:#e3edfa;height:112mm;border:1px solid #2864b5}h1{margin:0 0 8px}table{border-collapse:collapse}th,td{border:1px solid;padding:4px 12px}.free{position:absolute;right:12mm;top:40mm;border:1px solid;padding:8px}');
+}
+function flow(){
+ const paragraphs=Array.from({length:30},(_,i)=>'<p class="paragraph">段落 '+String(i+1).padStart(2,'0')+'：確定済み編集の合成例。文章の順序とページをまたぐ出力を確認する。<br>FLOW-'+String(i+1).padStart(2,'0')+'</p>').join('');
+ return documentMarkup('<h1>長いフロー型資料</h1>'+paragraphs+'<p><strong>FLOW-END</strong></p>','body{padding:4mm}.paragraph{margin:0 0 5mm;border-bottom:1px solid #bbb;padding-bottom:3mm}');
+}
+function render(){
+ const current=++revision;
+ const type=mode.value;
+ const documents=type==='flow'?[flow()]:type==='slides'?[slide(1,3),slide(2,3),slide(3,3)]:[slide(1,1)];
+ printButton.disabled=true;
+ status.textContent='合成資料を読み込み中';
+ output.className=type==='flow'?'flow':'';
+ pageStyle.textContent=type==='flow'?'@page{size:A4 portrait;margin:12mm}':'@page{size:A4 landscape;margin:12mm}';
+ output.replaceChildren();
+ let loaded=0;
+ for(const [index,markup] of documents.entries()){
+  const frame=document.createElement('iframe');
+  frame.setAttribute('sandbox','');
+  frame.title='印刷検証用資料 '+(index+1);
+  frame.addEventListener('load',()=>{
+   if(revision!==current)return;
+   if(++loaded===documents.length){
+    printButton.disabled=false;
+    status.textContent='読み込み完了。印刷プレビューで出力内容を確認してください。';
+   }
+  },{once:true});
+  frame.srcdoc=markup;
+  output.append(frame);
+ }
+}
+mode.addEventListener('change',render);
+printButton.addEventListener('click',()=>{if(!printButton.disabled)window.print()});
+render();
+</script>
+</body>
+</html>
