@@ -148,19 +148,26 @@ async function settledLoad(page) {
     assert.deepEqual(await snapshot(),before,'Preview layout changed after ready');
   });
 }
-async function openFile(page, file = fixture, expectOpen = true) {
+async function openFile(page, file = fixture, expectOpen = true, fileNameTimeout) {
   const chooser = page.waitForEvent('filechooser');
   await click(page, await field(page,'startup').isVisible() ? 'startupDrop' : 'open');
   await (await chooser).setFiles(file);
   if (expectOpen) {
     const name = typeof file === 'string' ? path.basename(file) : file.name;
-    await until(async () => assert.equal(await field(page, 'fileName').innerText(), name));
+    if (fileNameTimeout === undefined) {
+      await until(async () => assert.equal(await field(page, 'fileName').innerText(), name));
+    } else {
+      const deadline = Date.now() + fileNameTimeout;
+      await until(async () => assert.equal(await field(page, 'fileName').innerText({
+        timeout: Math.max(1, deadline - Date.now())
+      }), name), fileNameTimeout);
+    }
     await settledLoad(page);
   }
 }
 
-function loadPayload(page, name, buffer, expectOpen = true) {
-  return openFile(page, { name, mimeType: 'text/html', buffer: Buffer.from(buffer) }, expectOpen);
+function loadPayload(page, name, buffer, expectOpen = true, fileNameTimeout) {
+  return openFile(page, { name, mimeType: 'text/html', buffer: Buffer.from(buffer) }, expectOpen, fileNameTimeout);
 }
 
 // The explicitly opened sample is named sample.html, so the legacy copy gets its own name: openFile() waits for the
@@ -4545,7 +4552,8 @@ test('88 省略HTMLの安全性・JS切替・境界', async (page) => {
   await status(page,'status',/読み込みできません/);
   const large=prefix+'<!--'+'a'.repeat(HTML_LIMIT-Buffer.byteLength(prefix)-7)+'-->';
   assert.equal(Buffer.byteLength(large),HTML_LIMIT);
-  await loadPayload(page,'optional-limit.html',large);
+  // The 30 MiB boundary tests safety, not interactive latency; keep other waits unchanged.
+  await loadPayload(page,'optional-limit.html',large,true,15_000);
   assert.equal((await source(page)).length,large.length);
   await loadPayload(page,'optional-over.html',large+'a',false);
   await status(page,'status',/上限は30MiB/);
@@ -4670,8 +4678,42 @@ test('90 JS実行時の原本照合・後続ページ編集と保存',async page
   assert.equal(await field(page,'directTextDialog').isVisible(),false);
 });
 
-test('91 操作モード切替の未反映保護・古い通知・既存安全制約',async page=>{
-  const raw=await openInteractionDemo(page);
+// Case 91 deliberately exercises both line-ending variants regardless of Git checkout settings.
+async function case91Open(page, crlf) {
+  const lf=(await fs.readFile(interactionFixture,'utf8')).replace(/\r\n?/g,'\n');
+  const raw=crlf?lf.replace(/\n/g,'\r\n'):lf;
+  const name=crlf?'qa91-crlf.html':'qa91-lf.html';
+  assert.ok(raw.includes(crlf?'\r\n':'\n'));
+  await loadPayload(page,name,Buffer.from(raw));
+  await trusted(page);
+  await settledLoad(page);
+  await case91Source(page,raw,raw);
+  return {raw,downloadName:name.replace(/\.html$/,'_編集済.html')};
+}
+async function case91Source(page, expected, originalRaw) {
+  assert.equal(await source(page),expected);
+  assert.deepEqual(await page.evaluate(()=>({source,original})),{source:expected,original:originalRaw});
+}
+// A marker posted by the same preview follows the tested notification.
+// Observe its delivery after the product listener instead of sleeping.
+async function case91Post(page, f, data) {
+  await page.evaluate(()=>{
+    window.qa91Fence=false;
+    const listener=e=>{
+      if(e.source!==document.getElementById('preview').contentWindow||e.data?.kind!=='qa91-fence')return;
+      window.qa91Fence=true;
+      window.removeEventListener('message',listener);
+    };
+    window.addEventListener('message',listener);
+  });
+  await f.evaluate(d=>{
+    parent.postMessage(d,'*');
+    parent.postMessage({kind:'qa91-fence'},'*');
+  },data);
+  await page.waitForFunction(()=>window.qa91Fence===true);
+}
+async function case91Original(page){
+  const {raw,downloadName}=await case91Open(page,true);
   await pick(page,'#first','第1ページの文章');
   await field(page,'preview').focus();await page.keyboard.press('Enter');
   await field(page,'directTextDialog').waitFor({state:'visible'});
@@ -4691,19 +4733,28 @@ test('91 操作モード切替の未反映保護・古い通知・既存安全�
   assert.equal(await field(page,'undo').isDisabled(),true);
   const f=await frame(page);
   const old=await f.evaluate(()=>{const el=document.querySelector('#first'),attr=Array.from(el.attributes).find(a=>a.name.startsWith('data-hpe-'));return {key:attr.name.slice('data-hpe-'.length),id:attr.value,kind:'selected',selection:'text',value:el.textContent,revision:0}});
-  await f.evaluate(d=>parent.postMessage(d,'*'),old);
+  await case91Post(page,f,old);
+  assert.equal(await page.evaluate(()=>selected),null);
   await interaction(page,'edit');
-  await f.evaluate(d=>parent.postMessage(d,'*'),old);
-  await delay(80);
+  await case91Post(page,f,old);
+  assert.equal(await page.evaluate(()=>selected),null);
   assert.equal(await field(page,'value').count(),0);
   assert.equal(await field(page,'directTextDialog').isVisible(),false);
   await openDetails(page,'codePanel');
   const code=field(page,'code');
-  await code.fill(raw.replace('第1ページの文章','未反映コード'));
+  const draft=raw.replace('第1ページの文章','未反映コード');
+  await code.fill(draft);
   await Promise.all([answer(page,false,/まだ反映していない/),click(page,'interactionOperate')]);
+  assert.equal(await code.inputValue(),draft.split('\r\n').join('\n'));
   assert.match(await code.inputValue(),/未反映コード/);
+  assert.equal(await field(page,'interactionEdit').getAttribute('aria-pressed'),'true');
+  await case91Source(page,raw,raw);
   await Promise.all([answer(page,true,/まだ反映していない/),interaction(page,'operate')]);
-  assert.equal(await code.inputValue(),raw);
+  // Only the textarea API normalizes line endings. Never normalize source or saved bytes.
+  assert.equal(await code.inputValue(),raw.split('\r\n').join('\n'));
+  await case91Source(page,raw,raw);
+  await history(page,0,0);
+  assert.deepEqual(await download(page,downloadName),Buffer.from(raw));
   assert.equal(await code.evaluate(el=>el.readOnly),true);
   assert.equal(await field(page,'preview').getAttribute('sandbox'),'allow-scripts');
   assert.match(await preview(page).locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'),/script-src 'unsafe-inline';.*connect-src 'none';.*form-action 'none'/);
@@ -4728,8 +4779,171 @@ test('91 操作モード切替の未反映保護・古い通知・既存安全�
   await status(page,'status',/^反映しました。/);
   await click(page,'safe');await ready(page);
   assert.equal(await code.evaluate(el=>el.readOnly),false);
-  assert.equal(await source(page),raw.replace('第2ページの文章','反映中の文章'));
+  const expected=raw.replace('第2ページの文章','反映中の文章');
+  await case91Source(page,expected,raw);
   await history(page,1,0);
+  assert.deepEqual(await download(page,downloadName),Buffer.from(expected));
+  await click(page,'undo');await settledLoad(page);
+  await case91Source(page,raw,raw);await history(page,0,1);
+  assert.deepEqual(await download(page,downloadName),Buffer.from(raw));
+  await click(page,'redo');await settledLoad(page);
+  await case91Source(page,expected,raw);await history(page,1,0);
+  assert.deepEqual(await download(page,downloadName),Buffer.from(expected));
+}
+
+// Independent LF document and page: prove the same well-formed notification
+// is rejected for the wrong mode/revision/session but accepted when current.
+async function case91Safety(page){
+  const {raw,downloadName}=await case91Open(page,false);
+  await page.evaluate(()=>{
+    window.qa91Selection=null;
+    window.addEventListener('message',e=>{
+      if(e.source===document.getElementById('preview').contentWindow&&e.data?.kind==='selected'&&e.data.value==='第1ページの文章')
+        window.qa91Selection=e.data;
+    });
+  });
+  await pick(page,'#first','第1ページの文章');
+  const old=await page.evaluate(()=>window.qa91Selection);
+  assert.ok(old,'Real selection notification was not observed');
+  assert.equal(old.revision,await page.evaluate(()=>interactionRevision));
+  const f=await frame(page);
+  await interaction(page,'operate');
+  const operateRevision=await page.evaluate(()=>interactionRevision);
+  await case91Post(page,f,{...old,revision:operateRevision});
+  assert.equal(await page.evaluate(()=>selected),null,'Current notification must be rejected in operate mode');
+  assert.equal(await field(page,'code').evaluate(el=>el.readOnly),true);
+  assert.equal(await field(page,'undo').isDisabled(),true);
+  assert.equal(await field(page,'redo').isDisabled(),true);
+  await interaction(page,'edit');
+  const revision=await page.evaluate(()=>interactionRevision);
+  assert.notEqual(revision,old.revision);
+  await case91Post(page,f,old);
+  assert.equal(await page.evaluate(()=>selected),null,'Stale notification must be rejected in edit mode');
+  await case91Post(page,f,{...old,revision,key:'qa91-wrong-session'});
+  assert.equal(await page.evaluate(()=>selected),null,'Wrong session must be rejected');
+  assert.equal(await field(page,'directTextDialog').isVisible(),false);
+  // Positive control uses exactly the same real message with only the current revision.
+  await case91Post(page,f,{...old,revision});
+  assert.equal(await page.evaluate(()=>selected?.old),'第1ページの文章','Valid current notification must be accepted');
+
+  await openDetails(page,'codePanel');
+  const code=field(page,'code');
+  assert.equal(await code.inputValue(),raw);
+  assert.equal(await code.evaluate(el=>el.readOnly),false);
+  const draft=raw.replace('第1ページの文章','IME未反映');
+  await code.dispatchEvent('compositionstart');
+  await code.fill(draft);
+  assert.equal(await field(page,'codeApply').isDisabled(),true);
+  assert.equal(await field(page,'interactionOperate').isDisabled(),true);
+  await page.evaluate(()=>setInteractionMode('operate'));
+  assert.equal(await field(page,'interactionEdit').getAttribute('aria-pressed'),'true');
+  assert.equal(await code.inputValue(),draft);
+  await code.dispatchEvent('compositionend');
+  await click(page,'codeDiscard');
+  assert.equal(await code.inputValue(),raw);
+  await case91Source(page,raw,raw);await history(page,0,0);
+
+  await interaction(page,'operate');
+  assert.equal(await field(page,'preview').getAttribute('sandbox'),'allow-scripts');
+  const policy=await preview(page).locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  for(const directive of ["default-src 'none'","script-src 'unsafe-inline'","connect-src 'none'","frame-src 'none'","object-src 'none'","form-action 'none'"])
+    assert.ok(policy.split(';').map(s=>s.trim()).includes(directive),'Missing CSP: '+directive);
+  // The context is offline, the hostname is reserved, and the runner also
+  // requires zero HTTP(S) requests. A CSP event distinguishes denial by the
+  // policy from a fetch rejected solely because the browser is offline.
+  const denial=await f.evaluate(async()=>{
+    let timer;
+    const violation=new Promise(resolve=>{
+      const listener=e=>{
+        if(e.effectiveDirective!=='connect-src')return;
+        clearTimeout(timer);document.removeEventListener('securitypolicyviolation',listener);
+        resolve(e.effectiveDirective);
+      };
+      document.addEventListener('securitypolicyviolation',listener);
+      timer=setTimeout(()=>{document.removeEventListener('securitypolicyviolation',listener);resolve(null)},2000);
+    });
+    let rejected=false,parentBlocked=false;
+    try{await fetch('https://example.invalid/hpe-qa91')}catch{rejected=true}
+    try{void parent.document}catch(e){parentBlocked=e.name==='SecurityError'}
+    return {rejected,violation:await violation,parentBlocked};
+  });
+  assert.deepEqual(denial,{rejected:true,violation:'connect-src',parentBlocked:true});
+  // A normal document action still works, while link and form cannot navigate.
+  await preview(page).locator('#next').click();await demoPage(page,2);
+  assert.equal(await preview(page).locator('#link').getAttribute('href'),null);
+  const beforeUrl=f.url(),navigations=[];
+  const onNavigation=changed=>{if(changed===f)navigations.push(changed.url())};
+  page.on('framenavigated',onNavigation);
+  try{
+    await preview(page).locator('#link').click();await demoPage(page,2);
+
+    // The sandbox blocks native submission before a submit event can fire.
+    // Exercise the independent JS guard with a cancelable synthetic event,
+    // without changing sandbox/CSP or initiating a native submission.
+    const guard=await f.evaluate(()=>{
+      const button=document.getElementById('submit'),form=button.form;
+      const event=new SubmitEvent('submit',{bubbles:true,cancelable:true,submitter:button});
+      const dispatched=form.dispatchEvent(event);
+      window.qa91FormClick=null;
+      button.addEventListener('click',e=>{window.qa91FormClick=e},{once:true});
+      return {dispatched,prevented:event.defaultPrevented,trusted:event.isTrusted,
+        valid:form.checkValidity(),submitButton:button.type==='submit'&&!button.disabled};
+    });
+    assert.deepEqual(guard,{dispatched:false,prevented:true,trusted:false,valid:true,submitButton:true},
+      'The independent JS submit guard must cancel a valid form event');
+
+    // Native click must actually reach the enabled submit button. Do not
+    // require a submit event: sandbox denial can precede its dispatch.
+    await preview(page).locator('#submit').click();
+    const nativeClick=await f.evaluate(()=>{
+      const e=window.qa91FormClick;
+      return {trusted:e?.isTrusted??false,prevented:e?.defaultPrevented??null};
+    });
+    assert.deepEqual(nativeClick,{trusted:true,prevented:false},
+      'A real, uncanceled click must reach the submit button');
+    assert.equal(f.url(),beforeUrl);
+    await demoPage(page,2);
+    await case91Source(page,raw,raw);await history(page,0,0);
+    assert.deepEqual(await download(page,downloadName),Buffer.from(raw));
+    // Monitor through the subsequent state and save checks. The retained
+    // event also proves that the same document is still present.
+    assert.equal(await f.evaluate(()=>window.qa91FormClick?.isTrusted),true);
+    assert.equal(f.url(),beforeUrl);
+    assert.deepEqual(navigations,[],'Link/form must not navigate the preview');
+    console.log('91 branch LF form: native click and independent JS guard passed');
+  }finally{
+    page.off('framenavigated',onNavigation);
+  }
+
+  await interaction(page,'edit');
+  await pick(page,'#second','第2ページの文章');
+  await manualText(page,'LF正常反映');
+  const expected=raw.replace('第2ページの文章','LF正常反映');
+  await case91Source(page,expected,raw);await history(page,1,0);
+  await interaction(page,'operate');
+  assert.deepEqual(await download(page,downloadName),Buffer.from(expected));
+}
+
+test('91 操作モード切替の未反映保護・古い通知・既存安全制約',async page=>{
+  const failures=[];
+  try{
+    await case91Original(page);
+    console.log('91 branch CRLF: passed');
+  }catch(error){failures.push('CRLF: '+(error.stack||error))}
+  // Run the second branch even if the first failed, on a clean page.
+  // Reuse the offline context so the existing request monitor covers both.
+  let independent;
+  try{
+    independent=await page.context().newPage();
+    const errors=[];
+    independent.on('pageerror',error=>errors.push(error.message));
+    await independent.goto(pathToFileURL(app).href,{timeout:15000});
+    await case91Safety(independent);
+    assert.deepEqual(errors,[],'Independent page errors');
+    console.log('91 branch LF safety: passed');
+  }catch(error){failures.push('LF safety: '+(error.stack||error))}
+  finally{await independent?.close()}
+  assert.deepEqual(failures,[],'Case 91 branch failures');
 });
 
 // Issue #15 stage 2: wait for the actual ready/ACK and the matching visible page.
@@ -10266,7 +10480,7 @@ test('189 文章の直接編集ポップアップを元の文字から離して�
 
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186', '189']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '91', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186', '189']);
   const chosen = selection === 'smoke'
     ? cases.filter(({ name, fullOnly }) => !fullOnly && (name.startsWith('175 ') || smokeCaseNumbers.has(name.split(' ', 1)[0])))
     : cases.filter(({ name }) => !selection || name.startsWith(selection));
