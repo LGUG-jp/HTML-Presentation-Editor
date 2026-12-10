@@ -60,22 +60,13 @@ async function click(page, id) {
   }
   const target = field(page, id);
   if (insertionMenus[id] && !(await target.isVisible())) await field(page, insertionMenus[id]).click();
-  if (id === 'pagePrev' || id === 'pageNext' || await overPreview(target)) return clickStableNavigation(page,target,id);
-  return target.click();
-}
-// The preview is an out-of-process iframe (sandboxed srcdoc). Right after a
-// layout change or showModal(), the browser can still route input by the old
-// hit-test data and deliver a click on host UI drawn over the preview to the
-// preview instead (#90, case 53). For such targets, confirm the pointer reaches
-// the target in the host document before the single real press/release.
-async function overPreview(target){
+  // The preview is an out-of-process iframe (sandboxed srcdoc). Right after a
+  // layout change or showModal(), the browser can still route input by its old
+  // hit-test data, so a click on host UI where the preview is or just was can
+  // reach the preview instead (#90: cases 53/103/177 paste dialog, 81 code box).
+  // Confirm the pointer reaches the target in the host document first.
   await target.waitFor();
-  return target.evaluate(el=>{
-    const preview=document.getElementById('preview');
-    if(!preview||!preview.getClientRects().length)return false;
-    const a=el.getBoundingClientRect(),b=preview.getBoundingClientRect();
-    return a.width>0&&a.height>0&&a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
-  });
+  return clickStableNavigation(page,target,id);
 }
 async function clickStableNavigation(page,target,id){
   await target.scrollIntoViewIfNeeded();
@@ -4073,7 +4064,7 @@ test('81 狭い画面のコード欄と編集パネル・メニューの収ま�
       if(width===800)assert.ok((await boxOf(page,'stage')).h>=100,'preview too short with both panels open');
       assert.equal(await field(page, 'previewColumn').evaluate((el) => el.scrollTop), 0);
     });
-    await field(page, 'code').click();
+    await click(page, 'code');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'code');
     assert.equal(await field(page, 'inspector').isVisible(), true);
     await click(page, 'codeToggle');
