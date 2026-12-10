@@ -1,5 +1,8 @@
 name: CI
 
+# PRs run the smoke set on Linux Edge. Run workflow (manual) runs every case on
+# Linux Edge and on Windows Edge and Chrome, for integration and release checks.
+# Tests pin fixture fonts where layout decides the result (see tests/README.md).
 on:
   pull_request:
     branches: [main]
@@ -14,13 +17,16 @@ concurrency:
 
 jobs:
   browser-tests:
-    name: Windows / ${{ matrix.browser }}
-    runs-on: windows-2025
+    name: ${{ matrix.label }} / ${{ matrix.browser }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        browser: ${{ github.event_name == 'pull_request' && fromJSON('["msedge"]') || fromJSON('["msedge","chrome"]') }}
+        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"label":"Linux","os":"ubuntu-24.04","browser":"msedge"}]') || fromJSON('[{"label":"Linux","os":"ubuntu-24.04","browser":"msedge"},{"label":"Windows","os":"windows-2025","browser":"msedge"},{"label":"Windows","os":"windows-2025","browser":"chrome"}]') }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -32,10 +38,18 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node tests/check-js.cjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check tests/browser-qa.cjs
       - name: Install the browser test driver
-        run: npm install --no-save --no-package-lock --prefix "${{ runner.temp }}/hpe-ci" playwright@1.62.1
+        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/hpe-ci" playwright@1.62.1
+      # Linux runners have neither Japanese fonts nor Edge. Playwright's bundled
+      # Chromium is not used: Ubuntu 24.04 blocks its sandbox, and the sandbox
+      # must stay enabled.
+      - name: Install Japanese fonts (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+      - name: Install the browser (Linux)
+        if: runner.os == 'Linux'
+        run: cd "$RUNNER_TEMP/hpe-ci" && npx playwright install --with-deps ${{ matrix.browser }}
       - name: Run browser tests
         env:
           NODE_PATH: ${{ runner.temp }}/hpe-ci/node_modules
