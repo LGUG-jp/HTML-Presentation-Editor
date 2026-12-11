@@ -1252,18 +1252,70 @@ function imageSaveBlocked(){return !!(imageInsertRequest||imageReading)}
 function imageReadInProgress(){return imageSaveBlocked()||!!(imagePlacement?.kind==='image'&&!imagePlacement.image)}
 function discardImageReadOK(){return !imageReadInProgress()||confirm('処理中の画像を取り消しますか？')}
 function syncSaveButton(){$('save').disabled=!hasDocument||!!(pending||pageRequest||directEdit)||imageSaveBlocked();$('pdfSave').disabled=$('save').disabled||!!pdfJob}
-function refreshEditState(){syncSaveButton();const h=editHistory.state(),busy=!!pending||!!pageRequest,cd=codeDirty(),sd=designDirty();$('imageFields').disabled=busy||selected?.kind!=='image'||!ready||cd;
- $('imageApply').disabled=!!imageReading||!imageDirty();$('imageClear').disabled=!imageDirty();
+function refreshPreviewControls(busy){
+ const switching=!!modeRequest&&modeRequest.timer!==null;
+ const modeLocked=!ready||busy||codeComposing||tableComposing||!!imageReading||switching;
+ for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){
+  $(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);
+  $(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode));
+ }
+
+ const pageLocked=trusted||!ready||!pageState||busy||codeComposing||tableComposing||rangeColorComposing||!!imageReading;
+ $('pagePrev').disabled=pageLocked||pageState?.index===0;
+ $('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
+ syncSlideList(pageLocked);
+}
+function refreshEditState(){
+ syncSaveButton();
+ const historyState=editHistory.state();
+ const busy=!!pending||!!pageRequest;
+ const codeDraft=codeDirty(),designDraft=designDirty();
+
+ $('imageFields').disabled=busy||selected?.kind!=='image'||!ready||codeDraft;
+ $('imageApply').disabled=!!imageReading||!imageDirty();
+ $('imageClear').disabled=!imageDirty();
  const boxDraft=textBoxDirty(),tableDraft=tableDirty()||tableComposing;
-  $('styleFields').disabled=rangeFormat?!rangeFormatAvailable():busy||!designableSelection()||!ready||cd||tableDraft||boxDraft;
- $('styleApply').disabled=$('styleClear').disabled=!sd||rangeColorComposing;
- $('showCode').disabled=busy||!selected||cd||sd||tableDraft||boxDraft;$('showElementCode').disabled=$('showCode').disabled;$('selectionPath').inert=busy;$('code').readOnly=busy||sd||tableDraft||boxDraft;$('codeApply').disabled=busy||sd||tableDraft||boxDraft||!cd||codeComposing;$('codeDiscard').disabled=busy||!cd;$('copyCode').disabled=busy||cd||sd||tableDraft||boxDraft;$('codeLive').disabled=tableDraft||boxDraft;$('undo').disabled=busy||!h.undo;$('redo').disabled=busy||!h.redo;$('diff').disabled=busy;$('open').disabled=busy;$('safe').disabled=busy||codeComposing||tableComposing||rangeColorComposing;$('trusted').disabled=$('safe').disabled;const blocked=editingBlocked();if(blocked){for(const id of ['styleApply','imageApply','codeApply','codeDiscard','codeLive','undo','redo'])$(id).disabled=true;$('code').readOnly=true;$('selectionPath').inert=true;}
-  const switching=!!modeRequest&&modeRequest.timer!==null,modeLocked=!ready||busy||codeComposing||tableComposing||!!imageReading||switching;
-  for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){$(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);$(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode))}
-  const pageLocked=trusted||!ready||!pageState||busy||codeComposing||tableComposing||rangeColorComposing||!!imageReading;
-   $('pagePrev').disabled=pageLocked||pageState?.index===0;$('pageNext').disabled=pageLocked||pageState?.index===pageState?.count-1;
-   syncSlideList(pageLocked);
-   $('editState').textContent=busy?'変更を確認中…':draftDirty()?'未反映の入力があります。変更を反映してから保存してください。':'履歴：元に戻す '+h.undo+'件 / やり直す '+h.redo+'件';refreshTableControls();refreshLineControls();refreshInsertionControls();refreshSpaceControls();refreshDeleteControls();syncChrome();}
+ const panelDraft=tableDraft||boxDraft;
+ $('styleFields').disabled=rangeFormat
+  ? !rangeFormatAvailable()
+  : busy||!designableSelection()||!ready||codeDraft||panelDraft;
+ $('styleApply').disabled=$('styleClear').disabled=!designDraft||rangeColorComposing;
+
+ const codeLocked=busy||designDraft||panelDraft;
+ $('showCode').disabled=busy||!selected||codeDraft||designDraft||panelDraft;
+ $('showElementCode').disabled=$('showCode').disabled;
+ $('selectionPath').inert=busy;
+ $('code').readOnly=codeLocked;
+ $('codeApply').disabled=codeLocked||!codeDraft||codeComposing;
+ $('codeDiscard').disabled=busy||!codeDraft;
+ $('copyCode').disabled=busy||codeDraft||designDraft||panelDraft;
+ $('codeLive').disabled=panelDraft;
+
+ $('undo').disabled=busy||!historyState.undo;
+ $('redo').disabled=busy||!historyState.redo;
+ $('diff').disabled=busy;
+ $('open').disabled=busy;
+ $('safe').disabled=busy||codeComposing||tableComposing||rangeColorComposing;
+ $('trusted').disabled=$('safe').disabled;
+ if(editingBlocked()){
+  for(const id of ['styleApply','imageApply','codeApply','codeDiscard','codeLive','undo','redo'])$(id).disabled=true;
+  $('code').readOnly=true;
+  $('selectionPath').inert=true;
+ }
+
+ refreshPreviewControls(busy);
+ $('editState').textContent=busy
+  ? '変更を確認中…'
+  : draftDirty()
+   ? '未反映の入力があります。変更を反映してから保存してください。'
+   : '履歴：元に戻す '+historyState.undo+'件 / やり直す '+historyState.redo+'件';
+ refreshTableControls();
+ refreshLineControls();
+ refreshInsertionControls();
+ refreshSpaceControls();
+ refreshDeleteControls();
+ syncChrome();
+}
 function moveHistory(direction){
  if(editingBlocked()||pending||!discardDraftOK(true))return;
  const transition={};
@@ -8181,9 +8233,9 @@ const inspectorCommands={
  image:{applyId:'imageApply',clearId:'imageClear',label:'画像',dirty:imageDirty},
  space:{applyId:'spaceApply',clearId:'spaceClear',label:'サイズ',dirty:spaceDirty},
  textBox:{applyId:'textBoxApply',clearId:'textBoxClear',label:'配置・サイズ',dirty:textBoxDirty},
+ tableInput:{applyId:'tableApply',clearId:'tableClear',label:'セルの文章',dirty:tableInputDirty},
  tableSize:{applyId:'tableSizeApply',clearId:'tableSizeClear',label:'表のサイズ',dirty:tableSizeDirty},
- tableBorder:{applyId:'tableBorderApply',clearId:'tableBorderClear',label:'罫線',dirty:tableBorderDirty},
- tableInput:{applyId:'tableApply',clearId:'tableClear',label:'セルの文章',dirty:tableInputDirty}
+ tableBorder:{applyId:'tableBorderApply',clearId:'tableBorderClear',label:'罫線',dirty:tableBorderDirty}
 };
 function inspectorCommandTarget(){
  if(!selected&&!rangeFormat)return null;
@@ -8839,7 +8891,11 @@ function messageTone(t){if(/できません|中止|未対応|範囲外|超え|�
 for(const id of ['status','styleStatus','codeStatus','imageStatus','imageInsertStatus','tableStatus','tablePosition','lineStatus','spaceStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
 // Resize/image callbacks can update original disabled state independently.
 const inspectorCommandObserver=new MutationObserver(syncInspectorToolbar);
-for(const id of ['styleApply','styleClear','imageApply','imageClear','spaceApply','spaceClear','textBoxApply','textBoxClear','tableApply','tableClear','tableSizeApply','tableSizeClear','tableBorderApply','tableBorderClear','textDelete','imageDelete','spaceDelete','lineDelete','styleFields','imageFields','spaceFields','textBoxFields','tableFields']){
+for(const id of [
+ ...Object.values(inspectorCommands).flatMap(({applyId,clearId})=>[applyId,clearId]),
+ 'textDelete','imageDelete','spaceDelete','lineDelete',
+ 'styleFields','imageFields','spaceFields','textBoxFields','tableFields'
+]){
  inspectorCommandObserver.observe($(id),{attributes:true,attributeFilter:['disabled','readonly']});
 }
 new ResizeObserver(()=>{$('inspector').style.scrollPaddingTop=Math.ceil($('inspectorTop').getBoundingClientRect().height+8)+'px'}).observe($('inspectorTop'));
