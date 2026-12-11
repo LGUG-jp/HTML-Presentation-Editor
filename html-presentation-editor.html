@@ -8294,33 +8294,86 @@ function runInspectorCommand(button){
  if(original&&!original.matches(':disabled'))original.click();
 }
 for(const id of ['inspectorApply','inspectorClear','inspectorDelete'])$(id).onclick=()=>runInspectorCommand($(id));
-function syncChrome(){const b=document.body.dataset,set=(k,v)=>{if(v)b[k]='';else delete b[k]};
+function setBodyFlag(key,active){
+ if(active)document.body.dataset[key]='';
+ else delete document.body.dataset[key];
+}
+function runModeLabel(){
+ if(!trusted)return 'ページ編集';
+ if(modeRequest)return modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中';
+ return interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集（文章）';
+}
+function syncSelectionChrome(){
  const block=selected?.kind==='block',fragment=selected?.kind==='fragment';
- set('rangeFormat',!!rangeFormat);
+ setBodyFlag('rangeFormat',!!rangeFormat);
  $('rangeFormat').hidden=!rangeFormat;
- if(rangeFormat)for(const button of $('rangeFormat').querySelectorAll('[data-range-style]')){
-  button.disabled=rangeColorComposing;
-  button.setAttribute('aria-pressed',String(rangeFormat.appearance[button.dataset.rangeStyle]));
+ if(rangeFormat){
+  for(const button of $('rangeFormat').querySelectorAll('[data-range-style]')){
+   button.disabled=rangeColorComposing;
+   button.setAttribute('aria-pressed',String(rangeFormat.appearance[button.dataset.rangeStyle]));
+  }
  }
- set('selected',!!selected);set('sourceSelection',!!selected&&!textSelection());set('fragmentSelected',fragment);set('boxSelected',selected?.kind==='box');set('blockSelected',block);
- $('blockHint').hidden=!block;$('fragmentHint').hidden=!fragment||!!rangeFormat;
+ setBodyFlag('selected',!!selected);
+ setBodyFlag('sourceSelection',!!selected&&!textSelection());
+ setBodyFlag('fragmentSelected',fragment);
+ setBodyFlag('boxSelected',selected?.kind==='box');
+ setBodyFlag('blockSelected',block);
+ $('blockHint').hidden=!block;
+ $('fragmentHint').hidden=!fragment||!!rangeFormat;
  $('boxLayout').hidden=selected?.kind!=='box'||selected.pageBox;
- set('busy',!!pending);set('trusted',trusted);set('interactionBlocked',editingBlocked());
-  document.querySelector('.interactionChoice').hidden=!trusted;document.querySelector('.pageChoice').hidden=trusted||!pageState;$('pageNumber').textContent=pageState?(pageState.index+1)+' / '+pageState.count:'—';
-  $('runMode').textContent=!trusted?'ページ編集':modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集（文章）';set('diff',source!==saved);set('notice',!!$('notice').textContent);
- set('textBoxDirty',textBoxDirty());set('codeDirty',codeDirty());set('designDirty',designDirty());set('imageDirty',imageDirty());$('imagePanel').hidden=selected?.kind!=='image';
- set('tableDirty',tableDirty());set('tableSizeDirty',tableSizeDirty());
- $('safe').setAttribute('aria-pressed',String(!trusted));$('trusted').setAttribute('aria-pressed',String(trusted));
-  $('selKindText').textContent=selected?selectionLabel(selected)+'（'+selected.tag+'）':'未選択';
-  $('inspectorHeading').textContent=inspectorTitle();
-  $('inspectorPending').hidden=!(textBoxDirty()||designDirty()||tableDirty());
-  $('showElementCode').hidden=!selected||textSelection();$('showCode').hidden=!textSelection();
-  syncGuide();$('imageFileName').textContent=$('imageFile').files?.[0]?.name||'未選択';endAutoFitOnEdit();
-  $('stylePanelLabel').hidden=selected?.kind==='box'&&!rangeFormat;
-  $('stylePanelLabel').textContent=rangeFormat?'選択文字の書式':'文字書式';
-  $('styleActLabel').textContent='未反映：'+(selected?.kind==='box'&&!rangeFormat?'設定':$('stylePanelLabel').textContent);
-  set('tableInputDirty',tableInputDirty());set('tableBorderDirty',!!selected?.table&&tableBorderDirty());
- syncSwatch('fontColor');syncSwatch('bgColor');syncSwatch('rangeBgColor');syncCurrent();syncBorder();syncHighlight();syncResize();syncPanelScroll();syncInspectorDisclosures();syncLayout();syncInspectorToolbar()}
+}
+function syncRunModeChrome(){
+ setBodyFlag('busy',!!pending);
+ setBodyFlag('trusted',trusted);
+ setBodyFlag('interactionBlocked',editingBlocked());
+ document.querySelector('.interactionChoice').hidden=!trusted;
+ document.querySelector('.pageChoice').hidden=trusted||!pageState;
+ $('pageNumber').textContent=pageState?(pageState.index+1)+' / '+pageState.count:'—';
+ $('runMode').textContent=runModeLabel();
+ setBodyFlag('diff',source!==saved);
+ setBodyFlag('notice',!!$('notice').textContent);
+}
+function syncDirtyChrome(){
+ setBodyFlag('textBoxDirty',textBoxDirty());
+ setBodyFlag('codeDirty',codeDirty());
+ setBodyFlag('designDirty',designDirty());
+ setBodyFlag('imageDirty',imageDirty());
+ $('imagePanel').hidden=selected?.kind!=='image';
+ setBodyFlag('tableDirty',tableDirty());
+ setBodyFlag('tableSizeDirty',tableSizeDirty());
+ $('safe').setAttribute('aria-pressed',String(!trusted));
+ $('trusted').setAttribute('aria-pressed',String(trusted));
+ $('selKindText').textContent=selected?selectionLabel(selected)+'（'+selected.tag+'）':'未選択';
+ $('inspectorHeading').textContent=inspectorTitle();
+ $('inspectorPending').hidden=!(textBoxDirty()||designDirty()||tableDirty());
+ $('showElementCode').hidden=!selected||textSelection();
+ $('showCode').hidden=!textSelection();
+ syncGuide();
+ $('imageFileName').textContent=$('imageFile').files?.[0]?.name||'未選択';
+ endAutoFitOnEdit();
+ const boxOnly=selected?.kind==='box'&&!rangeFormat;
+ $('stylePanelLabel').hidden=boxOnly;
+ $('stylePanelLabel').textContent=rangeFormat?'選択文字の書式':'文字書式';
+ $('styleActLabel').textContent='未反映：'+(boxOnly?'設定':$('stylePanelLabel').textContent);
+ setBodyFlag('tableInputDirty',tableInputDirty());
+ setBodyFlag('tableBorderDirty',!!selected?.table&&tableBorderDirty());
+}
+function syncChrome(){
+ syncSelectionChrome();
+ syncRunModeChrome();
+ syncDirtyChrome();
+ syncSwatch('fontColor');
+ syncSwatch('bgColor');
+ syncSwatch('rangeBgColor');
+ syncCurrent();
+ syncBorder();
+ syncHighlight();
+ syncResize();
+ syncPanelScroll();
+ syncInspectorDisclosures();
+ syncLayout();
+ syncInspectorToolbar();
+}
 // A new selection starts at the top of the panel, so the first card is always in view.
 let panelSelection='';
 function syncPanelScroll(){const k=selected?session+'|'+selected.id+'|'+selected.kind+'|'+(selected.node??''):'';if(k===panelSelection)return;panelSelection=k;document.querySelector('aside').scrollTop=0;
@@ -8341,22 +8394,36 @@ function inspectorTitle(){
 }
 // Guidance shown in place of the cards while nothing is selected. Text only; it never changes the document.
 let emptyNote='';
-function syncGuide(){const sample=original===fixture,set=(k,v)=>{if(v)document.body.dataset[k]='';else delete document.body.dataset[k]};
- const note=!selected&&emptyNote;set('emptyNote',note);
+function syncGuide(){
+ const sample=original===fixture;
+ const note=!selected&&emptyNote;
+ setBodyFlag('emptyNote',note);
  $('sampleBadge').hidden=!sample;
  $('emptyTitle').textContent=note?'この部分は直接編集できません':sample?'サンプル資料を表示しています':'プレビューで直したい文字・画像・表をクリック';
- $('emptyReason').textContent=note?emptyNote:sample?'スライド一覧から練習したいページを選んで、プレビューで文章や画像を編集してみましょう。':'';$('emptyReason').hidden=!$('emptyReason').textContent;
- $('emptyOpen').hidden=$('emptyPaste').hidden=!sample||!!note;$('emptyOpen').disabled=$('open').disabled;$('emptyPaste').disabled=$('paste').disabled;
- $('emptyOpenCode').hidden=!note;$('emptyStopJs').hidden=!note||!trusted;$('emptyStopJs').disabled=$('safe').disabled;
-  if(editingBlocked()){$('emptyTitle').textContent=pageRequest?'ページを確認中':modeRequest?'操作モードを切替中':'資料操作中';$('emptyReason').textContent=pageRequest?'表示の切替が完了するまで編集できません。':modeRequest?(modeRequest.timer===null?'再試行するかJSを停止してください。':'操作モードの応答を確認しています。'):'編集するには［編集］へ切り替えてください。';$('emptyReason').hidden=false;$('emptyOpen').hidden=$('emptyPaste').hidden=$('emptyOpenCode').hidden=$('emptyStopJs').hidden=true;}}
+ $('emptyReason').textContent=note?emptyNote:sample?'スライド一覧から練習したいページを選んで、プレビューで文章や画像を編集してみましょう。':'';
+ $('emptyReason').hidden=!$('emptyReason').textContent;
+ $('emptyOpen').hidden=$('emptyPaste').hidden=!sample||!!note;
+ $('emptyOpen').disabled=$('open').disabled;
+ $('emptyPaste').disabled=$('paste').disabled;
+ $('emptyOpenCode').hidden=!note;
+ $('emptyStopJs').hidden=!note||!trusted;
+ $('emptyStopJs').disabled=$('safe').disabled;
+ if(editingBlocked()){
+  $('emptyTitle').textContent=pageRequest?'ページを確認中':modeRequest?'操作モードを切替中':'資料操作中';
+  $('emptyReason').textContent=pageRequest?'表示の切替が完了するまで編集できません。':modeRequest?(modeRequest.timer===null?'再試行するかJSを停止してください。':'操作モードの応答を確認しています。'):'編集するには［編集］へ切り替えてください。';
+  $('emptyReason').hidden=false;
+  $('emptyOpen').hidden=$('emptyPaste').hidden=$('emptyOpenCode').hidden=$('emptyStopJs').hidden=true;
+ }
+}
 $('emptyOpen').onclick=()=>$('open').click();$('emptyPaste').onclick=()=>$('paste').click();$('emptyStopJs').onclick=()=>$('safe').click();
 $('emptyOpenCode').onclick=()=>{$('codePanel').open=true;$('code').focus()};
 $('imagePick').onclick=()=>$('imageFile').click();
 // Display state for the panel, code drawer and menu.
 function panelLayoutLocked(){return !!pending||!!pageRequest||codeComposing||tableComposing||rangeColorComposing}
-function syncLayout(){const b=document.body.dataset,open=!('panelClosed' in b);
+function syncLayout(){
+ const open=!('panelClosed' in document.body.dataset);
  const dirty=designDirty()||imageDirty()||tableDirty()||tableSizeDirty()||textBoxDirty();
- if(dirty)b.anyDirty='';else delete b.anyDirty;
+ setBodyFlag('anyDirty',dirty);
  $('inspectorFoldRail').hidden=open;
  const toggle=$('panelToggle'),tab=$('panelTab'),locked=panelLayoutLocked();
  toggle.setAttribute('aria-pressed',String(open));toggle.setAttribute('aria-expanded',String(open));
@@ -8374,12 +8441,12 @@ function setPanel(open,focus){
  autoFit=null;
  const inspector=$('inspector');
  if(open){
-  delete document.body.dataset.panelClosed;
+  setBodyFlag('panelClosed',false);
   if(foldedPanelScroll)inspector.scrollTop=foldedPanelScroll.key===panelSelection&&foldedPanelScroll.session===session?foldedPanelScroll.top:0;
   foldedPanelScroll=null;
  }else{
   foldedPanelScroll={key:panelSelection,session,top:inspector.scrollTop};
-  document.body.dataset.panelClosed='';
+  setBodyFlag('panelClosed',true);
  }
  syncLayout();
  if(focus)$(focus).focus({preventScroll:true});
@@ -8389,22 +8456,22 @@ $('panelClose').onclick=()=>setPanel(false,'panelTab');
 $('panelTab').onclick=()=>setPanel(true,'panelClose');
 $('codeToggle').onclick=()=>{$('codePanel').open=!$('codePanel').open};
 $('codePanel').addEventListener('toggle',syncLayout);
+function positionInsertOptions(trigger,menu){
+ const {left,top,bottom}=trigger.getBoundingClientRect();
+ const {clientWidth,clientHeight}=document.documentElement;
+ const menuWidth=Math.min(210,clientWidth-16);
+ const below=clientHeight-bottom-12,above=top-12;
+ const openAbove=menu.scrollHeight+menu.offsetHeight-menu.clientHeight>below&&above>below;
+ menu.style.left=Math.max(8,Math.min(left,clientWidth-menuWidth-8))+'px';
+ menu.style.top=openAbove?'auto':bottom+4+'px';
+ menu.style.bottom=openAbove?clientHeight-top+4+'px':'auto';
+ menu.style.maxHeight=Math.max(0,openAbove?above:below)+'px';
+}
 for(const type of ['Text','Image']){
  const trigger=$('add'+type+'MenuButton'),menu=$('add'+type+'Options');
- function positionInsertOptions(){
-  const {left,top,bottom}=trigger.getBoundingClientRect();
-  const {clientWidth,clientHeight}=document.documentElement;
-  const menuWidth=Math.min(210,clientWidth-16);
-  const below=clientHeight-bottom-12,above=top-12;
-  const openAbove=menu.scrollHeight+menu.offsetHeight-menu.clientHeight>below&&above>below;
-  menu.style.left=Math.max(8,Math.min(left,clientWidth-menuWidth-8))+'px';
-  menu.style.top=openAbove?'auto':bottom+4+'px';
-  menu.style.bottom=openAbove?clientHeight-top+4+'px':'auto';
-  menu.style.maxHeight=Math.max(0,openAbove?above:below)+'px';
- }
- menu.addEventListener('toggle',e=>{if(e.newState==='open')positionInsertOptions()});
+ menu.addEventListener('toggle',e=>{if(e.newState==='open')positionInsertOptions(trigger,menu)});
  menu.addEventListener('click',e=>{if(e.target.closest('button'))menu.hidePopover()},true);
- addEventListener('resize',()=>{if(menu.matches(':popover-open'))positionInsertOptions()});
+ addEventListener('resize',()=>{if(menu.matches(':popover-open'))positionInsertOptions(trigger,menu)});
 }
 const moreButton=$('moreButton'),moreMenu=$('moreMenu');let morePress=false;
 // Keeps the menu inside the window: shifts it left when the button sits near the right edge (narrow layouts).
@@ -8425,38 +8492,53 @@ document.addEventListener('paste',e=>{
  e.preventDefault();
  pasteImage(file);
 });
+const isImeKeyEvent=e=>e.isComposing||e.keyCode===229;
+const hasModifierKey=e=>e.ctrlKey||e.metaKey||e.altKey||e.shiftKey;
+const isEditableControl=target=>!!target?.closest?.('input,textarea,select,[contenteditable]');
 // Keep the Delete shortcut local to each document. The sandbox relays only
 // a genuine key event on its highlighted selection.
 document.addEventListener('keydown',e=>{
- if(!hasDocument){if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!document.querySelector('dialog[open]'))e.preventDefault();return}
+ if(!hasDocument){
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!document.querySelector('dialog[open]'))e.preventDefault();
+  return;
+ }
  if(referencePreview){
   const action=referenceShortcut(e,!trusted&&!!pageState);
   if(action&&action!=='close')e.preventDefault();
-  handleReferenceShortcut(action);return;
+  handleReferenceShortcut(action);
+  return;
  }
  if(e.isTrusted&&e.key==='Escape'&&imagePlacement&&!document.querySelector('dialog[open],.insertOptions:popover-open')){
-  e.preventDefault();endImagePlacement(imagePlacement.label+'の範囲指定を取り消しました。');return;
+  e.preventDefault();
+  endImagePlacement(imagePlacement.label+'の範囲指定を取り消しました。');
+  return;
  }
  // The stage retains focus after direct editing so Ctrl+Z/Y stays on the host.
  // Enter explicitly returns to the preview only to request the current text node.
- if(e.isTrusted&&e.key==='Enter'&&!e.repeat&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&
-  [document.body,$('stage'),$('inspectorHeading')].includes(e.target)&&(textSelection()||emptyCellSelection())&&!directEdit&&!document.querySelector('dialog[open],.insertOptions:popover-open')&&$('selectionPath').hidden){
+ if(e.isTrusted&&e.key==='Enter'&&!e.repeat&&!isImeKeyEvent(e)&&!hasModifierKey(e)&&
+  [document.body,$('stage'),$('inspectorHeading')].includes(e.target)&&(textSelection()||emptyCellSelection())&&
+  !directEdit&&!document.querySelector('dialog[open],.insertOptions:popover-open')&&$('selectionPath').hidden){
   e.preventDefault();
   if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
   frame.focus({preventScroll:true});
   frame.contentWindow.postMessage({key:session,kind:'direct-text-start',id:selected.id,node:selected.node,revision:trusted?interactionRevision:pageRevision},'*');
   return;
  }
- if(e.isTrusted&&e.key==='Delete'&&!e.repeat&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&
-  !e.target.closest?.('input,textarea,select,[contenteditable]')&&deleteSelectedObject()){
-  e.preventDefault();return;
+ if(e.isTrusted&&e.key==='Delete'&&!e.repeat&&!isImeKeyEvent(e)&&!hasModifierKey(e)&&
+  !isEditableControl(e.target)&&deleteSelectedObject()){
+  e.preventDefault();
+  return;
  }
- if(!e.isTrusted||e.isComposing||e.keyCode===229||!(e.ctrlKey||e.metaKey)||e.altKey)return;
+ if(!e.isTrusted||isImeKeyEvent(e)||!(e.ctrlKey||e.metaKey)||e.altKey)return;
  const key=e.key.toLowerCase(),dialogOpen=!!document.querySelector('dialog[open]');
  if(key==='s'&&!e.shiftKey){e.preventDefault();if(!dialogOpen||directEdit)saveDocument();return}
  const undo=key==='z'&&!e.shiftKey,redo=key==='y'&&!e.shiftKey||key==='z'&&e.shiftKey;
- if(!undo&&!redo||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
- e.preventDefault();if(pending||dialogOpen)return;const b=$(undo?'undo':'redo');if(!b.disabled)b.click()});
+ if(!undo&&!redo||isEditableControl(e.target))return;
+ e.preventDefault();
+ if(pending||dialogOpen)return;
+ const b=$(undo?'undo':'redo');
+ if(!b.disabled)b.click();
+});
 // A draft stays reachable in its own group, including incomplete number input.
 const inspectorDisclosures={
  tableBorderPanel:tableBorderDirty,
