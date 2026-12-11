@@ -973,7 +973,7 @@ SOFTWARE.
 'use strict';
 const $=id=>document.getElementById(id), frame=$('preview');
 function createToken(separator='-'){return crypto.getRandomValues(new Uint32Array(4)).join(separator)}
-function postToPreview(message,key=session){frame.contentWindow.postMessage({key,...message},'*')}
+function postToPreview(message,key=session){frame.contentWindow.postMessage({...message,key},'*')}
 const fixture=`<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><title>HTMLエディター｜体験型ヘルプ</title>
 <style>
@@ -1148,7 +1148,7 @@ function syncCode(force=false){
 }
 function scheduleCode(){
  cancelCode();
- if(codeApplyBlocked()||pasteDialog.open||$('helpDialog').open||!$('codeLive').checked)return;
+ if(pasteDialog.open||$('helpDialog').open||!$('codeLive').checked||codeApplyBlocked())return;
  const base=source,group=codeGroup??nextGroup();
  codeTimer=setTimeout(()=>{
   codeTimer=null;
