@@ -2384,7 +2384,10 @@ function patchSource(s,index,old,value){
  function tableSizeDraft(){return tableSizeFields.flatMap(([id])=>[$(id).value,$(id).validity.badInput])}
  function clearTableSize(){for(const [id] of tableSizeFields){$(id).value='';$(id).removeAttribute('aria-invalid')}}
  function tableSizeScope(){return !trusted&&selected?.kind==='table'&&selected.tag==='table'&&selected.table&&!selected.table.error}
- function tableSizeBlocked(){return !tableSizeScope()||!ready||!!pending||rendered!==source||codeDirty()||designDirty()||tableBorderDirty()||$('tableValue').value!==''||codeComposing||tableComposing}
+ function tableSizeBlocked(){
+  return !tableSizeScope()||!ready||!!pending||rendered!==source||
+   codeDirty()||designDirty()||tableBorderDirty()||$('tableValue').value!==''||codeComposing||tableComposing;
+ }
  function validTableDimensions(v){
   return !!v&&['width','height','outerWidth','outerHeight'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&v[k]>=0&&v[k]<1e7)&&
    typeof v.visualMismatch==='boolean'&&typeof v.transformed==='boolean';
@@ -2779,85 +2782,83 @@ function patchSource(s,index,old,value){
   if(error==='viewport')return 'プレビューの寸法を確認できないため'+change.label+'の挿入を中止しました。';
   return '挿入位置の寸法や'+change.label+'の収まりを確認できないため中止しました。';
  }
+ function handleTableChecked(change,d){
+  if(typeof d.markup!=='string'||d.markup!==change.expected||source!==change.before||selected!==change.target){
+   rejectTableChange('表示中の'+(change.index==='body'?'資料':'表')+'と元ソースが一致しないため中止しました。');return;
+  }
+  clearTimeout(change.timer);
+  change.phase='render';
+  change.position=validScrollSnapshot(d.position)?d.position:previewScroll;
+  change.timer=setTimeout(()=>rejectTableChange('変更後のプレビューを確認できないため中止しました。'),2500);
+  try{
+   if(change.deletion?.object){
+    if(d.deleteError)throw Error(d.deleteError);
+    Object.assign(change,patchObjectDeletion(change.before,change.target,change.deletion,d.space));
+   }
+   if(change.deletion&&!change.insertion){
+    const {parentPath,elementIndex}=change.deletion;
+    change.removedElement={parentPath,elementIndex};
+   }
+   const message=tableChangeReadyMessage(change);
+   if(change.insertion&&!change.deletion)$(change.statusId).textContent='スライド内に'+change.label+'が収まるか確認しています。';
+   change.expected=startPreview(change.next,message,
+    remapDeletionScroll(tableScrollPosition(change.position,change.path),change.removedElement),change.index);
+   if(change.deletion){
+    frame.dataset.insertFit='deletion-base';
+    layoutZoom();
+   }else if(change.insertion){
+    frame.dataset.insertFit=change.insertion.placement?'placement-base':change.insertion.kind==='image'?'size':'paragraph-base';
+    layoutZoom();
+   }
+  }catch(err){rejectTableChange(err.message)}
+ }
+ function handleTableReady(change,d){
+  if(!matchesTableChange(d.table,change))return;
+  if(change.deletion){requestDeletionFit(change,'deletion-base');return}
+  if(change.insertion){requestInsertionFit(change,frame.dataset.insertFit);return}
+  commitTablePreview(d,change);
+ }
+ function handleDeletionFit(change,d){
+  if(d.error||frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
+   rejectTableChange(d.error==='limit'?'配置の照合対象が多いため、変更を中止しました。':
+    '他の要素の配置や表示を確認できないため、変更を中止しました。');return;
+  }
+  if(!matchesTableChange(d.markup,change))return;
+  if(d.phase==='deletion-base'&&zoom!==1)requestDeletionFit(change,'deletion-current');
+  else commitTablePreview(d,change);
+ }
+ function handleInsertionFit(change,d){
+  if(d.error){rejectTableChange(insertionFitErrorMessage(change,d.error));return}
+  if(frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
+   rejectTableChange('プレビューの寸法が変わったため'+change.label+'の挿入を中止しました。');return;
+  }
+  if(d.phase==='size'){
+   if(!Number.isSafeInteger(d.width)||d.width<1||d.width>1e7){
+    rejectTableChange('画像の挿入寸法を確認できないため中止しました。');return;
+   }
+   try{
+    const at=change.insertion.widthStart;
+    change.next=change.next.slice(0,at)+d.width+change.next.slice(at+1);
+    checkHtmlSize(change.next,editSizeError);
+    change.expected=previewModel(change.next,attr).doc.body.outerHTML;
+    requestInsertionFit(change,'verify');
+   }catch(err){rejectTableChange(err.message)}
+   return;
+  }
+  // Like image insertion, paragraph insertion must preserve the slide at
+  // 100% as well as in the current zoomed viewport (media queries may differ).
+  if(d.phase==='paragraph-base'||d.phase==='placement-base'){
+   if(matchesTableChange(d.markup,change))requestInsertionFit(change,d.phase==='placement-base'?'placement':'paragraph');
+   return;
+  }
+  if(matchesTableChange(d.markup,change))commitTablePreview(d,change);
+ }
  function handleTablePreview(d){
   const change=pending;
-  if(change.phase==='check'&&d.kind==='table-checked'&&d.seq===change.seq){
-   if(typeof d.markup!=='string'||d.markup!==change.expected||source!==change.before||selected!==change.target){
-    rejectTableChange('表示中の'+(change.index==='body'?'資料':'表')+'と元ソースが一致しないため中止しました。');return;
-   }
-   clearTimeout(change.timer);
-   change.phase='render';
-   change.position=validScrollSnapshot(d.position)?d.position:previewScroll;
-   change.timer=setTimeout(()=>rejectTableChange('変更後のプレビューを確認できないため中止しました。'),2500);
-   try{
-    if(change.deletion?.object){
-     if(d.deleteError)throw Error(d.deleteError);
-     Object.assign(change,patchObjectDeletion(change.before,change.target,change.deletion,d.space));
-    }
-    if(change.deletion&&!change.insertion){
-     const {parentPath,elementIndex}=change.deletion;
-     change.removedElement={parentPath,elementIndex};
-    }
-    const message=tableChangeReadyMessage(change);
-    if(change.insertion&&!change.deletion)$(change.statusId).textContent='スライド内に'+change.label+'が収まるか確認しています。';
-    change.expected=startPreview(change.next,message,
-     remapDeletionScroll(tableScrollPosition(change.position,change.path),change.removedElement),change.index);
-    if(change.deletion){
-     frame.dataset.insertFit='deletion-base';
-     layoutZoom();
-    }else if(change.insertion){
-     frame.dataset.insertFit=change.insertion.placement?'placement-base':change.insertion.kind==='image'?'size':'paragraph-base';
-     layoutZoom();
-    }
-   }catch(err){rejectTableChange(err.message)}
-  }else if(change.phase==='render'&&d.kind==='ready'){
-   if(!matchesTableChange(d.table,change))return;
-   if(change.deletion){
-    requestDeletionFit(change,'deletion-base');
-    return;
-   }
-   if(change.insertion){
-    requestInsertionFit(change,frame.dataset.insertFit);
-    return;
-   }
-   commitTablePreview(d,change);
-  }else if(change.phase==='render'&&change.deletion&&d.kind==='deletion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
-   if(d.error||frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
-    rejectTableChange(d.error==='limit'?'配置の照合対象が多いため、変更を中止しました。':
-     '他の要素の配置や表示を確認できないため、変更を中止しました。');return;
-   }
-   if(!matchesTableChange(d.markup,change))return;
-   if(d.phase==='deletion-base'&&zoom!==1)requestDeletionFit(change,'deletion-current');
-   else commitTablePreview(d,change);
-  }else if(change.phase==='render'&&change.insertion&&d.kind==='insertion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
-   if(d.error){
-    rejectTableChange(insertionFitErrorMessage(change,d.error));
-    return;
-   }
-   if(frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
-    rejectTableChange('プレビューの寸法が変わったため'+change.label+'の挿入を中止しました。');return;
-   }
-   if(d.phase==='size'){
-    if(!Number.isSafeInteger(d.width)||d.width<1||d.width>1e7){
-     rejectTableChange('画像の挿入寸法を確認できないため中止しました。');return;
-    }
-    try{
-     const at=change.insertion.widthStart;
-     change.next=change.next.slice(0,at)+d.width+change.next.slice(at+1);
-     checkHtmlSize(change.next,editSizeError);
-     change.expected=previewModel(change.next,attr).doc.body.outerHTML;
-     requestInsertionFit(change,'verify');
-    }catch(err){rejectTableChange(err.message)}
-    return;
-   }
-   // Like image insertion, paragraph insertion must preserve the slide at
-   // 100% as well as in the current zoomed viewport (media queries may differ).
-   if(d.phase==='paragraph-base'||d.phase==='placement-base'){
-    if(matchesTableChange(d.markup,change))requestInsertionFit(change,d.phase==='placement-base'?'placement':'paragraph');
-    return;
-   }
-   if(matchesTableChange(d.markup,change))commitTablePreview(d,change);
-  }
+  if(change.phase==='check'&&d.kind==='table-checked'&&d.seq===change.seq)handleTableChecked(change,d);
+  else if(change.phase==='render'&&d.kind==='ready')handleTableReady(change,d);
+  else if(change.phase==='render'&&change.deletion&&d.kind==='deletion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit)handleDeletionFit(change,d);
+  else if(change.phase==='render'&&change.insertion&&d.kind==='insertion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit)handleInsertionFit(change,d);
  }
  function requestDeletionFit(change,phase){
   frame.dataset.insertFit=phase;
@@ -3785,7 +3786,12 @@ let previewScroll=null;
 function validScrollSnapshot(v){
  const coord=n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=1e9;
  if(!v||!coord(v.x)||!coord(v.y)||!Array.isArray(v.items)||v.items.length>32)return false;
- return v.items.every(p=>p&&Array.isArray(p.path)&&p.path.length>0&&p.path.length<=64&&p.path.every(n=>Number.isInteger(n)&&n>=0&&n<1000000)&&typeof p.tag==='string'&&p.tag.length<=80&&typeof p.id==='string'&&p.id.length<=512&&coord(p.x)&&coord(p.y));
+ return v.items.every(p=>
+  p&&Array.isArray(p.path)&&p.path.length>0&&p.path.length<=64&&
+  p.path.every(n=>Number.isInteger(n)&&n>=0&&n<1000000)&&
+  typeof p.tag==='string'&&p.tag.length<=80&&
+  typeof p.id==='string'&&p.id.length<=512&&coord(p.x)&&coord(p.y)
+ );
 }
  function referenceShortcut(e,hasPages){
   if(!e.isTrusted||e.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return null;
@@ -6491,6 +6497,14 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){
   rangeFormat=null;rangeColorComposing=false;clearStyleDraft(rangeFieldIds);
   if(rangeSession===session)frame.contentWindow?.postMessage({key:session,kind:'range-clear',token},'*');
  }
+ function validFormatRangePayload(d){
+  const {appearance,token,fromOffset:from,toOffset:to,value:old}=d;
+  return Number.isSafeInteger(token)&&token>=1&&
+   ['text','fragment'].includes(d.selection)&&typeof old==='string'&&old.length<=MAX&&
+   Number.isInteger(from)&&Number.isInteger(to)&&from>=0&&to<=old.length&&from<to&&!!old.slice(from,to).trim()&&
+   !!appearance&&rangeValueProperties.every(property=>typeof appearance[property]==='string'&&appearance[property].length<=512)&&
+   [...Object.keys(rangeStyleValues),...Object.keys(rangeDecorationKinds)].every(property=>typeof appearance[property]==='boolean');
+ }
  function receiveFormatRange(d){
   if(trusted||d.revision!==pageRevision||!ready||editingBlocked())return;
   if(d.kind==='range-cleared'){
@@ -6510,11 +6524,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){
    return;
   }
   const {appearance,token,fromOffset:from,toOffset:to,value:old}=d;
-  if(!rangeFormatAvailable()||rangeColorComposing||!Number.isSafeInteger(token)||token<1||
-   !['text','fragment'].includes(d.selection)||typeof old!=='string'||old.length>MAX||
-   !Number.isInteger(from)||!Number.isInteger(to)||from<0||to>old.length||from>=to||!old.slice(from,to).trim()||
-   !appearance||!rangeValueProperties.every(property=>typeof appearance[property]==='string'&&appearance[property].length<=512)||
-   ![...Object.keys(rangeStyleValues),...Object.keys(rangeDecorationKinds)].every(property=>typeof appearance[property]==='boolean')){
+  if(!rangeFormatAvailable()||rangeColorComposing||!validFormatRangePayload(d)){
    postToPreview({kind:'range-clear',token});
    return;
   }
@@ -6592,8 +6602,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){
  function handlePreviewReady(){
   ready=true;$('status').textContent=readyMessage;
   syncReferenceMode();
-  if(referencePreview)fitReferencePage();
-  else restoreReferencePage();
+  syncReferencePage();
   refreshEditState();
   // Slide controls can change the stage grid in this same turn. Apply its
   // new dimensions before the next pointer event, not just on ResizeObserver.
@@ -7325,44 +7334,53 @@ function setInteractionMode(mode){
    preparePageRequest('ページを切替中…');
    postToPreview({kind:'show-page',seq,index,revision});
  }
+ function clearPageRequest(req){
+  clearTimeout(req.timer);
+  pageRequest=null;
+  frame.inert=false;
+  highlighted='';
+ }
+ function syncReferencePage(){
+  if(referencePreview)fitReferencePage();
+  else restoreReferencePage();
+ }
  function handlePageResponse(d){
-   const req=pageRequest;
-   if(!req||d.seq!==req.seq)return;
-   if(req.kind==='read'&&d.kind==='page-read'&&trusted){
-    const index=Number.isInteger(d.index)&&d.index>=0&&d.index<pagePlan?.count?d.index:null;
-    stopDocumentJS(index,index===null?'資料のJSを停止しました。現在ページを確認できないため初期表示に戻しました。':'');return;
-   }
-   if(trusted||d.kind!=='page-shown'||d.revision!==req.revision)return;
-   if(req.kind==='reference-return'){
-    clearTimeout(req.timer);pageRequest=null;frame.inert=false;highlighted='';
-    if(d.ok===true&&Number.isInteger(d.index)&&d.index>=0&&d.index<pageState.count){
-     if(d.index!==pageState.index){
-      pageState.index=d.index;
-      clearSelection('全画面で表示したページは編集画面で表示できないため、'+(d.index+1)+'ページ目に戻りました。');
-     }
-    }else{
-     pageState=null;
-     clearSelection('編集画面で表示できるページを確認できませんでした。');
+  const req=pageRequest;
+  if(!req||d.seq!==req.seq)return;
+  if(req.kind==='read'&&d.kind==='page-read'&&trusted){
+   const index=Number.isInteger(d.index)&&d.index>=0&&d.index<pagePlan?.count?d.index:null;
+   stopDocumentJS(index,index===null?'資料のJSを停止しました。現在ページを確認できないため初期表示に戻しました。':'');return;
+  }
+  if(trusted||d.kind!=='page-shown'||d.revision!==req.revision)return;
+  if(req.kind==='reference-return'){
+   clearPageRequest(req);
+   if(d.ok===true&&Number.isInteger(d.index)&&d.index>=0&&d.index<pageState.count){
+    if(d.index!==pageState.index){
+     pageState.index=d.index;
+     clearSelection('全画面で表示したページは編集画面で表示できないため、'+(d.index+1)+'ページ目に戻りました。');
     }
-    refresh();return;
+   }else{
+    pageState=null;
+    clearSelection('編集画面で表示できるページを確認できませんでした。');
    }
-   if(req.kind!=='show')return;
-   const shown=d.ok===true&&d.index===req.index;
-   // The iframe already restored its previous page on a verified rejection.
-   // Keep it loaded in fullscreen, where responsive CSS can change visibility.
-   const stayed=(referencePreview||referenceEntryPage!==null)&&d.ok===false&&d.index===pageState.index;
-   if(!shown&&!stayed){restorePageAfterFailure('ページを表示できないため、変更前のページを再表示しました。');return}
-   clearTimeout(req.timer);pageRequest=null;frame.inert=false;highlighted='';
-   if(stayed){
-    const message='この表示サイズではページを切り替えられませんでした。';
-    $('referenceNotice').textContent=$('status').textContent=message;
-    if(referencePreview)fitReferencePage();else restoreReferencePage();
-    refresh();return;
-   }
-   pageState.index=d.index;
-   if(referencePreview)fitReferencePage();
-   else restoreReferencePage();
-   $('status').textContent='ページを切り替えました。編集する要素をクリックしてください。';refresh();
+   refresh();return;
+  }
+  if(req.kind!=='show')return;
+  const shown=d.ok===true&&d.index===req.index;
+  // The iframe already restored its previous page on a verified rejection.
+  // Keep it loaded in fullscreen, where responsive CSS can change visibility.
+  const stayed=(referencePreview||referenceEntryPage!==null)&&d.ok===false&&d.index===pageState.index;
+  if(!shown&&!stayed){restorePageAfterFailure('ページを表示できないため、変更前のページを再表示しました。');return}
+  clearPageRequest(req);
+  if(stayed){
+   const message='この表示サイズではページを切り替えられませんでした。';
+   $('referenceNotice').textContent=$('status').textContent=message;
+   syncReferencePage();
+   refresh();return;
+  }
+  pageState.index=d.index;
+  syncReferencePage();
+  $('status').textContent='ページを切り替えました。編集する要素をクリックしてください。';refresh();
  }
  function restorePageAfterFailure(message){
   if(referencePreview)$('referenceNotice').textContent=message;
@@ -8803,6 +8821,20 @@ function hasModifierKey(e){return e.ctrlKey||e.metaKey||e.altKey||e.shiftKey}
 function isEditableControl(target){return !!target?.closest?.('input,textarea,select,[contenteditable]')}
 // Keep the Delete shortcut local to each document. The sandbox relays only
 // a genuine key event on its highlighted selection.
+function hasOpenOverlay(){
+ return !!document.querySelector('dialog[open],.insertOptions:popover-open');
+}
+function handleEditorShortcut(e){
+ if(!e.isTrusted||isImeKeyEvent(e)||!(e.ctrlKey||e.metaKey)||e.altKey)return;
+ const key=e.key.toLowerCase(),dialogOpen=hasOpenDialog();
+ if(key==='s'&&!e.shiftKey){e.preventDefault();if(!dialogOpen||directEdit)saveDocument();return}
+ const undo=key==='z'&&!e.shiftKey,redo=key==='y'&&!e.shiftKey||key==='z'&&e.shiftKey;
+ if(!undo&&!redo||isEditableControl(e.target))return;
+ e.preventDefault();
+ if(pending||dialogOpen)return;
+ const b=$(undo?'undo':'redo');
+ if(!b.disabled)b.click();
+}
 document.addEventListener('keydown',e=>{
  if(!hasDocument){
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!hasOpenDialog())e.preventDefault();
@@ -8814,7 +8846,7 @@ document.addEventListener('keydown',e=>{
   handleReferenceShortcut(action);
   return;
  }
- if(e.isTrusted&&e.key==='Escape'&&imagePlacement&&!document.querySelector('dialog[open],.insertOptions:popover-open')){
+ if(e.isTrusted&&e.key==='Escape'&&imagePlacement&&!hasOpenOverlay()){
   e.preventDefault();
   endImagePlacement(imagePlacement.label+'の範囲指定を取り消しました。');
   return;
@@ -8823,7 +8855,7 @@ document.addEventListener('keydown',e=>{
  // Enter explicitly returns to the preview only to request the current text node.
  if(e.isTrusted&&e.key==='Enter'&&!e.repeat&&!isImeKeyEvent(e)&&!hasModifierKey(e)&&
   [document.body,$('stage'),$('inspectorHeading')].includes(e.target)&&(textSelection()||emptyCellSelection())&&
-  !directEdit&&!document.querySelector('dialog[open],.insertOptions:popover-open')&&$('selectionPath').hidden){
+  !directEdit&&!hasOpenOverlay()&&$('selectionPath').hidden){
   e.preventDefault();
   if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
   frame.focus({preventScroll:true});
@@ -8835,15 +8867,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();
   return;
  }
- if(!e.isTrusted||isImeKeyEvent(e)||!(e.ctrlKey||e.metaKey)||e.altKey)return;
- const key=e.key.toLowerCase(),dialogOpen=hasOpenDialog();
- if(key==='s'&&!e.shiftKey){e.preventDefault();if(!dialogOpen||directEdit)saveDocument();return}
- const undo=key==='z'&&!e.shiftKey,redo=key==='y'&&!e.shiftKey||key==='z'&&e.shiftKey;
- if(!undo&&!redo||isEditableControl(e.target))return;
- e.preventDefault();
- if(pending||dialogOpen)return;
- const b=$(undo?'undo':'redo');
- if(!b.disabled)b.click();
+ handleEditorShortcut(e);
 });
 // A draft stays reachable in its own group, including incomplete number input.
 const inspectorDisclosures={
@@ -9292,7 +9316,15 @@ function autoFitMetrics(){endAutoFitOnEdit();if(!autoFit||!docMetrics||docMetric
 $('zoomLevel').onchange=e=>{autoFit=null;setZoom(Number(e.target.value))};
 $('zoomIn').onclick=()=>{autoFit=null;setZoom(zoomLevels.find(z=>z>zoom+0.001)??2)};
 $('zoomOut').onclick=()=>{autoFit=null;setZoom([...zoomLevels].reverse().find(z=>z<zoom-0.001)??0.25)};
-$('zoomFit').onclick=()=>{autoFit=null;if(!docMetrics||docMetrics.session!==session){$('status').textContent='資料の幅を確認中です。もう一度お試しください。';return}const {sw,cw}=docMetrics;setZoom(sw>cw+1?zoom*cw/sw:1)};
+$('zoomFit').onclick=()=>{
+ autoFit=null;
+ if(!docMetrics||docMetrics.session!==session){
+  $('status').textContent='資料の幅を確認中です。もう一度お試しください。';
+  return;
+ }
+ const {sw,cw}=docMetrics;
+ setZoom(sw>cw+1?zoom*cw/sw:1);
+};
 new ResizeObserver(()=>{if(referencePreview)fitReferencePage();else layoutZoom();positionDirectText()}).observe(stage);
 for(const type of ['pointerdown','pointerup','pointercancel','click','input','change','drop','keydown','scroll'])document.addEventListener(type,e=>{
   if(resizePermit?.textBox&&resizePermit.operation===null){
