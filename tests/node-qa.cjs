@@ -269,6 +269,39 @@ contract('N14 コード編集：改行コードがそろった資料で、入力
   for (const raw of ['\uFEFFa\r\nb\r\n', 'a\rb', 'a\r\nb\nc\r', 'x']) assert.equal(w.codeCandidate(raw, w.eval('normalizeText')(raw)), raw);
 });
 const H = body => '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"></head><body>' + body + '</body></html>';
+test('N21 出典リンクの保持と資料JSの隔離（#106）', async t => {
+  const raw = H('<p id="p">本文</p><a href="HTTPS://example.invalid/資料?a=1&amp;b=2#項目" target="_blank">出典</a>' +
+    '<a href="http://example.invalid/">参考</a><a href="#p">戻る</a><script>location.href="https://example.invalid/"</script>');
+  t.w.validateInput(raw);
+  t.w.acceptInput(raw, '出典.html');
+  const doc = t.w.document;
+  assert.ok(doc.getElementById('trusted').disabled);
+  const preview = new t.w.DOMParser().parseFromString(doc.getElementById('preview').srcdoc, 'text/html');
+  assert.equal(preview.querySelectorAll('a').length, 3);
+  assert.equal(preview.querySelectorAll('a[href],script:not([nonce])').length, 0);
+  const next = t.w.patchSource(raw, t.indexOf('p'), '本文', '修正後');
+  t.w.commitChange(next);
+  t.w.saveDocument();
+  const saved = await t.readBlob(t.downloads[0].blob);
+  assert.deepEqual(saved, Buffer.from(raw.replace('本文', '修正後')));
+  t.w.validateInput(saved.toString());
+  t.w.acceptInput(H('<a href="#p">戻る</a><p id="p">本文</p>'), 'local.html');
+  assert.equal(doc.getElementById('trusted').disabled, false);
+});
+contract('N22 外部リンクの例外を通常のHTMLアンカーに限定する（#106）', w => {
+  const url = 'https://example.invalid/';
+  w.validateInput(H('<a href="' + url + '">出典</a>'));
+  for (const href of ['//example.invalid', './doc', 'javascript:void(0)', 'data:text/html,test',
+    'h&#9;ttps://example.invalid', ' https://example.invalid', 'https:///example.invalid',
+    'https://user@example.invalid', 'https://example.invalid:99999', 'https://example.invalid\\x']) {
+    assert.throws(() => w.validateInput(H('<a href="' + href + '">x</a>')), /URL|data:/, href);
+  }
+  for (const tag of ['<svg><a href="URL">x</a></svg>', '<svg><a xlink:href="URL">x</a></svg>',
+    '<area href="URL">', '<a href="URL" ping="URL">x</a>', '<a href="URL" attributionsrc>x</a>',
+    '<img src="URL">', '<script src="URL"></script>', '<iframe src="URL"></iframe>']) {
+    assert.throws(() => w.validateInput(H(tag.replaceAll('URL', url))), /URL|特殊/, tag);
+  }
+});
 contract('N15 外部参照・危険な構文を含む資料を拒否する', w => {
   const rejects = [
     [H('<p style="background:url(./asset.png)">x</p>'), /外部・相対URL/],

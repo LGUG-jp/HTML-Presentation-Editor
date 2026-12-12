@@ -4971,6 +4971,42 @@ async function staticPage(page,index,count) {
 const pageCss='<style>.slide{display:none;min-height:320px;padding:16px}.slide.on{display:flex;flex-direction:column;gap:8px}@media print{.slide{display:block}}</style>';
 const staticDeck=(second,css=pageCss)=>html(css+'<main id="deck"><section class="slide"><p id="p1">1枚目</p></section><section class="slide">'+second+'</section><section class="slide"><p id="p3">3枚目</p></section></main>');
 
+test('190 出典リンクの編集・全画面・保存再読込で通信や遷移を起こさない（#106）',async page=>{
+  const opened=[], parentUrl=page.url();
+  page.context().on('page',p=>opened.push(p));
+  const raw=staticDeck('<p id="p2">本文</p><a id="ref" href="https://example.invalid/?a=1&amp;b=2" target="_blank" onclick="window.open(this.href)">出典</a>'+
+    '<a id="ref2" href="http://example.invalid/" target="_top">参考</a><a href="#p1">戻る</a>'+
+    '<script>location.href="https://example.invalid/"</script>');
+  await loadPayload(page,'links.html',raw);
+  await staticPage(page,1,3);
+  assert.equal(await field(page,'trusted').isDisabled(),true);
+  await click(page,'pageNext');await staticPage(page,2,3);
+  const check=async()=>{
+    const f=await frame(page);
+    assert.equal(f.url(),'about:srcdoc');
+    assert.equal(await f.locator('a[href],a[onclick],script:not([nonce])').count(),0);
+    await f.locator('#ref').click();
+    await f.locator('#ref2').click({button:'middle'});
+    await staticPage(page,2,3);
+    assert.equal(page.url(),parentUrl);
+    assert.equal(f.url(),'about:srcdoc');
+    assert.deepEqual(opened,[]);
+  };
+  await check();
+  await pick(page,'#p2','本文');await manualText(page,'編集後');
+  await click(page,'fullscreenOpen');await fullscreenState(page,true);
+  await staticPage(page,2,3);await check();
+  await click(page,'fullscreenExit');await fullscreenState(page,false);
+  await staticPage(page,2,3);
+  const saved=await download(page,'links_編集済.html');
+  assert.deepEqual(saved,Buffer.from(raw.replace('本文','編集後')));
+  await Promise.all([answer(page,true,/原本との差分/),loadPayload(page,'saved.html',saved)]);
+  await staticPage(page,1,3);
+  assert.equal(await source(page),saved.toString());
+  // Edge exposes its own download panel as a page after saving.
+  assert.deepEqual(opened.map(p=>p.url()).filter(url=>url!=='edge://downloads-hub/'),[]);
+});
+
 test('92 静的ページ認識・前次移動・CSSOMと非対応資料',async page=>{
   const raw=staticDeck('<p id="p2">2枚目</p>');
   await paste(page,raw);await staticPage(page,1,3);
