@@ -215,7 +215,7 @@ body:not([data-range-format]) [data-range-field]{display:none}
 #rangeFormat{margin:0 0 8px}
 #rangeFormat [aria-pressed="true"]{background:var(--accent-weak);border-color:var(--accent-line);color:var(--accent-strong)}
 body[data-box-selected] #textDesign{display:none}
-#imageFields,#tableFields,#styleFields{border:0;padding:0;margin:0;min-width:0}
+#imageFields,#tableFields,#styleFields,#textBoxFields{border:0;padding:0;margin:0;min-width:0}
 #tableRowActions,#tableColumnActions{flex-wrap:wrap;margin-block:6px 0}
 #tablePickerPanel .styleGrid,#borderControls .styleGrid,#tableBorderPanel .styleGrid{margin-top:6px}
 #inspectorPending:not([hidden]){display:inline-flex;white-space:nowrap}
@@ -403,7 +403,6 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
 summary.sub{display:flex;align-items:center;gap:6px;min-height:32px;cursor:pointer;list-style:none;font-size:12.5px;font-weight:700;color:var(--text-2)}
 summary.sub::-webkit-details-marker{display:none}
 summary.sub:hover{color:var(--text)}
-summary.sub .subHint{font-size:11px;font-weight:400;color:var(--muted)}
 #inspector details:not(.card,.textBoxLayout){border-top:1px solid var(--line);margin-top:8px}
 #textDesign .currentFont{display:flex;gap:8px;align-items:baseline}
 #textDesign .currentFont>.lab{flex:none}
@@ -565,11 +564,9 @@ body[data-unloaded] .brand h1{position:static;width:auto;height:auto;overflow:vi
 <symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
 <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.5"/></symbol>
-<symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-1.3-1.2-1.7-1.2-2.9 0-1 .8-1.8 1.9-1.8H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
 <symbol id="i-fsize" viewBox="0 0 24 24"><path d="M3 7V5h11v2M8.5 5v14M6.5 19h4M14 12v-1.5h7V12M17.5 10.5V19M16 19h3"/></symbol>
 <symbol id="i-fcolor" viewBox="0 0 24 24"><path d="M6.5 16 12 3l5.5 13M8.5 11.5h7"/><path d="M4 20.5h16" stroke-width="3"/></symbol>
 <symbol id="i-bg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8.5 16 12 7.5l3.5 8.5M9.7 13h4.6"/></symbol>
-<symbol id="i-align" viewBox="0 0 24 24"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></symbol>
 <symbol id="i-lh" viewBox="0 0 24 24"><path d="M11 6h9M11 12h9M11 18h9M5 4v16M3 6l2-2 2 2M3 18l2 2 2-2"/></symbol>
 <symbol id="i-opacity" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
 <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -832,7 +829,7 @@ SOFTWARE.
   <section id="textBoxPanel" class="card" aria-labelledby="textBoxHead" hidden>
     <details id="textBoxLayout" class="textBoxLayout">
      <summary class="sub" id="textBoxHead" title="ページ内の左・上の位置（余白を除く）と枠の外寸">配置・サイズ<svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
-     <fieldset id="textBoxFields" style="border:0;padding:0;margin:0;min-width:0" disabled>
+     <fieldset id="textBoxFields" disabled>
       <div class="styleGrid">
        <label class="fld"><span class="lab">横位置</span><span class="ctl"><input id="textBoxX" type="number" step="any" aria-label="横位置（px）"><span class="unit" aria-hidden="true">px</span></span></label>
        <label class="fld"><span class="lab">縦位置</span><span class="ctl"><input id="textBoxY" type="number" step="any" aria-label="縦位置（px）"><span class="unit" aria-hidden="true">px</span></span></label>
@@ -1064,6 +1061,8 @@ let hasDocument=false,source='', original='', name='', saved='', trusted=false, 
  let interactionMode='edit',interactionRevision=0,modeRequest=null;
  let pagePlan=null,pageState=null,pageWanted=null,pageRequest=null,pageRevision=0,pageDeleteFocus=null;
  let referencePreview=false;
+ function activePreviewRevision(){return trusted?interactionRevision:pageRevision}
+ function modeSwitching(){return !!modeRequest&&modeRequest.timer!==null}
  const editingBlocked=()=>referencePreview||pageRequest!==null||trusted&&(interactionMode!=='edit'||modeRequest!==null);
 // Editing history and source difference: independent of UI / preview.
 function makeHistory(maxEntries=20,maxBytes=8*1024*1024){
@@ -1120,7 +1119,13 @@ function diffRange(before,after){
  return {start,endA,endB}
 }
 const editHistory=makeHistory();
-function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null,codeReload=false){if(next===source)return false;checkHtmlSize(next,editSizeError);editHistory.commit(source,next,group,tablePath,pageReset,removedElement,deletedPage,codeReload);source=next;return true}
+function commitChange(next,group=null,tablePath=null,pageReset=false,removedElement=null,deletedPage=null,codeReload=false){
+ if(next===source)return false;
+ checkHtmlSize(next,editSizeError);
+ editHistory.commit(source,next,group,tablePath,pageReset,removedElement,deletedPage,codeReload);
+ source=next;
+ return true;
+}
 // UI drafts are separate from the committed source. Textarea normalizes CRLF/CR to LF.
 const normalizeText=v=>v.replace(/\r\n?/g,'\n');
 let codeTimer=null,codeComposing=false,tableComposing=false,codeGroup=null,groupCounter=0,lastCodeInput=0,codeBase=null;
@@ -1132,7 +1137,14 @@ function tableDirty(){return tableSizeDirty()||tableBorderDirty()||tableInputDir
 function otherDraftDirty(){return codeDirty()||designDirty()||tableDirty()||tableComposing}
 function draftDirty(){return otherDraftDirty()||textBoxDirty()}
 function cancelCode(){clearTimeout(codeTimer);codeTimer=null}
-function nextGroup(){const now=Date.now();if(codeGroup===null||now-lastCodeInput>1500)codeGroup='code-'+(++groupCounter);lastCodeInput=now;return codeGroup}
+function resetCodeSchedule(){cancelCode();codeGroup=null}
+function onInspectorDraftInput(){resetCodeSchedule();refreshEditState()}
+function nextGroup(){
+ const now=Date.now();
+ if(codeGroup===null||now-lastCodeInput>1500)codeGroup='code-'+(++groupCounter);
+ lastCodeInput=now;
+ return codeGroup;
+}
 function codeApplyBlocked(){
  return textBoxDirty()||editingBlocked()||designDirty()||pending||codeComposing||tableDirty()||tableComposing||!codeDirty();
 }
@@ -1156,13 +1168,28 @@ function scheduleCode(){
  },500);
 }
 // Convert a normalized textarea position back to the original raw string. Preserve unchanged bytes/line endings.
-function rawOffset(raw,offset){let i=0,n=0;while(i<raw.length&&n<offset){if(raw[i]==='\r'&&raw[i+1]==='\n')i++;i++;n++}return i}
-function codeCandidate(raw,edited){const normalized=normalizeText(raw);if(edited===normalized)return raw;const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)?'\r\n':raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';let insert=edited.slice(d.start,d.endB).replace(/\n/g,lineBreak),end=b;
+function rawOffset(raw,offset){
+ let i=0,n=0;
+ while(i<raw.length&&n<offset){if(raw[i]==='\r'&&raw[i+1]==='\n')i++;i++;n++}
+ return i;
+}
+function codeCandidate(raw,edited){
+ const normalized=normalizeText(raw);
+ if(edited===normalized)return raw;
+ const d=diffRange(normalized,edited),a=rawOffset(raw,d.start),b=rawOffset(raw,d.endA);
+ const lineBreak=raw.includes('\r\n')&&!/(^|[^\r])\n|\r(?!\n)/.test(raw)
+  ? '\r\n'
+  : raw.includes('\r')&&!/\n/.test(raw)?'\r':'\n';
+ let insert=edited.slice(d.start,d.endB).replace(/\n/g,lineBreak),end=b;
  // A lone CR right before the edit would join a following LF into one CRLF and drop a
  // line break (#92). Write that line break as CR instead; when nothing is inserted, the
  // following lone LF becomes CR. Bytes outside the edit are otherwise kept.
- if(raw[a-1]==='\r'){if(insert[0]==='\n')insert='\r'+insert.slice(1);else if(!insert&&raw[end]==='\n'){insert='\r';end++}}
- return raw.slice(0,a)+insert+raw.slice(end)}
+ if(raw[a-1]==='\r'){
+  if(insert[0]==='\n')insert='\r'+insert.slice(1);
+  else if(!insert&&raw[end]==='\n'){insert='\r';end++}
+ }
+ return raw.slice(0,a)+insert+raw.slice(end);
+}
 // Raw code edits may shift DOM paths. Reuse an indexed path only when its
 // identity is still supported by both documents (no generated preview IDs).
 function sameCodePath(before,after,path){
@@ -1302,8 +1329,7 @@ function imageReadInProgress(){return imageSaveBlocked()||!!(imagePlacement?.kin
 function discardImageReadOK(){return !imageReadInProgress()||confirm('処理中の画像を取り消しますか？')}
 function syncSaveButton(){$('save').disabled=!hasDocument||!!(pending||pageRequest||directEdit)||imageSaveBlocked();$('pdfSave').disabled=$('save').disabled||!!pdfJob}
 function refreshPreviewControls(busy){
- const switching=!!modeRequest&&modeRequest.timer!==null;
- const modeLocked=!ready||busy||codeComposing||tableComposing||!!imageReading||switching;
+ const modeLocked=!ready||busy||codeComposing||tableComposing||!!imageReading||modeSwitching();
  for(const [id,mode] of [['interactionEdit','edit'],['interactionOperate','operate']]){
   $(id).disabled=modeLocked||(!modeRequest&&interactionMode===mode);
   $(id).setAttribute('aria-pressed',String(!modeRequest&&interactionMode===mode));
@@ -1379,13 +1405,22 @@ function moveHistory(direction){
  render((direction==='undo'?'元に戻しました。':'やり直しました。')+' プレビューを再読み込みしました。',
   false,position,transition.deletedPage?.[direction]);
 }
-function showDiff(){if(pending)return;endImagePlacement();const d=diffRange(original,source),same=original===source;
- $('diffSummary').textContent=same?('原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')):'変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
+function showDiff(){
+ if(pending)return;
+ endImagePlacement();
+ const d=diffRange(original,source),same=original===source;
+ $('diffSummary').textContent=same
+  ? '原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')
+  : '変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
  for(const [id,v,end] of [['diffBefore',original,d.endA],['diffAfter',source,d.endB]]){
-  const el=$(id);el.replaceChildren();if(same){el.textContent='変更なし';continue}
+  const el=$(id);
+  el.replaceChildren();
+  if(same){el.textContent='変更なし';continue}
   const clipStart=Math.max(0,d.start-100),clipEnd=Math.min(v.length,end+100);
   el.append(document.createTextNode((clipStart?'…':'')+v.slice(clipStart,d.start)));
-  const m=document.createElement('mark');const changed=v.slice(d.start,end);m.textContent=changed.length>16000?changed.slice(0,8000)+'\n…（中間省略）…\n'+changed.slice(-8000):changed||'（空）';el.append(m,document.createTextNode(v.slice(end,clipEnd)+(clipEnd<v.length?'…':'')));
+  const m=document.createElement('mark'),changed=v.slice(d.start,end);
+  m.textContent=changed.length>16000?changed.slice(0,8000)+'\n…（中間省略）…\n'+changed.slice(-8000):changed||'（空）';
+  el.append(m,document.createTextNode(v.slice(end,clipEnd)+(clipEnd<v.length?'…':'')));
  }
  $('diffDialog').showModal();
 }
@@ -1733,8 +1768,11 @@ function selectionKind(el){
   if(!fragmentIndexes(base).includes(nodeIndex)||node?.nodeType!==3||node.data!==old)throw Error('元ソースに対応する文章の一部分ではありません。');
   return {doc,node,...locateTextRange(s,doc,index,nodeIndex,old)};
  }
- function patchFragment(s,index,nodeIndex,old,value){
+ function validatePatchTextValue(value){
   if(value.includes('\0')||!value.trim())throw Error('空の文章・NUL文字への変更は検証版では未対応です。');
+ }
+ function patchFragment(s,index,nodeIndex,old,value){
+  validatePatchTextValue(value);
   const {doc,node,start,end}=locateFragment(s,index,nodeIndex,old);
   const next=s.slice(0,start)+escapeText(value)+s.slice(end);
   checkHtmlSize(next,editSizeError);
@@ -1872,7 +1910,17 @@ function locate(s,index,old){
  if(!eligible(base)||base.textContent!==old)throw Error('元ソースに対応する単純な文章ではありません。');
  return {doc,base,...locateTextRange(s,doc,index,0,old)};
 }
-function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())throw Error('空の文章・NUL文字への変更は検証版では未対応です。');const {doc,base,start,end}=locate(s,index,old);const next=s.slice(0,start)+escapeText(value)+s.slice(end);checkHtmlSize(next,editSizeError);base.firstChild.data=value;const after=parse(next),target=all(after)[index];if(!target||target.textContent!==value||!doc.isEqualNode(after))throw Error('修正でHTML構造が変化するため中止しました。');return next}
+function patchSource(s,index,old,value){
+ validatePatchTextValue(value);
+ const {doc,base,start,end}=locate(s,index,old);
+ const next=s.slice(0,start)+escapeText(value)+s.slice(end);
+ checkHtmlSize(next,editSizeError);
+ base.firstChild.data=value;
+ const after=parse(next),target=all(after)[index];
+ if(!target||target.textContent!==value||!doc.isEqualNode(after))
+  throw Error('修正でHTML構造が変化するため中止しました。');
+ return next;
+}
 
  // Read a conservative start-tag candidate. DOMParser proves the correspondence below.
  function readStartTag(s,offset,base){
@@ -2170,8 +2218,11 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   $('tableBorderClear').disabled=!!pending||!dirty;
   $('tableBorderApply').disabled=blocked||!dirty;
  }
- function setTableBorders(actions){if(tableBorderBlocked())return;tableBorderIds.forEach((id,i)=>$(id).value=actions[i]||'');tableBorderChanged()}
- function tableBorderChanged(){cancelCode();codeGroup=null;refreshEditState()}
+ function setTableBorders(actions){
+  if(tableBorderBlocked())return;
+  tableBorderIds.forEach((id,i)=>{$(id).value=actions[i]||''});
+  onInspectorDraftInput();
+ }
  function tableBorderPlan(height,width,actions){
   if(!Number.isInteger(height)||height<1||!Number.isInteger(width)||width<1||!Array.isArray(actions)||actions.length!==6||actions.some(a=>!['','set','none'].includes(a)))throw Error('罫線の指定を確認してください。');
   return Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>[r===0?actions[0]:actions[4],c===width-1?actions[1]:actions[5],r===height-1?actions[2]:actions[4],c===0?actions[3]:actions[5]]));
@@ -2322,8 +2373,10 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
  function clearTableSize(){for(const [id] of tableSizeFields){$(id).value='';$(id).removeAttribute('aria-invalid')}}
  function tableSizeScope(){return !trusted&&selected?.kind==='table'&&selected.tag==='table'&&selected.table&&!selected.table.error}
  function tableSizeBlocked(){return !tableSizeScope()||!ready||!!pending||rendered!==source||codeDirty()||designDirty()||tableBorderDirty()||$('tableValue').value!==''||codeComposing||tableComposing}
- function validTableDimensions(v){return !!v&&['width','height','outerWidth','outerHeight'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&v[k]>=0&&v[k]<1e7)&&typeof v.visualMismatch==='boolean'&&typeof v.transformed==='boolean'}
- function fmtTableSize(n){return String(Math.round(n*100)/100)}
+ function validTableDimensions(v){
+  return !!v&&['width','height','outerWidth','outerHeight'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&v[k]>=0&&v[k]<1e7)&&
+   typeof v.visualMismatch==='boolean'&&typeof v.transformed==='boolean';
+ }
  function refreshTableSize(){
   const show=!!tableSizeScope(),blocked=tableSizeBlocked(),dirty=tableSizeDirty();
   $('tableSizePanel').hidden=!show;
@@ -2331,7 +2384,9 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   $('tableSizeApply').disabled=blocked||!dirty;
   $('tableSizeClear').disabled=!!pending||!dirty;
   const v=selected?.size;
-  $('tableSizeCurrent').textContent=show&&validTableDimensions(v)?'選択時のCSS計算値：'+fmtTableSize(v.width)+' × '+fmtTableSize(v.height)+' px ／ 表示外寸：'+fmtTableSize(v.outerWidth)+' × '+fmtTableSize(v.outerHeight)+' px'+(v.visualMismatch?'（CSSの変形・拡縮あり）':''):show?'寸法未確認':'';
+  $('tableSizeCurrent').textContent=show&&validTableDimensions(v)
+   ? '選択時のCSS計算値：'+trimNum(v.width)+' × '+trimNum(v.height)+' px ／ 表示外寸：'+trimNum(v.outerWidth)+' × '+trimNum(v.outerHeight)+' px'+(v.visualMismatch?'（CSSの変形・拡縮あり）':'')
+   : show?'寸法未確認':'';
  }
  function applyTableSize(){
   if(tableSizeBlocked()||!tableSizeDirty())return;
@@ -2363,7 +2418,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    beginTableChange({next:patch.next,path:null,index:target.index,sizePairs:pairs},target,false);
   }catch(err){$('tableStatus').textContent=err.message;refreshEditState()}
  }
- for(const [id] of tableSizeFields)$(id).addEventListener('input',()=>{cancelCode();codeGroup=null;$('tableStatus').textContent='';refreshEditState()});
+ for(const [id] of tableSizeFields)$(id).addEventListener('input',()=>{resetCodeSchedule();$('tableStatus').textContent='';refreshEditState()});
  $('tableSizeClear').onclick=()=>{clearTableSize();refreshEditState()};
  $('tableSizeApply').onclick=()=>{if(validFields($('tableSizePanel'),'tableStatus'))applyTableSize()};
  // A permit belongs to one selection and one preview. Retire it before any competing host action.
@@ -2670,6 +2725,37 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
   }
   refresh();
  }
+ function tableChangeReadyMessage(change){
+  if(change.deletion?.object)return change.label+'を削除しました。'+(change.insertion?'位置を維持する空白に置き換えました。':'');
+  if(change.deletion)return change.insertion?'空白のサイズを変更しました。':'空白を削除しました。';
+  if(change.insertion?.kind==='space'){
+   if(change.insertion.space.delete)return '空白を削除しました。';
+   return change.insertion.resize?'空白のサイズを変更しました。':'空白を挿入しました。右の［空白］でサイズを調整できます。';
+  }
+  if(change.insertion?.placement?.move)return change.label+'を移動しました。';
+  if(change.insertion?.placement?.textResize)return 'テキストボックスの位置・サイズを変更しました。';
+  if(placedTextInsertion(change.insertion))return 'テキストボックスを配置しました。右の［文章］で編集できます。';
+  if(change.insertion?.kind==='image')return '画像を挿入しました。右の［画像］でサイズを調整できます。';
+  if(change.insertion)return '段落を追加しました。右の［文章］で編集できます。';
+  if(change.borders)return '罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。';
+  return (change.sizePairs?'表のサイズ':change.label)+'を反映しました。プレビューを再読み込みしました。';
+ }
+ function insertionFitErrorMessage(change,error){
+  const action=change.insertion.placement?.textResize?'テキストボックスの変更':'移動';
+  if(error==='move-overlap')return 'ほかの内容と重なるため、'+action+'を中止しました。';
+  if(error==='move-pseudo')return '疑似要素の表示範囲を確認できないため、'+action+'を中止しました。';
+  if(change.insertion.placement?.move)return 'ページ内で周囲の表示や対象の寸法を保てないため、移動を中止しました。';
+  if(change.insertion.placement?.textResize)return '文章の収まりや周囲の配置を保てないため、テキストボックスの変更を中止しました。';
+  if(error==='placement-text')return 'テキストが枠に収まりません。文章を短くするか、広い枠を指定してください。';
+  if(error==='placement-hidden')return '資料のCSSにより'+change.label+'が表示されないため、挿入を中止しました。';
+  if(['placement','placement-root','placement-box'].includes(error)){
+   const suffix=error==='placement-root'?'（スライドの照合）':error==='placement-box'?'（配置枠の寸法・表示条件）':'';
+   return 'スライドや既存要素の配置を保ったまま'+change.label+(change.insertion.kind==='image'?'を挿入できません。':'を変更できません。')+suffix;
+  }
+  if(error==='space')return 'スライド内に'+change.label+'を挿入できる余白がありません。';
+  if(error==='viewport')return 'プレビューの寸法を確認できないため'+change.label+'の挿入を中止しました。';
+  return '挿入位置の寸法や'+change.label+'の収まりを確認できないため中止しました。';
+ }
  function handleTablePreview(d){
   const change=pending;
   if(change.phase==='check'&&d.kind==='table-checked'&&d.seq===change.seq){
@@ -2689,16 +2775,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
      const {parentPath,elementIndex}=change.deletion;
      change.removedElement={parentPath,elementIndex};
     }
-    const message=change.deletion?.object?change.label+'を削除しました。'+(change.insertion?'位置を維持する空白に置き換えました。':''):
-     change.deletion?(change.insertion?'空白のサイズを変更しました。':'空白を削除しました。'):
-     change.insertion?.kind==='space'?(change.insertion.space.delete?'空白を削除しました。':change.insertion.resize?'空白のサイズを変更しました。':'空白を挿入しました。右の［空白］でサイズを調整できます。'):
-     change.insertion?.placement?.move?change.label+'を移動しました。':
-      change.insertion?.placement?.textResize?'テキストボックスの位置・サイズを変更しました。':
-     placedTextInsertion(change.insertion)?'テキストボックスを配置しました。右の［文章］で編集できます。':
-     change.insertion?.kind==='image'?'画像を挿入しました。右の［画像］でサイズを調整できます。':
-     change.insertion?'段落を追加しました。右の［文章］で編集できます。':
-     change.borders?'罫線を反映しました。隣接セルや既存CSSにより表示が異なる場合があります。':
-     (change.sizePairs?'表のサイズ':change.label)+'を反映しました。プレビューを再読み込みしました。';
+    const message=tableChangeReadyMessage(change);
     if(change.insertion&&!change.deletion)$(change.statusId).textContent='スライド内に'+change.label+'が収まるか確認しています。';
     change.expected=startPreview(change.next,message,
      remapDeletionScroll(tableScrollPosition(change.position,change.path),change.removedElement),change.index);
@@ -2731,17 +2808,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
    else commitTablePreview(d,change);
   }else if(change.phase==='render'&&change.insertion&&d.kind==='insertion-fit'&&d.seq===change.seq&&d.phase===frame.dataset.insertFit){
    if(d.error){
-    rejectTableChange(d.error==='move-overlap'?'ほかの内容と重なるため、'+(change.insertion.placement?.textResize?'テキストボックスの変更':'移動')+'を中止しました。':
-     d.error==='move-pseudo'?'疑似要素の表示範囲を確認できないため、'+(change.insertion.placement?.textResize?'テキストボックスの変更':'移動')+'を中止しました。':
-     change.insertion.placement?.move?'ページ内で周囲の表示や対象の寸法を保てないため、移動を中止しました。':
-      change.insertion.placement?.textResize?'文章の収まりや周囲の配置を保てないため、テキストボックスの変更を中止しました。':
-     d.error==='placement-text'?'テキストが枠に収まりません。文章を短くするか、広い枠を指定してください。':
-     d.error==='placement-hidden'?'資料のCSSにより'+change.label+'が表示されないため、挿入を中止しました。':
-     ['placement','placement-root','placement-box'].includes(d.error)?'スライドや既存要素の配置を保ったまま'+change.label+(change.insertion.kind==='image'?'を挿入できません。':'を変更できません。')+
-      (d.error==='placement-root'?'（スライドの照合）':d.error==='placement-box'?'（配置枠の寸法・表示条件）':''):
-     d.error==='space'?'スライド内に'+change.label+'を挿入できる余白がありません。':
-     d.error==='viewport'?'プレビューの寸法を確認できないため'+change.label+'の挿入を中止しました。':
-      '挿入位置の寸法や'+change.label+'の収まりを確認できないため中止しました。');
+    rejectTableChange(insertionFitErrorMessage(change,d.error));
     return;
    }
    if(frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
@@ -2799,7 +2866,7 @@ function patchSource(s,index,old,value){if(value.includes('\0')||!value.trim())t
     rejectTableChange('変更後の表の寸法を確認できないため中止しました。');return;
    }
    const sizeMessage=change.sizePairs?(
-    '表のサイズを反映しました。CSS計算値：'+fmtTableSize(d.size.width)+' × '+fmtTableSize(d.size.height)+' px ／ 表示外寸：'+fmtTableSize(d.size.outerWidth)+' × '+fmtTableSize(d.size.outerHeight)+' px'+
+    '表のサイズを反映しました。CSS計算値：'+trimNum(d.size.width)+' × '+trimNum(d.size.height)+' px ／ 表示外寸：'+trimNum(d.size.outerWidth)+' × '+trimNum(d.size.outerHeight)+' px'+
     (change.sizePairs.some(([p,v])=>Math.abs(d.size[p]-parseFloat(v))>1/64)?'。既存CSSや表の内容により表示が指定と異なります。':'。')+(d.size.visualMismatch?' CSSの変形・拡縮により表示外寸がレイアウト寸法と異なります。':'')
    ):null;
    clearTimeout(change.timer);
@@ -3683,7 +3750,14 @@ function applyDesign(){
  }catch(err){$('styleStatus').textContent=err.message;refreshEditState()}
 }
 
-function warnings(doc){const out=[];if(doc.querySelector('script[src],link[href],iframe,object,embed,base,meta[http-equiv]'))out.push('外部参照・特殊な要素が含まれる可能性があります。');if(all(doc).some(e=>Array.from(e.attributes).some(a=>/^(src|srcset|poster|href|xlink:href)$/i.test(a.name)&&a.value&&!/^(data:|#)/i.test(a.value))))out.push('外部または相対URLはプレビューで制限されます。');return out.join('\n')}
+function warnings(doc){
+ const out=[];
+ if(doc.querySelector('script[src],link[href],iframe,object,embed,base,meta[http-equiv]'))
+  out.push('外部参照・特殊な要素が含まれる可能性があります。');
+ if(all(doc).some(e=>Array.from(e.attributes).some(a=>/^(src|srcset|poster|href|xlink:href)$/i.test(a.name)&&a.value&&!/^(data:|#)/i.test(a.value))))
+  out.push('外部または相対URLはプレビューで制限されます。');
+ return out.join('\n');
+}
 let previewScroll=null;
 function validScrollSnapshot(v){
  const coord=n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=1e9;
@@ -6214,35 +6288,47 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   sanitizePreview(doc,trusted);
   return {doc,elements,candidates,notice,pages};
  }
+ function prependCspMeta(doc,content){
+  const meta=doc.createElement('meta');
+  meta.httpEquiv='Content-Security-Policy';
+  meta.content=content;
+  doc.head.prepend(meta);
+ }
+ // A character reference can leave a CR in the parsed DOM. Keep it escaped
+ // so reparsing srcdoc preserves the node and attribute values used at verification.
+ function serializeSrcdocMarkup(markup){
+  return '<!doctype html>\n'+markup.replace(/\r/g,'&#13;');
+ }
+ function serializeSrcdoc(doc){
+  return serializeSrcdocMarkup(doc.documentElement.outerHTML);
+ }
  function startPreview(s,msg,position,tableIndex=null,pageIndex=null){
   cancelCellEditRequest();restoreFormatRange=null;
   if(referencePreview)referenceZoom=1;
   if(referencePreview||frame.hasAttribute('data-insert-fit')){delete frame.dataset.insertFit;layoutZoom()}
   endImagePlacement();
   cancelResize();
-   if(modeRequest)clearTimeout(modeRequest.timer);modeRequest=null;interactionMode='edit';interactionRevision=0;
-   if(pageRequest)clearTimeout(pageRequest.timer);pageRequest=null;pageRevision=0;frame.inert=false;
+  if(modeRequest)clearTimeout(modeRequest.timer);modeRequest=null;interactionMode='edit';interactionRevision=0;
+  if(pageRequest)clearTimeout(pageRequest.timer);pageRequest=null;pageRevision=0;frame.inert=false;
   const nextSession=Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');
   const nextAttribute='data-hpe-'+nextSession;
   const {doc,elements,candidates,notice,pages}=previewModel(s,nextAttribute);
-   const previousPage=pageState;pagePlan=pages;
-   pageWanted=!trusted&&pages?(pageIndex??(previousPage?.signature===pages.signature?previousPage.index:null)):null;
-   if(pageWanted===null)pageState=null;
+  const previousPage=pageState;pagePlan=pages;
+  pageWanted=!trusted&&pages?(pageIndex??(previousPage?.signature===pages.signature?previousPage.index:null)):null;
+  if(pageWanted===null)pageState=null;
   position=validScrollSnapshot(position)&&(!previousPage||pageWanted!==null)?position:null;
-   const tableMarkup=tableIndex===null?null:tableIndex==='body'?doc.body.outerHTML:elements[tableIndex].outerHTML;
+  const tableMarkup=tableIndex===null?null:tableIndex==='body'?doc.body.outerHTML:elements[tableIndex].outerHTML;
   session=nextSession;attr=nextAttribute;baseNotice=notice;ready=false;previewScroll=position;deferredSpaceCount=null;
   readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
-   if(!trusted&&previousPage&&pageWanted===null)readyMessage+=' ページ構造が変わったため初期表示に戻しました。';
-  const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content="default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  if(!trusted&&previousPage&&pageWanted===null)readyMessage+=' ページ構造が変わったため初期表示に戻しました。';
   const script=doc.createElement('script');script.setAttribute('nonce',session);
   script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+
    JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+','+
    JSON.stringify(trusted)+','+JSON.stringify(pages?{count:pages.count,initial:pages.initial,wanted:pageWanted}:null)+','+
    clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+','+makeRangeStyleRules.toString()+','+JSON.stringify(rangeFontStacks)+','+findStaticPageRule.toString()+');';
-  doc.head.prepend(script);doc.head.prepend(meta);
-  // A character reference can leave a CR in the parsed DOM. Keep it escaped
-  // so reparsing srcdoc preserves the node and attribute values used at verification.
-  const markup='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
+  doc.head.prepend(script);
+  prependCspMeta(doc,"default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
+  const markup=serializeSrcdoc(doc);
   // On the first load, the sandbox must have its real viewport before its
   // DOMContentLoaded handler checks visible slide rectangles and CSS rules.
   // Keep validation/model building above this transition so invalid input
@@ -6255,13 +6341,57 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   frame.srcdoc=markup;
   return tableMarkup;
  }
-function clearSelection(msg){clearTextBoxDraft();clearRangeFormat();selected=null;selStyle=null;setMoveStatus();renderSelectionPath();clearDesign();clearTableDraft();$('selected').textContent='未選択';if(msg)$('status').textContent=msg;refreshEditState()}
-function refresh(){syncCode(); $('source').textContent=source;$('fileName').textContent=name;$('mode').textContent=trusted?(modeRequest?(modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中'):'通常編集：資料のJS停止';$('notice').textContent=baseNotice;$('reset').disabled=!!pending||editingBlocked();$('paste').disabled=!!pending||!!pageRequest;refreshEditState();}
-function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDeleteFocus=null;emptyNote='';cancelCode();if(!keepCodeGroup){codeGroup=null;codeComposing=false}if(pending)clearTimeout(pending.timer);pending=null;startPreview(source,msg,position,null,pageIndex);clearSelection('プレビュー準備中');rendered=source;syncCode(true);refresh()}
+function clearSelection(msg){
+ clearTextBoxDraft();clearRangeFormat();
+ selected=null;selStyle=null;
+ setMoveStatus();renderSelectionPath();
+ clearDesign();clearTableDraft();
+ $('selected').textContent='未選択';
+ if(msg)$('status').textContent=msg;
+ refreshEditState();
+}
+function refresh(){
+ syncCode();
+ $('source').textContent=source;
+ $('fileName').textContent=name;
+ $('mode').textContent=trusted
+  ? (modeRequest?(modeSwitching()?'JS実行中・切替中':'JS実行中・切替応答なし'):interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集中')
+  : '通常編集：資料のJS停止';
+ $('notice').textContent=baseNotice;
+ $('reset').disabled=!!pending||editingBlocked();
+ $('paste').disabled=!!pending||!!pageRequest;
+ refreshEditState();
+}
+function render(msg,keepCodeGroup=false,position=null,pageIndex=null){
+ pageDeleteFocus=null;emptyNote='';
+ cancelCode();
+ if(!keepCodeGroup){codeGroup=null;codeComposing=false}
+ if(pending)clearTimeout(pending.timer);
+ pending=null;
+ startPreview(source,msg,position,null,pageIndex);
+ clearSelection('プレビュー準備中');
+ rendered=source;
+ syncCode(true);
+ refresh();
+}
+ function selectionStatusMessage(kind,el,isText){
+  if(isText)return '文章を選択しました。ダブルクリックまたはEnterで編集できます。';
+  switch(kind){
+   case 'block':return tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。';
+   case 'box':return (tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景］と［枠線］で見た目を変えられます。';
+   case 'table':return isCell(el)
+    ? '表のセルを選択しました。'+(emptyCellSelection()?'ダブルクリックまたはEnterで入力できます。':'')
+    : '表を選択しました。';
+   case 'image':return '画像を選択しました。右の［画像］で差し替えられます。';
+   case 'line':return '区切り線を選択しました。';
+   case 'space':return '空白を選択しました。ハンドルまたは右の欄でサイズを調整できます。';
+   default:return '選択しました。';
+  }
+ }
  function acceptSelection(d,committedChange=false){
-  if(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision))return;
-   if(typeof d.id!=='string'||!/^\d{1,7}$/.test(d.id)||
-    d.selection==='block'&&!committedChange&&(typeof d.from!=='string'||d.tableChild===true))return;
+  if(editingBlocked()||d.revision!==activePreviewRevision())return;
+  if(typeof d.id!=='string'||!/^\d{1,7}$/.test(d.id)||
+   d.selection==='block'&&!committedChange&&(typeof d.from!=='string'||d.tableChild===true))return;
   if(d.from!==undefined){
    if(!selected||selected.id!==d.from)return;
    const allowed=d.tableChild===true?selected.tag==='table'&&selected.table?.cells?.some(row=>row.includes(d.id)):selected.parents.some(p=>p.id===d.id);
@@ -6304,13 +6434,20 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
    const paragraphIndex=paragraph&&!paragraph.closest('svg,math,'+excluded)?elements.indexOf(paragraph):null;
    setMoveStatus();
    const pageBox=kind==='box'&&el.matches('.slide,.page');
-   selected={index,id:d.id,kind,pageBox,space:kind==='space'?spaceSpec(el):null,node,tag:el.localName,old:d.value,parents,range:isFragment?{start:range.start,end:range.end}:range,source,size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,table:isFragment?null:selectedTable(el,elements),lineAllowed:kind!=='space'&&!isFragment&&lineAllowed(el),paragraphIndex,paragraphInsertAllowed:paragraphIndex!==null&&lineAllowed(paragraph)};
+   selected={
+    index,id:d.id,kind,pageBox,space:kind==='space'?spaceSpec(el):null,node,tag:el.localName,old:d.value,parents,
+    range:isFragment?{start:range.start,end:range.end}:range,source,
+    size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,
+    table:isFragment?null:selectedTable(el,elements),
+    lineAllowed:kind!=='space'&&!isFragment&&lineAllowed(el),
+    paragraphIndex,paragraphInsertAllowed:paragraphIndex!==null&&lineAllowed(paragraph)
+   };
    $('lineStatus').textContent='';
    updateSelectionStyle(d.current);
    clearDesign();
    clearTableDraft();
    $('selected').textContent=el.localName+(isFragment?' の文章の一部分':isText?' の文章':' の開始タグ');
-   $('status').textContent=isText?'文章を選択しました。ダブルクリックまたはEnterで編集できます。':kind==='block'?tagLabels[el.localName]+'を選択しました。右の［文字書式］で書式を変えられます。':kind==='box'?(tagLabels[el.localName]||'ブロック')+'を選択しました。右の［背景］と［枠線］で見た目を変えられます。':kind==='table'?(isCell(el)?'表のセルを選択しました。'+(emptyCellSelection()?'ダブルクリックまたはEnterで入力できます。':''):'表を選択しました。'):kind==='image'?'画像を選択しました。右の［画像］で差し替えられます。':kind==='line'?'区切り線を選択しました。':kind==='space'?'空白を選択しました。ハンドルまたは右の欄でサイズを調整できます。':'選択しました。';
+   $('status').textContent=selectionStatusMessage(kind,el,isText);
    renderSelectionPath();
    refreshEditState();
    if(pathHadFocus)($('selectionPathToggle').hidden?$('showElementCode'):$('selectionPathToggle')).focus({preventScroll:true});
@@ -6422,132 +6559,87 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
   restoreFormatRange={...request.change.restore,session,draft:request.draft,button:request.button,toggle:request.toggle};
  }
 
- window.addEventListener('message',e=>{
-  const d=e.data;
-  if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
-  if(d.kind==='preview-pointer'){
-   cancelCellEditRequest();
-   if(!trusted&&ready&&!editingBlocked()&&d.revision===pageRevision)
-    document.querySelector('.insertOptions:popover-open')?.hidePopover();
+ function handlePreviewMetrics(d){
+  const ok=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<1e7;
+  if(!referencePreview&&ok(d.sw)&&ok(d.cw)){docMetrics={session,sw:d.sw,cw:d.cw};autoFitMetrics()}
+ }
+ function handlePreviewReady(){
+  ready=true;$('status').textContent=readyMessage;
+  syncReferenceMode();
+  if(referencePreview)fitReferencePage();
+  else restoreReferencePage();
+  refreshEditState();
+  // Slide controls can change the stage grid in this same turn. Apply its
+  // new dimensions before the next pointer event, not just on ResizeObserver.
+  if(!referencePreview)layoutZoom();
+  if(pageDeleteFocus===session){
+   pageDeleteFocus=null;
+   if(!slideRail.hidden)slideButtons[pageState?.index]?.focus();
+  }
+  if(restoreFormatRange?.session===session){
+   const {id,node,from,to,value}=restoreFormatRange;
+   postToPreview({kind:'range-restore',id,node,from,to,value,revision:pageRevision});
+  }
+ }
+ function handleSelectionMessage(d){
+  if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){
+   $('status').textContent='プレビューの表示範囲内に選択できる空白がありません。';
    return;
   }
-  if(d.kind==='page-delete-checked'){
-   if(pending?.kind==='page-delete'&&d.seq===pending.seq&&d.revision===pending.revision)pending.checked(d.markup);
+  if(d.kind==='selected'){
+   restoreFormatRange=null;cancelResize();const accepted=acceptSelection(d);syncResize();
+   // Trusted edit mode suppresses the pointer events that would focus the frame.
+   // Restore focus only for accepted preview selections, not rejected drafts or host actions.
+   if(trusted&&accepted&&d.from===undefined&&!hasOpenDialog())frame.focus({preventScroll:true});
    return;
   }
-  if(d.kind==='reference-size'){applyReferenceFit(d);return}
-  if(d.kind==='reference-shortcut'){
-   if(referencePreview&&(d.action==='close'||d.revision===(trusted?interactionRevision:pageRevision)))handleReferenceShortcut(d.action);
+  if(d.kind==='parent-unavailable'&&selected?.id===d.from){
+   $('status').textContent='表示要素が変化したため、親を選択できません。';
    return;
   }
-  if(d.kind==='cell-edit-selected'||d.kind==='cell-edit-unavailable'){receiveCellEdit(d);return}
-  if(d.kind==='direct-text'){beginDirectText(d);return}
-  if(['format-range','range-invalid','range-cleared'].includes(d.kind)){receiveFormatRange(d);return}
-  if(d.kind==='range-formatted'){finishRangeFormat(d);return}
-  if(directEdit&&['selected','unselected','parent-unavailable'].includes(d.kind))return;
-  if(d.kind==='delete-key'){
-   if(!trusted&&d.revision===pageRevision&&d.id===selected?.id&&document.activeElement===frame)deleteSelectedObject();
-   return;
+  if(d.kind==='unselected'){
+   restoreFormatRange=null;cancelResizeForHostAction();
+   if(codeDirty()){$('status').textContent='コードを反映またはクリアしてから選択してください。';return}
+   if(!discardDraftOK())return;
+   emptyNote=trusted&&d.table===true?'表編集は資料のJSを停止してから行ってください。':
+    trusted?'資料のJSを実行中は、文章だけを選べます。箱・画像・表を編集するには、JSを停止してください。':
+    'ボタンや資料の動きに関わる部分などは、ここでは編集できません。文字・画像・表などをクリックするか、HTMLソースで編集してください。';
+   clearSelection(trusted&&d.table===true?'表編集は資料のJSを停止してから行ってください。':'この要素は直接編集できません。別の要素を選択してください。');
   }
-  if(d.kind==='image-paste'){
-   if(!trusted&&d.revision===pageRevision&&document.activeElement===frame&&d.file instanceof File&&d.file.type.startsWith('image/'))pasteImage(d.file);
-   return;
-  }
-  if(d.kind==='insert-guide'){showInsertionGuide(d);return}
-   if(d.kind==='placement-result'){handleImagePlacement(d);return}
-  if(['resize-start','resize-end','resize-cancel','move-availability'].includes(d.kind)){handleResize(d);return}
-  if(d.kind==='scroll-position'){if(validScrollSnapshot(d.position))previewScroll=d.position;return}
-  if(d.kind==='page-read'||d.kind==='page-shown'){handlePageResponse(d);return}
-   if(d.kind==='ready'&&!trusted){
-    const valid=pagePlan&&Number.isInteger(d.pageIndex)&&d.pageIndex>=0&&d.pageIndex<pagePlan.count;
-    if(pending?.kind==='table'&&pending.phase==='render'&&pageWanted!==null&&(!valid||d.pageIndex!==pageWanted)){
-     rejectTableChange('変更後のページを復元できないため中止しました。');return;
-    }
-    pageState=valid?{signature:pagePlan.signature,count:pagePlan.count,index:d.pageIndex}:null;
-    if(pagePlan&&d.pageUnsupported===true)readyMessage+=' 静的ページの自動切替に対応していません。';
-     else if(pageWanted!==null&&(!valid||d.pageIndex!==pageWanted))readyMessage+=' 現在ページを復元できないため初期表示に戻しました。';
-   }
-   if(pending?.kind==='table'){handleTablePreview(d);return}
-  if(d.kind==='ready'){
-   ready=true;$('status').textContent=readyMessage;
-   syncReferenceMode();
-   if(referencePreview)fitReferencePage();
-   else restoreReferencePage();
-   refreshEditState();
-   // Slide controls can change the stage grid in this same turn. Apply its
-   // new dimensions before the next pointer event, not just on ResizeObserver.
-   if(!referencePreview)layoutZoom();
-   if(pageDeleteFocus===session){
-    pageDeleteFocus=null;
-    if(!slideRail.hidden)slideButtons[pageState?.index]?.focus();
-   }
-   if(restoreFormatRange?.session===session){
-    const {id,node,from,to,value}=restoreFormatRange;
-    postToPreview({kind:'range-restore',id,node,from,to,value,revision:pageRevision});
-   }
-   return;
-  }
-   if(d.kind==='interaction-ack'){
-    if(!trusted||!modeRequest||d.revision!==modeRequest.revision||d.mode!==modeRequest.mode)return;
-    clearTimeout(modeRequest.timer);interactionMode=d.mode;modeRequest=null;frame.inert=false;highlighted='';
-    $('status').textContent=interactionMode==='operate'?'資料操作中。編集するには［編集］へ切り替えてください。':'文章をクリックしてください。';refresh();return;
-   }
-   if(['selected','unselected','parent-unavailable'].includes(d.kind)&&(editingBlocked()||d.revision!==(trusted?interactionRevision:pageRevision)))return;
-  if(d.kind==='space-count'){
-   if(ready&&!trusted&&!referencePreview&&showSpaces&&d.revision===pageRevision&&Number.isSafeInteger(d.count)&&d.count>=0){
-    // Retain the latest count until the edit/page request settles.
-    deferredSpaceCount={session,revision:d.revision,count:d.count};flushSpaceCount();
-   }
-   return;
-  }
-  if(ready&&!pending){
-    if(d.kind==='space-selection-empty'&&!trusted&&d.revision===pageRevision&&!editingBlocked()){$('status').textContent='プレビューの表示範囲内に選択できる空白がありません。';return}
-   if(d.kind==='selected'){
-    restoreFormatRange=null;cancelResize();const accepted=acceptSelection(d);syncResize();
-    // Trusted edit mode suppresses the pointer events that would focus the frame.
-    // Restore focus only for accepted preview selections, not rejected drafts or host actions.
-    if(trusted&&accepted&&d.from===undefined&&!hasOpenDialog())frame.focus({preventScroll:true});
-    return;
-   }
-   if(d.kind==='parent-unavailable'&&selected?.id===d.from){$('status').textContent='表示要素が変化したため、親を選択できません。';return}
-   if(d.kind==='unselected'){
-    restoreFormatRange=null;cancelResizeForHostAction();
-    if(codeDirty()){$('status').textContent='コードを反映またはクリアしてから選択してください。';return}
-    if(!discardDraftOK())return;
-    emptyNote=trusted&&d.table===true?'表編集は資料のJSを停止してから行ってください。':trusted?'資料のJSを実行中は、文章だけを選べます。箱・画像・表を編集するには、JSを停止してください。':'ボタンや資料の動きに関わる部分などは、ここでは編集できません。文字・画像・表などをクリックするか、HTMLソースで編集してください。';
-    clearSelection(trusted&&d.table===true?'表編集は資料のJSを停止してから行ってください。':'この要素は直接編集できません。別の要素を選択してください。');
-    return;
-   }
-  }
-  if(!pending||d.seq!==pending.seq)return;
+ }
+ function handlePendingPatchMessage(d){
   if(d.kind==='image-invalid'&&pending.kind==='image'&&d.id===pending.id){
-    clearTimeout(pending.timer);pending=null;refresh();imageNotice('画像をデコードできません。');return;
-   }
-   if((d.kind==='design-patched'&&pending.kind==='design')||(d.kind==='image-patched'&&pending.kind==='image')){
+   clearTimeout(pending.timer);pending=null;refresh();imageNotice('画像をデコードできません。');return;
+  }
+  if((d.kind==='design-patched'&&pending.kind==='design')||(d.kind==='image-patched'&&pending.kind==='image')){
    clearTimeout(pending.timer);
    if(source!==pending.before||!selected||selected.id!==pending.id){render('変更状態が一致しないため中止しました。',false,previewScroll);return}
    if(d.id!==pending.id){render('変更対象が一致しないため中止しました。',false,previewScroll);return}
-    if(pending.kind==='image'&&pending.dragResize&&d.matches!==true){
-     pending=null;refresh();
-     $('imageStatus').textContent='既存CSSやレイアウトの制約により指定寸法にできないため、画像のサイズ変更を中止しました。';
-     return;
-    }
-    commitChange(pending.next);rendered=source;
-    if(pending.range){selected.range=pending.range;selected.source=source;$('status').textContent=''}
-    updateSelectionStyle(d.current);
-    const isImage=pending.kind==='image';
-    pending=null;clearDesign();refresh();
-    if(isImage){
-     imageNotice(d.matches===true?'画像を反映しました。':'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。');
-     return;
-    }
-   $('styleStatus').textContent=d.matches===true?'デザインを反映しました。':selected.kind==='box'?'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。':'ソースに反映しました。既存CSS・継承・演出により表示が異なる場合があります。';
+   if(pending.kind==='image'&&pending.dragResize&&d.matches!==true){
+    pending=null;refresh();
+    $('imageStatus').textContent='既存CSSやレイアウトの制約により指定寸法にできないため、画像のサイズ変更を中止しました。';
+    return;
+   }
+   commitChange(pending.next);rendered=source;
+   if(pending.range){selected.range=pending.range;selected.source=source;$('status').textContent=''}
+   updateSelectionStyle(d.current);
+   const isImage=pending.kind==='image';
+   pending=null;clearDesign();refresh();
+   if(isImage){
+    imageNotice(d.matches===true?'画像を反映しました。':'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。');
+    return;
+   }
+   $('styleStatus').textContent=d.matches===true?'デザインを反映しました。':
+    selected.kind==='box'?'ソースに反映しましたが、既存CSSやレイアウトにより表示が指定と異なります。':
+    'ソースに反映しました。既存CSS・継承・演出により表示が異なる場合があります。';
    return;
   }
   if(d.kind==='patched'&&pending.kind===undefined){
    clearTimeout(pending.timer);
    if(source!==pending.before||!selected||selected.id!==pending.id||selected.node!==pending.node||(pending.node!==null&&d.node!==pending.node)||
-    pending.direct&&(pending.direct!==directEdit||d.revision!==pending.direct.revision||d.node!==pending.node)){rejectTextPatch('変更状態が一致しないため更新を中止しました。');return}
+    pending.direct&&(pending.direct!==directEdit||d.revision!==pending.direct.revision||d.node!==pending.node)){
+    rejectTextPatch('変更状態が一致しないため更新を中止しました。');return;
+   }
    const direct=pending.direct;
    commitChange(pending.next);selected.old=pending.value;rendered=source;pending=null;
    if(direct)closeDirectText();
@@ -6568,6 +6660,70 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){pageDelete
     refreshEditState();
    }else rejectTextPatch('表示要素が変化したため更新を中止しました。');
   }
+ }
+ window.addEventListener('message',e=>{
+  const d=e.data;
+  if(e.source!==frame.contentWindow||!d||d.key!==session||typeof d.kind!=='string')return;
+  if(d.kind==='preview-pointer'){
+   cancelCellEditRequest();
+   if(!trusted&&ready&&!editingBlocked()&&d.revision===pageRevision)
+    document.querySelector('.insertOptions:popover-open')?.hidePopover();
+   return;
+  }
+  if(d.kind==='page-delete-checked'){
+   if(pending?.kind==='page-delete'&&d.seq===pending.seq&&d.revision===pending.revision)pending.checked(d.markup);
+   return;
+  }
+  if(d.kind==='reference-size'){applyReferenceFit(d);return}
+  if(d.kind==='reference-shortcut'){
+   if(referencePreview&&(d.action==='close'||d.revision===activePreviewRevision()))handleReferenceShortcut(d.action);
+   return;
+  }
+  if(d.kind==='cell-edit-selected'||d.kind==='cell-edit-unavailable'){receiveCellEdit(d);return}
+  if(d.kind==='direct-text'){beginDirectText(d);return}
+  if(['format-range','range-invalid','range-cleared'].includes(d.kind)){receiveFormatRange(d);return}
+  if(d.kind==='range-formatted'){finishRangeFormat(d);return}
+  if(d.kind==='metrics'){handlePreviewMetrics(d);return}
+  if(directEdit&&['selected','unselected','parent-unavailable'].includes(d.kind))return;
+  if(d.kind==='delete-key'){
+   if(!trusted&&d.revision===pageRevision&&d.id===selected?.id&&document.activeElement===frame)deleteSelectedObject();
+   return;
+  }
+  if(d.kind==='image-paste'){
+   if(!trusted&&d.revision===pageRevision&&document.activeElement===frame&&d.file instanceof File&&d.file.type.startsWith('image/'))pasteImage(d.file);
+   return;
+  }
+  if(d.kind==='insert-guide'){showInsertionGuide(d);return}
+  if(d.kind==='placement-result'){handleImagePlacement(d);return}
+  if(['resize-start','resize-end','resize-cancel','move-availability'].includes(d.kind)){handleResize(d);return}
+  if(d.kind==='scroll-position'){if(validScrollSnapshot(d.position))previewScroll=d.position;return}
+  if(d.kind==='page-read'||d.kind==='page-shown'){handlePageResponse(d);return}
+  if(d.kind==='ready'&&!trusted){
+   const valid=pagePlan&&Number.isInteger(d.pageIndex)&&d.pageIndex>=0&&d.pageIndex<pagePlan.count;
+   if(pending?.kind==='table'&&pending.phase==='render'&&pageWanted!==null&&(!valid||d.pageIndex!==pageWanted)){
+    rejectTableChange('変更後のページを復元できないため中止しました。');return;
+   }
+   pageState=valid?{signature:pagePlan.signature,count:pagePlan.count,index:d.pageIndex}:null;
+   if(pagePlan&&d.pageUnsupported===true)readyMessage+=' 静的ページの自動切替に対応していません。';
+   else if(pageWanted!==null&&(!valid||d.pageIndex!==pageWanted))readyMessage+=' 現在ページを復元できないため初期表示に戻しました。';
+  }
+  if(pending?.kind==='table'){handleTablePreview(d);return}
+  if(d.kind==='ready'){handlePreviewReady();return}
+  if(d.kind==='interaction-ack'){
+   if(!trusted||!modeRequest||d.revision!==modeRequest.revision||d.mode!==modeRequest.mode)return;
+   clearTimeout(modeRequest.timer);interactionMode=d.mode;modeRequest=null;frame.inert=false;highlighted='';
+   $('status').textContent=interactionMode==='operate'?'資料操作中。編集するには［編集］へ切り替えてください。':'文章をクリックしてください。';refresh();return;
+  }
+  if(['selected','unselected','parent-unavailable'].includes(d.kind)&&(editingBlocked()||d.revision!==activePreviewRevision()))return;
+  if(d.kind==='space-count'){
+   if(ready&&!trusted&&!referencePreview&&showSpaces&&d.revision===pageRevision&&Number.isSafeInteger(d.count)&&d.count>=0){
+    // Retain the latest count until the edit/page request settles.
+    deferredSpaceCount={session,revision:d.revision,count:d.count};flushSpaceCount();
+   }
+   return;
+  }
+  if(ready&&!pending){handleSelectionMessage(d);return}
+  if(pending&&d.seq===pending.seq)handlePendingPatchMessage(d);
  });
 function applyText(direct){
   if(textBoxDirty()||editingBlocked()||tableDirty()||tableComposing||designDirty()||!textSelection()||
@@ -6771,7 +6927,7 @@ function applyText(direct){
   directValue.focus();
  }
  function beginDirectText(d){
-  if(d.revision!==(trusted?interactionRevision:pageRevision)||document.activeElement!==frame||directEdit||hasOpenDialog())return;
+  if(d.revision!==activePreviewRevision()||document.activeElement!==frame||directEdit||hasOpenDialog())return;
   if(!selected||selected.id!==d.id||selected.node!==d.node||selected.old!==d.value)return;
   const empty=emptyCellSelection();
   if(!textSelection()&&!empty){
@@ -6794,8 +6950,8 @@ function applyText(direct){
    }else if(selected.kind==='fragment')locateFragment(source,selected.index,selected.node,selected.old);
    else locate(source,selected.index,selected.old);
   }catch(err){$('status').textContent=err.message;return}
-  cancelCode();cancelResize();codeGroup=null;autoFit=null;
-  directEdit={target:selected,before:source,session,revision:trusted?interactionRevision:pageRevision,trusted,loadEpoch,clickX,textRect,fontSize:d.fontSize,
+  resetCodeSchedule();cancelResize();autoFit=null;
+  directEdit={target:selected,before:source,session,revision:activePreviewRevision(),trusted,loadEpoch,clickX,textRect,fontSize:d.fontSize,
    frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false,inline:trusted||empty?null:validateInlineText(d),inlineActive:false,empty};
   directComposing=directImeEscape=false;directOutside=null;
   directValue.value=normalizeText(selected.old??'');directNotice('');
@@ -6820,7 +6976,7 @@ function applyText(direct){
   if(!request||directComposing||request.awaiting||request.failed)return;
   request.cellNavigation=cellNavigationPlan(direction);
   if(request.target!==selected||request.before!==source||request.session!==session||
-   request.trusted!==trusted||request.revision!==(trusted?interactionRevision:pageRevision)||request.loadEpoch!==loadEpoch){
+   request.trusted!==trusted||request.revision!==activePreviewRevision()||request.loadEpoch!==loadEpoch){
    invalidateDirectText(request,'編集中に資料の状態が変わったため反映できません。');return;
   }
   if(!directTextAvailable()){
@@ -6961,7 +7117,16 @@ function discardOK(){
   return '';
  }
  // File, clipboard text and code input share the same compatibility checks.
-function validateInput(s){checkHtmlSize(s);if(!s.trim())throw Error('HTMLソースを入力してください。');if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&! /charset\s*=\s*["']?utf-?8\b/i.test(content)))throw Error('UTF-8以外の文字コード宣言は未対応です。');if(!isHtmlDocument(s,doc))throw Error('自己完結したHTML資料を入力してください。文書構造を確認してください。');}
+function validateInput(s){
+ checkHtmlSize(s);
+ if(!s.trim())throw Error('HTMLソースを入力してください。');
+ if(s.includes('\0'))throw Error('NUL文字を含むファイルは未対応です。');
+ const doc=parse(s),charset=doc.querySelector('meta[charset]')?.getAttribute('charset');
+ const content=doc.querySelector('meta[http-equiv="content-type" i]')?.getAttribute('content')||'';
+ if((charset&&!/^utf-?8$/i.test(charset.trim()))||(/charset\s*=/i.test(content)&&!/charset\s*=\s*["']?utf-?8\b/i.test(content)))
+  throw Error('UTF-8以外の文字コード宣言は未対応です。');
+ if(!isHtmlDocument(s,doc))throw Error('自己完結したHTML資料を入力してください。文書構造を確認してください。');
+}
 function setStartupReading(reading){
  $('startup').toggleAttribute('data-reading',reading);
  $('startupDrop').disabled=$('startupSample').disabled=reading;
@@ -7020,19 +7185,44 @@ async function loadFile(file){
  }catch(err){if(epoch===loadEpoch)$('status').textContent='読み込みできません：'+err.message}
  finally{if(resizeLoading===epoch){resizeLoading=null;setStartupReading(false);syncImagePlacementButton();refreshSpaceControls();refreshDeleteControls();syncResize()}}
 }
-function unwrapHtmlFence(s){const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);return match?match[1]:s}
+function unwrapHtmlFence(s){
+ const match=s.match(/^\s*```html[ \t]*\n([\s\S]*?)\n```[ \t]*\s*$/i);
+ return match?match[1]:s;
+}
 const pasteDialog=$('pasteDialog'),pasteSource=$('pasteSource'),pasteError=$('pasteError');
 pasteDialog.addEventListener('close',()=>{scheduleCode()});
-$('paste').onclick=()=>{if(pending||pageRequest||(!hasDocument&&resizeLoading)){$('status').textContent='処理の完了後に貼り付けてください。';return}if(!discardImageReadOK())return;cancelImageRead();++loadEpoch;cancelCode();pasteError.textContent='';pasteDialog.showModal();pasteSource.focus()};
+$('paste').onclick=()=>{
+ if(pending||pageRequest||(!hasDocument&&resizeLoading)){$('status').textContent='処理の完了後に貼り付けてください。';return}
+ if(!discardImageReadOK())return;
+ cancelImageRead();++loadEpoch;cancelCode();
+ pasteError.textContent='';
+ pasteDialog.showModal();
+ pasteSource.focus();
+};
 $('pasteCancel').onclick=()=>pasteDialog.close();
 pasteSource.oninput=()=>{pasteError.textContent=''};
-$('pasteLoad').onclick=()=>{if(pending||pageRequest){pasteError.textContent='処理中です。';return}try{const s=unwrapHtmlFence(pasteSource.value);validateInput(s);if(!discardOK())return;++loadEpoch;acceptInput(s,'pasted.html');pasteDialog.close();pasteSource.value='';pasteError.textContent=''}catch(err){pasteError.textContent='読み込みできません：'+err.message}};
-function chooseHtml(){if(!pageRequest&&(!resizeLoading||hasDocument)){if(!imageReadInProgress())endImagePlacement();$('file').click()}}
+$('pasteLoad').onclick=()=>{
+ if(pending||pageRequest){pasteError.textContent='処理中です。';return}
+ try{
+  const s=unwrapHtmlFence(pasteSource.value);
+  validateInput(s);
+  if(!discardOK())return;
+  ++loadEpoch;acceptInput(s,'pasted.html');
+  pasteDialog.close();
+  pasteSource.value='';pasteError.textContent='';
+ }catch(err){pasteError.textContent='読み込みできません：'+err.message}
+};
+function chooseHtml(){
+ if(!pageRequest&&(!resizeLoading||hasDocument)){
+  if(!imageReadInProgress())endImagePlacement();
+  $('file').click();
+ }
+}
 $('open').onclick=$('startupDrop').onclick=chooseHtml;
 function openSample(){
  const message=$('helpDialog').open?$('helpSampleError'):$('status');
  message.textContent='';
- if(resizeLoading||pending||pageRequest||directEdit||referencePreview||imagePlacement||imageReadInProgress()||anyPanelComposing()||(modeRequest&&modeRequest.timer!==null)){
+ if(resizeLoading||pending||pageRequest||directEdit||referencePreview||imagePlacement||imageReadInProgress()||anyPanelComposing()||modeSwitching()){
   message.textContent='処理を完了するか取り消してからサンプルを開いてください。';return false;
  }
  try{validateInput(fixture)}catch(err){message.textContent='読み込みできません：'+err.message;return false}
@@ -7058,11 +7248,15 @@ startupDrop.addEventListener('drop',e=>{
  loadFile(files[0]);
 });
 for(const type of ['dragover','drop'])document.addEventListener(type,e=>{if(!hasDocument&&fileDrag(e))e.preventDefault()});
-$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
+$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+const drop=$('drop');
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
 function setInteractionMode(mode){
-  if(!trusted||!ready||pending||pageRequest||codeComposing||tableComposing||imageReading||!['edit','operate'].includes(mode)||modeRequest&&modeRequest.timer!==null||!modeRequest&&mode===interactionMode)return;
+  if(!trusted||!ready||pending||pageRequest||codeComposing||tableComposing||imageReading||!['edit','operate'].includes(mode)||modeSwitching()||!modeRequest&&mode===interactionMode)return;
   if(!discardDraftOK())return;
-  ++loadEpoch;cancelCode();codeGroup=null;syncCode(true);emptyNote='';
+  ++loadEpoch;resetCodeSchedule();syncCode(true);emptyNote='';
   const revision=++interactionRevision;
   modeRequest={mode,revision,timer:setTimeout(()=>{if(modeRequest?.revision!==revision)return;modeRequest.timer=null;$('status').textContent='操作モードの応答がありません。再試行するかJSを停止してください。';refresh()},2500)};
   frame.inert=true;frame.blur();clearSelection('操作モードを切替中…');highlighted='';refresh();
@@ -7070,7 +7264,7 @@ function setInteractionMode(mode){
  }
  $('interactionEdit').onclick=()=>setInteractionMode('edit');$('interactionOperate').onclick=()=>setInteractionMode('operate');
  function preparePageRequest(message){
-   ++loadEpoch;cancelCode();codeGroup=null;syncCode(true);emptyNote='';
+   ++loadEpoch;resetCodeSchedule();syncCode(true);emptyNote='';
    cancelResize();frame.inert=true;frame.blur();clearSelection(message);highlighted='';refresh();
  }
  function stopDocumentJS(index=null,notice=''){
@@ -7332,10 +7526,7 @@ function setInteractionMode(mode){
   });
  }
  async function checkSlideDeletionLayout(doc,target,change,viewport,previewOnly,signal,deadline){
-  const meta=doc.createElement('meta');
-  meta.httpEquiv='Content-Security-Policy';
-  meta.content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'";
-  doc.head.prepend(meta);
+  prependCspMeta(doc,"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'");
   const probe=document.createElement('iframe');
   probe.setAttribute('sandbox','allow-same-origin');
   probe.setAttribute('aria-hidden','true');
@@ -7344,7 +7535,7 @@ function setInteractionMode(mode){
   try{
    await waitForPageDeletion(signal,done=>{
     probe.onload=done;
-    probe.srcdoc='<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;');
+    probe.srcdoc=serializeSrcdoc(doc);
     document.body.append(probe);
    });
    const loaded=probe.contentDocument,view=probe.contentWindow;
@@ -7566,10 +7757,7 @@ function setInteractionMode(mode){
   const slides=Array.from(doc.querySelectorAll('section.slide'));
   if(slides.length!==slideButtons.length)return;
   doc.querySelectorAll('[autofocus],[autoplay]').forEach(el=>{el.removeAttribute('autofocus');el.removeAttribute('autoplay')});
-  const meta=doc.createElement('meta');
-  meta.httpEquiv='Content-Security-Policy';
-  meta.content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
-  doc.head.prepend(meta);
+  prependCspMeta(doc,"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'");
   // Preserve the complete DOM for small documents: sibling selectors,
   // :empty, :has() and shared SVG definitions can depend on other slides.
   // For large documents retain the bounded, per-slide representation.
@@ -7617,7 +7805,7 @@ function setInteractionMode(mode){
    await renderedSlide.ownerDocument.fonts.ready;
    if(mini.isConnected)fitThumbnail(mini,renderedSlide);
   };
-  mini.srcdoc='<!doctype html>\n'+markup.replace(/\r/g,'&#13;');
+  mini.srcdoc=serializeSrcdocMarkup(markup);
   thumb.append(mini);
  }
  function fitThumbnail(mini,slide){
@@ -7728,13 +7916,12 @@ function pdfFrame(job,markup,width,height,probe,container=job.area){
  container.append(item);
  return {item,loaded};
 }
-function pdfMarkup(doc){return '<!doctype html>\n'+doc.documentElement.outerHTML.replace(/\r/g,'&#13;')}
 function pdfPrepare(sourceText){
  const doc=parse(sourceText);
  sanitizePreview(doc,false);
  for(const el of doc.querySelectorAll('[autofocus],[autoplay]')){el.removeAttribute('autofocus');el.removeAttribute('autoplay')}
  for(const img of doc.querySelectorAll('img'))img.loading='eager';
- const meta=doc.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content=pdfPolicy;doc.head.prepend(meta);
+ prependCspMeta(doc,pdfPolicy);
  return doc;
 }
 // A conservative paged-flow candidate, not a general pagination engine.
@@ -7817,7 +8004,7 @@ async function pdfFlowPages(job,doc,probe,width){
   return {top:base.top,bottom:base.bottom,rects};
  }
  const original=blocks.map(geometry),groups=pdfFlowRanges(original);
- if(groups.length*utf8.encode(pdfMarkup(doc)).length>64*MIB)reject();
+ if(groups.length*utf8.encode(serializeSrcdoc(doc)).length>64*MIB)reject();
  const results=[];let bytes=0;
  probe.style.height=pdfFlowHeight+'px';
  for(const [start,end] of groups){
@@ -7834,14 +8021,14 @@ async function pdfFlowPages(job,doc,probe,width){
    if(now.top<-.5||now.bottom>pdfFlowHeight-.5||now.rects.length!==before.rects.length||
       now.rects.some((rect,j)=>rect.some((v,k)=>Math.abs(v-before.rects[j][k])>.5)))reject();
   }
-  const markup=pdfMarkup(doc);bytes+=utf8.encode(markup).length;
+  const markup=serializeSrcdoc(doc);bytes+=utf8.encode(markup).length;
   if(bytes>64*MIB||width*pdfFlowHeight*(results.length+1)>64*1024*1024)reject();
   results.push({markup,width,height:pdfFlowHeight});
  }
  return results;
 }
 async function pdfMeasure(job,doc,index,count,slides){
- const markup=pdfMarkup(doc);
+ const markup=serializeSrcdoc(doc);
  const {item:probe,loaded}=pdfFrame(job,markup,slides?945:680,slides?529:200,true);
  try{
   await pdfWait(job,loaded);pdfCheck(job);
@@ -7894,7 +8081,7 @@ async function pdfMeasure(job,doc,index,count,slides){
       rect&&(!rect.width||!rect.height||rect.left<-.5||rect.top<-.5||rect.right>width+.5||rect.bottom>height+.5))
     throw Error('画像の読み込み後に印刷用資料の寸法が変わりました。');
    if(!slides&&height>pdfFlowHeight)return {pages:await pdfFlowPages(job,measured,probe,width)};
-   return {markup:pdfMarkup(measured),width,height};
+   return {markup:serializeSrcdoc(measured),width,height};
   }
   throw Error('印刷用資料の寸法を確定できませんでした。');
  }finally{probe.remove()}
@@ -7944,7 +8131,7 @@ async function savePdf(){
    throw Error('このページ構造はPDF保存に対応していません。');
   if(count>1&&(!staticSlideRoots(doc)||pageState?.count!==count))
    throw Error('ページ全体を安全に特定できないためPDF保存できません。');
-  if(count>50||utf8.encode(pdfMarkup(doc)).length*count>64*MIB)
+  if(count>50||utf8.encode(serializeSrcdoc(doc)).length*count>64*MIB)
    throw Error('PDF保存用資料のページ数（50）または容量の上限を超えています。');
   if(slides){
    job.area.dataset.slides='';
@@ -8014,23 +8201,23 @@ $('pdfSave').onclick=savePdf;
 
 window.addEventListener('beforeunload',e=>{if(source!==saved||draftDirty()||directDirty()||pending||imageSaveBlocked()){e.preventDefault();e.returnValue=''}});
 // UI bindings for design controls.
-function borderChanged(){cancelCode();codeGroup=null;refreshEditState()}
 $('borderToggle').addEventListener('input',()=>{
  if($('borderToggle').matches(':disabled'))return;
  const current=currentBorder(),next=$('borderToggle').checked?'set':'none';
  if(next===current.mode){borderMode=''}
  else{borderMode=next;if(next==='set')setBorderSettings(current.settings||defaultBorder)}
- borderChanged();
+ onInspectorDraftInput();
 });
 for(const id of borderSettingIds)$(id).addEventListener('input',()=>{
  if($(id).matches(':disabled'))return;
  const current=currentBorder();
  borderMode=current.mode==='set'&&borderSettings().every((value,i)=>value===current.settings[i])?'':'set';
- borderChanged();
+ onInspectorDraftInput();
 });
 for(const [label,stack] of rangeFonts)$('rangeFontFamily').add(new Option(label,stack));
-for(const id of styleDraftIds)$(id).addEventListener('input',()=>{cancelCode();codeGroup=null;refreshEditState()});
-$('styleApply').onclick=()=>{if(validFields($('styleFields'),'styleStatus'))applyDesign()};$('styleClear').onclick=()=>{clearDesign();refreshEditState()};
+for(const id of styleDraftIds)$(id).addEventListener('input',onInspectorDraftInput);
+$('styleApply').onclick=()=>{if(validFields($('styleFields'),'styleStatus'))applyDesign()};
+$('styleClear').onclick=()=>{clearDesign();refreshEditState()};
 for(const button of $('rangeFormat').querySelectorAll('[data-range-style]'))button.onclick=()=>{
  if(!rangeFormat)return;
  if($('fontSize').validity.badInput){validFields($('styleFields'),'styleStatus');return}
@@ -8048,9 +8235,16 @@ $('code').addEventListener('input',()=>{nextGroup();refreshEditState();scheduleC
 $('code').addEventListener('compositionstart',()=>{codeComposing=true;cancelCode();refreshEditState()});
 $('code').addEventListener('compositionend',()=>{codeComposing=false;nextGroup();refreshEditState();scheduleCode()});
 $('code').addEventListener('blur',()=>{codeGroup=null});
-$('codeLive').onchange=()=>{cancelCode();codeGroup=null;if($('codeLive').checked)scheduleCode();refreshEditState()};
-$('codeApply').onclick=()=>applyCode(null);$('codeDiscard').onclick=()=>{cancelCode();codeGroup=null;syncCode(true);$('codeStatus').textContent='未反映のコード入力をクリアしました。';refreshEditState()};
-$('findPrev').onclick=()=>findCode(-1);$('findNext').onclick=()=>findCode(1);$('codeSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findCode(e.shiftKey?-1:1)}};
+$('codeLive').onchange=()=>{resetCodeSchedule();if($('codeLive').checked)scheduleCode();refreshEditState()};
+$('codeApply').onclick=()=>applyCode(null);
+$('codeDiscard').onclick=()=>{
+ resetCodeSchedule();syncCode(true);
+ $('codeStatus').textContent='未反映のコード入力をクリアしました。';
+ refreshEditState();
+};
+$('findPrev').onclick=()=>findCode(-1);
+$('findNext').onclick=()=>findCode(1);
+$('codeSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findCode(e.shiftKey?-1:1)}};
 for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('input',()=>{
   imageDraftVersion++;imageReading=null;$('imageStatus').textContent='';cancelCode();refreshEditState();
  });
@@ -8178,7 +8372,7 @@ $('imagePlacementFile').addEventListener('change',e=>{
   if(id!==undefined)postToPreview({kind:'select-table-cell',id,from:selected.id});
  };
  $('tableClear').onclick=()=>{clearTableDraft();refreshEditState()};
- for(const id of [...tableBorderIds,'tableBorderKind','tableBorderWidth','tableBorderColor'])$(id).addEventListener('input',tableBorderChanged);
+ for(const id of [...tableBorderIds,'tableBorderKind','tableBorderWidth','tableBorderColor'])$(id).addEventListener('input',onInspectorDraftInput);
  $('tableBorderAll').onclick=()=>setTableBorders(tableBorderScope()==='table'?Array(6).fill('set'):Array(4).fill('set'));
  $('tableBorderOuter').onclick=()=>setTableBorders(['set','set','set','set','none','none']);
  $('tableBorderNone').onclick=()=>setTableBorders(tableBorderScope()==='table'?Array(6).fill('none'):Array(4).fill('none'));
@@ -8203,7 +8397,7 @@ $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('red
  const helpDialog=$('helpDialog');
  $('helpOpen').onclick=()=>{
   if(helpDialog.open||hasOpenDialog())return;
-  if(pending||pageRequest||(modeRequest&&modeRequest.timer!==null)||resizeLoading||imageReadInProgress()||imagePlacement||directEdit||
+  if(pending||pageRequest||modeSwitching()||resizeLoading||imageReadInProgress()||imagePlacement||directEdit||
     referencePreview||anyPanelComposing()){
    $('status').textContent='処理を完了するか範囲指定を取り消してからヘルプを開いてください。';return;
   }
@@ -8275,7 +8469,14 @@ function selectionLabel(selection){
   current.setAttribute('aria-current','true');
   path.append(current);
  }
-function syncSwatch(id){const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id],wrap=document.querySelector('.swatch[data-for="'+id+'"]');const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;wrap.classList.toggle('unset',!show);wrap.classList.toggle('current',!ok&&!!show);if(show)$(id+'Pick').value=show}
+function syncSwatch(id){
+ const v=$(id).value.trim(),ok=/^#[0-9a-f]{6}$/i.test(v),now=currentValues()?.[id];
+ const wrap=document.querySelector('.swatch[data-for="'+id+'"]');
+ const show=ok?v.toLowerCase():now&&now!=='transparent'?now:null;
+ wrap.classList.toggle('unset',!show);
+ wrap.classList.toggle('current',!ok&&!!show);
+ if(show)$(id+'Pick').value=show;
+}
 // The header delegates to the original controls and their fieldset guards.
 const inspectorCommands={
  design:{applyId:'styleApply',clearId:'styleClear',label:'文字書式',dirty:designDirty},
@@ -8349,7 +8550,7 @@ function setBodyFlag(key,active){
 }
 function runModeLabel(){
  if(!trusted)return 'ページ編集';
- if(modeRequest)return modeRequest.timer===null?'JS実行中・切替応答なし':'JS実行中・切替中';
+ if(modeRequest)return modeSwitching()?'JS実行中・切替中':'JS実行中・切替応答なし';
  return interactionMode==='operate'?'JS実行中・資料操作':'JS実行中・編集（文章）';
 }
 function syncSelectionChrome(){
@@ -8459,7 +8660,7 @@ function syncGuide(){
  $('emptyStopJs').disabled=$('safe').disabled;
  if(editingBlocked()){
   $('emptyTitle').textContent=pageRequest?'ページを確認中':modeRequest?'操作モードを切替中':'資料操作中';
-  $('emptyReason').textContent=pageRequest?'表示の切替が完了するまで編集できません。':modeRequest?(modeRequest.timer===null?'再試行するかJSを停止してください。':'操作モードの応答を確認しています。'):'編集するには［編集］へ切り替えてください。';
+  $('emptyReason').textContent=pageRequest?'表示の切替が完了するまで編集できません。':modeRequest?(modeSwitching()?'操作モードの応答を確認しています。':'再試行するかJSを停止してください。'):'編集するには［編集］へ切り替えてください。';
   $('emptyReason').hidden=false;
   $('emptyOpen').hidden=$('emptyPaste').hidden=$('emptyOpenCode').hidden=$('emptyStopJs').hidden=true;
  }
@@ -8573,7 +8774,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();
   if(!directTextAvailable()){$('status').textContent='処理や未反映の入力を確認してから、文章を直接編集してください。';return}
   frame.focus({preventScroll:true});
-  postToPreview({kind:'direct-text-start',id:selected.id,node:selected.node,revision:trusted?interactionRevision:pageRevision});
+  postToPreview({kind:'direct-text-start',id:selected.id,node:selected.node,revision:activePreviewRevision()});
   return;
  }
  if(e.isTrusted&&e.key==='Delete'&&!e.repeat&&!isImeKeyEvent(e)&&!hasModifierKey(e)&&
@@ -8678,7 +8879,7 @@ function cssHex(v){
  if(a===0)return 'transparent';
  return '#'+[m[1],m[2],m[3]].map(n=>Math.max(0,Math.min(255,Math.round(+n))).toString(16).padStart(2,'0')).join('');
 }
-const trimNum=n=>String(Math.round(n*100)/100);
+function trimNum(n){return String(Math.round(n*100)/100)}
 // Current values in the units of the editor fields. Missing entries mean "unknown".
 function currentRangeValues(){
  const css=rangeFormat.appearance,fs=parseFloat(css['font-size']);
@@ -9068,13 +9269,19 @@ for(const type of ['pointermove','pointerup','pointercancel','pointerdown'])docu
 },true);
 window.addEventListener('pagehide',()=>endImagePlacement());
 for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('close',syncResize);
-window.addEventListener('message',e=>{const d=e.data;if(e.source!==frame.contentWindow||!d||d.key!==session)return;
- if(d.kind==='metrics'){const ok=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<1e7;if(!referencePreview&&ok(d.sw)&&ok(d.cw)){docMetrics={session,sw:d.sw,cw:d.cw};autoFitMetrics()}return}
- });
 setZoom(1);
 // Message tone is derived from the existing message text, for display only.
-function messageTone(t){if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';if(/未反映|取り消してから|クリアしてから|許可されませんでした|変わりました|異なる場合|表示が指定と異なります|ありません。|応答がない/.test(t))return 'warn';if(/しました|完了|一致（/.test(t))return 'ok';return ''}
-for(const id of ['status','styleStatus','codeStatus','imageStatus','imageInsertStatus','tableStatus','tablePosition','lineStatus','spaceStatus']){const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});tone()}
+function messageTone(t){
+ if(/できません|中止|未対応|範囲外|超え|競合|検証対象外|確認してください|指定できない|で入力してください|動的な要素|対応不明|複数あります|衝突|多すぎる|変化する/.test(t))return 'error';
+ if(/未反映|取り消してから|クリアしてから|許可されませんでした|変わりました|異なる場合|表示が指定と異なります|ありません。|応答がない/.test(t))return 'warn';
+ if(/しました|完了|一致（/.test(t))return 'ok';
+ return '';
+}
+for(const id of ['status','styleStatus','codeStatus','imageStatus','imageInsertStatus','tableStatus','tablePosition','lineStatus','spaceStatus']){
+ const el=$(id),tone=()=>{el.dataset.tone=messageTone(el.textContent)};
+ new MutationObserver(tone).observe(el,{childList:true,characterData:true,subtree:true});
+ tone();
+}
 // Resize/image callbacks can update original disabled state independently.
 const inspectorCommandObserver=new MutationObserver(syncInspectorToolbar);
 for(const id of [
