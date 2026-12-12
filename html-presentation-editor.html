@@ -1372,7 +1372,7 @@ function refreshEditState(){
  $('diff').disabled=busy;
  $('open').disabled=busy;
  $('safe').disabled=busy||anyPanelComposing();
- $('trusted').disabled=$('safe').disabled;
+ $('trusted').disabled=$('safe').disabled||externalLinks;
  if(editingBlocked()){
   for(const id of ['styleApply','imageApply','codeApply','codeDiscard','codeLive','undo','redo'])$(id).disabled=true;
   $('code').readOnly=true;
@@ -1565,6 +1565,16 @@ const unsupportedTags=new Set(['base','iframe','frame','frameset','object','embe
 const directReferenceAttrs=new Set(['src','href','poster','background','data','action','formaction','manifest']);
 const specialReferenceAttrs=new Set(['srcset','srcdoc','ping']);
 const svgReferenceAttrs=new Set(['clip-path','color-profile','cursor','fill','filter','marker','marker-start','marker-mid','marker-end','mask','stroke']);
+function isWebLink(el,a){
+ if(el.namespaceURI!=='http://www.w3.org/1999/xhtml'||el.localName!=='a'||a.namespaceURI!==null||a.name!=='href')return false;
+ // Require an explicit authority. URL alone normalizes whitespace, backslashes and missing slashes.
+ const value=a.value;
+ if(!/^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value)||/[\s\u0000-\u001f\u007f-\u009f\\]/u.test(value))return false;
+ try{
+  const url=new URL(value);
+  return !!url.hostname&&!url.username&&!url.password;
+ }catch{return false}
+}
 function inspectInputNodes(nodes,fragments){
  const counts=new Map();
  for(const el of nodes){
@@ -1579,8 +1589,9 @@ function inspectInputNodes(nodes,fragments){
    if(a.namespaceURI==='http://www.w3.org/2000/xmlns/')continue;
    const key=a.localName.toLowerCase();
    if(key==='style'||svg&&svgReferenceAttrs.has(key))checkCssReferences(a.value,location+' '+key+'属性',fragments);
-   if(specialReferenceAttrs.has(key)&&a.value.trim())throw Error('特殊な参照属性（'+location+' '+key+'属性）は検証対象外です。');
-   if(directReferenceAttrs.has(key)&&a.value.trim()&&!/^(?:data:|#)/i.test(a.value.trim()))
+   if(key==='attributionsrc'||specialReferenceAttrs.has(key)&&a.value.trim())throw Error('特殊な参照属性（'+location+' '+key+'属性）は検証対象外です。');
+   if(key==='href'&&tag==='a'&&/^data:/i.test(a.value.trim()))throw Error('リンク先（'+location+'）にdata:は使えません。');
+   if(directReferenceAttrs.has(key)&&a.value.trim()&&!/^(?:data:|#)/i.test(a.value.trim())&&!isWebLink(el,a))
     throw Error('外部・相対URL（'+location+' '+key+'属性）は検証対象外です。');
   }
   if(tag==='style')checkCssReferences(el.textContent,'<style> の'+index+'個目',fragments);
@@ -3774,11 +3785,13 @@ function applyDesign(){
  }catch(err){$('styleStatus').textContent=err.message;refreshEditState()}
 }
 
-function warnings(doc){
+let externalLinks=false;
+function warnings(doc,hasWebLinks){
  const out=[];
  if(doc.querySelector('script[src],link[href],iframe,object,embed,base,meta[http-equiv]'))
   out.push('外部参照・特殊な要素が含まれる可能性があります。');
- if(all(doc).some(e=>Array.from(e.attributes).some(a=>/^(src|srcset|poster|href|xlink:href)$/i.test(a.name)&&a.value&&!/^(data:|#)/i.test(a.value))))
+ if(hasWebLinks)out.push('外部リンクは保存時に保持されます。編集・プレビュー中はリンクと資料のJSを無効にします。');
+ else if(all(doc).some(e=>Array.from(e.attributes).some(a=>/^(src|srcset|poster|href|xlink:href)$/i.test(a.name)&&a.value&&!/^(data:|#)/i.test(a.value))))
   out.push('外部または相対URLはプレビューで制限されます。');
  return out.join('\n');
 }
@@ -6303,7 +6316,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   }catch{return false}
  }
  function previewModel(s,attribute){
-  const doc=parse(s),elements=all(doc),notice=[warnings(doc),documentModeNotice(doc)].filter(Boolean).join('\n');
+  const doc=parse(s),elements=all(doc);
+  const hasWebLinks=elements.some(el=>el.localName==='a'&&/^https?:/i.test(el.getAttribute('href')));
+  const notice=[warnings(doc,hasWebLinks),documentModeNotice(doc)].filter(Boolean).join('\n');
   const candidates=[];
   for(let i=0;i<elements.length;i++){
    const slots=fragmentIndexes(elements[i]),kind=targetKind(elements[i],slots)||(slots.length?'fragmentHost':null);
@@ -6314,8 +6329,8 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    }
   }
   const pages=staticPagePlan(doc,attribute);
-  sanitizePreview(doc,trusted);
-  return {doc,elements,candidates,notice,pages};
+  sanitizePreview(doc,trusted&&!hasWebLinks);
+  return {doc,elements,candidates,notice,pages,hasWebLinks};
  }
  function stripAutoAttributes(doc){
   doc.querySelectorAll('[autofocus],[autoplay]').forEach(el=>{el.removeAttribute('autofocus');el.removeAttribute('autoplay')});
@@ -6344,7 +6359,10 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   if(pageRequest)clearTimeout(pageRequest.timer);pageRequest=null;pageRevision=0;frame.inert=false;
   const nextSession=Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');
   const nextAttribute='data-hpe-'+nextSession;
-  const {doc,elements,candidates,notice,pages}=previewModel(s,nextAttribute);
+  const {doc,elements,candidates,notice,pages,hasWebLinks}=previewModel(s,nextAttribute);
+  // Undo/Redo can restore a linked document while script execution is enabled.
+  externalLinks=hasWebLinks;
+  if(externalLinks)trusted=false;
   const previousPage=pageState;pagePlan=pages;
   pageWanted=!trusted&&pages?(pageIndex??(previousPage?.signature===pages.signature?previousPage.index:null)):null;
   if(pageWanted===null)pageState=null;
@@ -7901,7 +7919,7 @@ function setInteractionMode(mode){
  $('slidesTab').onclick=()=>setSlides(true,true);
  $('safe').onclick=requestStopJS;
  $('trusted').onclick=()=>{
-  if(pending||pageRequest||codeComposing||tableComposing||trusted||!discardDraftOK(true))return;
+  if(pending||pageRequest||codeComposing||tableComposing||trusted||externalLinks||!discardDraftOK(true))return;
   if(!confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。'))return;
   pageState=null;trusted=true;render();
  };
