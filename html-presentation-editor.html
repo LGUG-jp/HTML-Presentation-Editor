@@ -8819,8 +8819,6 @@ function dispatchInput(el){el.dispatchEvent(new Event('input',{bubbles:true}))}
 function isImeKeyEvent(e){return e.isComposing||e.keyCode===229}
 function hasModifierKey(e){return e.ctrlKey||e.metaKey||e.altKey||e.shiftKey}
 function isEditableControl(target){return !!target?.closest?.('input,textarea,select,[contenteditable]')}
-// Keep the Delete shortcut local to each document. The sandbox relays only
-// a genuine key event on its highlighted selection.
 function hasOpenOverlay(){
  return !!document.querySelector('dialog[open],.insertOptions:popover-open');
 }
@@ -8862,6 +8860,8 @@ document.addEventListener('keydown',e=>{
   postToPreview({kind:'direct-text-start',id:selected.id,node:selected.node,revision:activePreviewRevision()});
   return;
  }
+ // Keep the Delete shortcut local to each document. The sandbox relays only
+ // a genuine key event on its highlighted selection.
  if(e.isTrusted&&e.key==='Delete'&&!e.repeat&&!isImeKeyEvent(e)&&!hasModifierKey(e)&&
   !isEditableControl(e.target)&&deleteSelectedObject()){
   e.preventDefault();
