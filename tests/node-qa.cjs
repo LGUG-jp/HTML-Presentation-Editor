@@ -269,23 +269,39 @@ contract('N14 コード編集：改行コードがそろった資料で、入力
   for (const raw of ['\uFEFFa\r\nb\r\n', 'a\rb', 'a\r\nb\nc\r', 'x']) assert.equal(w.codeCandidate(raw, w.eval('normalizeText')(raw)), raw);
 });
 const H = body => '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"></head><body>' + body + '</body></html>';
-test('N21 出典リンクの保持と資料JSの隔離（#106）', async t => {
+test('N21 出典リンクの保持と明示的な資料JS実行・再確認（#106/#108 第2段階）', async t => {
   const raw = H('<p id="p">本文</p><a href="HTTPS://example.invalid/資料?a=1&amp;b=2#項目" target="_blank">出典</a>' +
-    '<a href="http://example.invalid/">参考</a><a href="#p">戻る</a><script>location.href="https://example.invalid/"</script>');
+    '<a href="http://example.invalid/">参考</a><a href="#p">戻る</a><script>window.qaDocScript=1;</script>');
   t.w.validateInput(raw);
   t.w.acceptInput(raw, '出典.html');
   const doc = t.w.document;
-  assert.ok(doc.getElementById('trusted').disabled);
+  assert.equal(t.w.eval('trusted'), false);
+  assert.equal(doc.getElementById('trusted').disabled, false);
   const preview = new t.w.DOMParser().parseFromString(doc.getElementById('preview').srcdoc, 'text/html');
   assert.equal(preview.querySelectorAll('a').length, 3);
   assert.equal(preview.querySelectorAll('a[href],script:not([nonce])').length, 0);
+  // 明示的確認をキャンセルすれば安全モードのまま、承認すればJS有効化しつつa[href]は除去を維持
+  let confirmMsg = '';
+  t.w.confirm = m => { confirmMsg = m; return false; };
+  doc.getElementById('trusted').click();
+  assert.match(confirmMsg, /外部リンクを含む資料/);
+  assert.equal(t.w.eval('trusted'), false);
+  t.w.confirm = m => { confirmMsg = m; return true; };
+  doc.getElementById('trusted').click();
+  assert.equal(t.w.eval('trusted'), true);
+  const trustedPreview = new t.w.DOMParser().parseFromString(doc.getElementById('preview').srcdoc, 'text/html');
+  assert.equal(trustedPreview.querySelectorAll('a[href]').length, 0);
+  assert.equal(trustedPreview.querySelectorAll('script:not([nonce])').length, 1);
+  // 安全モードへ戻して編集・保存してもリンクと原本を保持
+  doc.getElementById('safe').click();
+  assert.equal(t.w.eval('trusted'), false);
   const next = t.w.patchSource(raw, t.indexOf('p'), '本文', '修正後');
   t.w.commitChange(next);
   t.w.saveDocument();
   const saved = await t.readBlob(t.downloads[0].blob);
   assert.deepEqual(saved, Buffer.from(raw.replace('本文', '修正後')));
   t.w.validateInput(saved.toString());
-  // P3-02: リンク除去→JS実行→Undoでリンク復元時にJSが再隔離され原本が保持されること
+  // リンク除去→通常警告でJS有効化→Undoで外部リンク復元時は再確認のためJSを停止すること
   const noLinks = next.replace(/<a [^>]*href="https?:[^"]*"[^>]*>.*?<\/a>/gi, '');
   t.w.commitChange(noLinks);
   t.w.render('コード編集を反映しました。');
@@ -294,7 +310,7 @@ test('N21 出典リンクの保持と資料JSの隔離（#106）', async t => {
   assert.equal(t.w.eval('trusted'), true);
   t.w.moveHistory('undo');
   assert.equal(t.w.eval('trusted'), false);
-  assert.equal(doc.getElementById('trusted').disabled, true);
+  assert.equal(doc.getElementById('trusted').disabled, false);
   const restoredPreview = new t.w.DOMParser().parseFromString(doc.getElementById('preview').srcdoc, 'text/html');
   assert.equal(restoredPreview.querySelectorAll('a[href],script:not([nonce])').length, 0);
   assert.equal(t.w.eval('original'), raw);
@@ -331,7 +347,8 @@ test('N23 装飾を明示した出典リンク付き資料の部分書式・履�
   t.w.moveHistory('redo');
   assert.equal(t.state().source, expected);
   assert.equal(t.state().original, raw);
-  assert.equal(t.w.document.getElementById('trusted').disabled, true);
+  assert.equal(t.w.eval('trusted'), false);
+  assert.equal(t.w.document.getElementById('trusted').disabled, false);
   const preview = new t.w.DOMParser().parseFromString(t.w.document.getElementById('preview').srcdoc, 'text/html');
   assert.equal(preview.querySelectorAll('a[href]').length, 0);
   assert.equal(preview.querySelector('a').textContent, '出典');
