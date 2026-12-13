@@ -285,6 +285,20 @@ test('N21 出典リンクの保持と資料JSの隔離（#106）', async t => {
   const saved = await t.readBlob(t.downloads[0].blob);
   assert.deepEqual(saved, Buffer.from(raw.replace('本文', '修正後')));
   t.w.validateInput(saved.toString());
+  // P3-02: リンク除去→JS実行→Undoでリンク復元時にJSが再隔離され原本が保持されること
+  const noLinks = next.replace(/<a [^>]*href="https?:[^"]*"[^>]*>.*?<\/a>/gi, '');
+  t.w.commitChange(noLinks);
+  t.w.render('コード編集を反映しました。');
+  assert.equal(doc.getElementById('trusted').disabled, false);
+  t.w.eval('trusted = true; render();');
+  assert.equal(t.w.eval('trusted'), true);
+  t.w.moveHistory('undo');
+  assert.equal(t.w.eval('trusted'), false);
+  assert.equal(doc.getElementById('trusted').disabled, true);
+  const restoredPreview = new t.w.DOMParser().parseFromString(doc.getElementById('preview').srcdoc, 'text/html');
+  assert.equal(restoredPreview.querySelectorAll('a[href],script:not([nonce])').length, 0);
+  assert.equal(t.w.eval('original'), raw);
+  assert.equal(t.w.eval('source'), next);
   t.w.acceptInput(H('<a href="#p">戻る</a><p id="p">本文</p>'), 'local.html');
   assert.equal(doc.getElementById('trusted').disabled, false);
 });

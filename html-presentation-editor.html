@@ -1566,7 +1566,7 @@ const directReferenceAttrs=new Set(['src','href','poster','background','data','a
 const specialReferenceAttrs=new Set(['srcset','srcdoc','ping']);
 const svgReferenceAttrs=new Set(['clip-path','color-profile','cursor','fill','filter','marker','marker-start','marker-mid','marker-end','mask','stroke']);
 function isWebLink(el,a){
- if(el.namespaceURI!=='http://www.w3.org/1999/xhtml'||el.localName!=='a'||a.namespaceURI!==null||a.name!=='href')return false;
+ if(el.namespaceURI!==HTML_NS||el.localName!=='a'||a.namespaceURI!==null||a.name!=='href')return false;
  // Require an explicit authority. URL alone normalizes whitespace, backslashes and missing slashes.
  const value=a.value;
  if(!/^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value)||/[\s\u0000-\u001f\u007f-\u009f\\]/u.test(value))return false;
@@ -3790,7 +3790,7 @@ function warnings(doc,hasWebLinks){
  const out=[];
  if(doc.querySelector('script[src],link[href],iframe,object,embed,base,meta[http-equiv]'))
   out.push('外部参照・特殊な要素が含まれる可能性があります。');
- if(hasWebLinks)out.push('外部リンクは保存時に保持されます。編集・プレビュー中はリンクと資料のJSを無効にします。');
+ if(hasWebLinks)out.push('外部リンクは保存時に保持されます。編集・プレビュー中はリンクと資料のJSを無効にするため、JS依存のページ送りや一部のGUI編集（部分書式・移動・リサイズ・削除など）が制限される場合があります。');
  else if(all(doc).some(e=>Array.from(e.attributes).some(a=>/^(src|srcset|poster|href|xlink:href)$/i.test(a.name)&&a.value&&!/^(data:|#)/i.test(a.value))))
   out.push('外部または相対URLはプレビューで制限されます。');
  return out.join('\n');
@@ -6317,7 +6317,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
  }
  function previewModel(s,attribute){
   const doc=parse(s),elements=all(doc);
-  const hasWebLinks=elements.some(el=>el.localName==='a'&&/^https?:/i.test(el.getAttribute('href')));
+  const hasWebLinks=elements.some(el=>el.namespaceURI===HTML_NS&&el.localName==='a'&&/^https?:/i.test(el.getAttribute('href')||''));
   const notice=[warnings(doc,hasWebLinks),documentModeNotice(doc)].filter(Boolean).join('\n');
   const candidates=[];
   for(let i=0;i<elements.length;i++){
