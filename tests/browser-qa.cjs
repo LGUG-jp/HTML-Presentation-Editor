@@ -10261,6 +10261,77 @@ test('192 外部リンク付き資料での明示的なJSページ送りとリ�
   assert.deepEqual(opened.map(p=>p.url()).filter(url=>url!=='edge://downloads-hub/'),[]);
 });
 
+test('193 :root と停止中の資料JSを含む資料のGUI編集と安全性（#116）', async page=>{
+  const rootCss=':root{--accent:#2563eb}';
+  const script='<script>void 0;</script>';
+  const examples=[
+    ['p{color:blue}',script,true],
+    [rootCss,script,true],
+    [':ROOT, html > body{color:blue}',script,true],
+    ['@media screen{'+rootCss+'}',script,true],
+    [rootCss+'script{display:block}',script,false],
+    [rootCss+':root script{display:block}',script,false],
+    [rootCss+'p + p{color:red}',script,false],
+    [rootCss+'p:nth-child(2){color:red}',script,false],
+    [rootCss+'p:hover{color:red}',script,false],
+    [rootCss,'<script type="application/json">{}</script>',false],
+  ];
+  for(const [css,tag,allowed] of examples){
+    const raw=html('<style>'+css+'</style><p>本文</p>'+tag);
+    assert.equal(await page.evaluate(raw=>previewPreservesMarkup(parse(raw),{allowHiddenScripts:true}),raw),allowed,css+tag);
+  }
+  const rangeRaw=html('<style>'+rootCss+'p{font:20px monospace;color:var(--accent)}</style>'+
+    '<p id="range">before words after</p>'+script);
+  assert.equal(await page.evaluate(raw=>previewPreservesMarkup(parse(raw)),rangeRaw),false);
+  await paste(page,rangeRaw);
+  assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'false');
+  await dragFormatRange(page,['#range',0,7],['#range',0,12]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await history(page,1,0);
+  const formatted=rangeRaw.replace('before words after','before <span style="font-weight: bold;">words</span> after');
+  assert.equal(await source(page),formatted);
+  await click(page,'undo');await history(page,0,1);
+  assert.equal(await source(page),rangeRaw);
+  await click(page,'redo');await history(page,1,0);
+  assert.equal(await source(page),formatted);
+
+  const boxRaw=html('<style>'+rootCss+qaFontCss+'body,p{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
+    '#box{position:absolute;left:100px;top:90px;width:180px;height:110px;box-sizing:border-box;'+
+    'font:12px/1.5 QA;padding:6px;border:2px solid navy;overflow:hidden;color:var(--accent)}</style>'+
+    '<div class="page"><p id="box">Box text</p></div>'+script);
+  await Promise.all([answer(page,true,/破棄/),paste(page,boxRaw)]);
+  await field(page,'zoomLevel').selectOption('1');
+  const box=preview(page).locator('#box');
+  const initial=await moveBounds(box);
+  await clickPreviewPoint(page,'#box');
+  await dragMove(page,box,'hpe-text-move',1,40,30);
+  await page.mouse.up();
+  await status(page,'status',/テキストボックスを移動しました/);
+  await history(page,1,0);
+  await assertMoved(box,initial,40,30,1);
+  const moved=await source(page);
+  await clickPreviewPoint(page,'#box');
+  await openTextBoxLayout(page);
+  await field(page,'textBoxWidth').fill('240');
+  await click(page,'textBoxApply');
+  await history(page,2,0);
+  assert.equal((await moveBounds(box))[2],240);
+  const resized=await source(page);
+  assert.ok(resized.includes(rootCss));
+  assert.ok(resized.includes(script));
+  assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'false');
+  assert.equal(await preview(page).locator('script:not([nonce])').count(),0);
+  await click(page,'undo');await history(page,1,1);
+  assert.equal(await source(page),moved);
+  await click(page,'undo');await history(page,0,2);
+  assert.equal(await source(page),boxRaw);
+  await click(page,'redo');await history(page,1,1);
+  await click(page,'redo');await history(page,2,0);
+  assert.equal(await source(page),resized);
+});
+
 test('182 子要素の文字欠け・ページ境界・重なりを拒否し数値入力を保持する',async page=>{
   const raw=html('<style>'+qaFontCss+'body{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
     '#nested{position:absolute;left:50px;top:50px;width:400px;height:120px;font:12px/24px QA;padding:4px;border:2px solid navy;box-sizing:content-box}'+
