@@ -76,6 +76,7 @@ header nav .menu button.danger{border-color:transparent;white-space:nowrap}
 body[data-panel-closed][data-any-dirty] .pendDot{display:block}
 /* ===== Editing toolbar, slide list, preview and inspector ===== */
 .editorToolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:48px;padding:6px 12px;border-bottom:1px solid var(--line-strong);background:var(--surface);z-index:2}
+.historyTools{display:flex;align-items:center;gap:5px;padding-left:12px;border-left:1px solid var(--line-strong)}
 .insertTools{display:flex;align-items:center;gap:6px;padding-left:12px;border-left:1px solid var(--line-strong)}
 #spacePanel[data-dirty] .actions{position:sticky;bottom:-12px;z-index:3;margin-inline:-12px;padding:8px 12px 12px;background:var(--pending-weak);border-top:1px solid var(--pending-line)}
 .insertTools button,#slidesToggle{font-weight:600}
@@ -434,11 +435,14 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 .lab .now{margin-left:auto;padding-left:4px;font-size:11px;color:var(--muted);text-align:right;overflow-wrap:anywhere}
 .row .danger.push{margin-left:auto}
 /* ===== Width steps ===== */
+@media (max-width:1520px){
+ .brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
 @media (max-width:1180px){
  :root{--panel:288px}
- .brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  /* Keep room for the zoom controls when the inspector and insertion tools are visible. */
  .editorToolbar{padding-inline:8px;gap:4px 8px}
+ .historyTools{padding-left:8px;gap:4px}
  .insertTools{padding-left:8px;gap:4px;min-width:0;flex-wrap:wrap}
 }
 @media (max-width:980px){header nav .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}header nav .seg .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}header nav button:not(.primary){padding:0 7px}.seg .segLabel{display:none}.file{max-width:170px}}
@@ -485,6 +489,7 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
   padding-inline-end:4px
  }
  .editorToolbar{gap:4px}
+ .historyTools{padding-left:4px;gap:4px}
  .insertTools{padding-left:4px;gap:4px}
  .editorToolbar button{font-size:12px;padding-inline:6px}
 }
@@ -672,7 +677,6 @@ SOFTWARE.
  <div class="file" title="編集中の資料。自己完結型のUTF-8 HTML。信頼できる資料だけを開いてください。"><span id="fileName"></span><span class="sampleBadge" id="sampleBadge" title="サンプル資料です" hidden>サンプル</span><span class="dirty" title="読み込み時の原本から変更があります">変更あり</span></div>
  <nav aria-label="操作">
   <div id="readGroup" class="group" role="group" aria-label="読み込み"><button id="open" title="HTMLファイルを開く"><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-open"/></svg><span class="lbl">開く</span></button><button id="paste" title="HTMLソースを貼り付けて読み込む"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span class="lbl">貼り付け</span></button><input id="file" type="file" accept=".html,.htm,text/html" hidden></div>
-  <div class="group" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
   <button id="helpOpen" type="button" title="ヘルプ・使い方" aria-label="ヘルプ" aria-haspopup="dialog" aria-controls="helpDialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.8 9a2.3 2.3 0 1 1 3.6 1.9c-.9.6-1.4 1.1-1.4 2.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg><span class="lbl">ヘルプ</span></button>
   <div class="group" role="group" aria-label="確認"><button id="diff" title="原本との差分を確認"><svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg><span class="lbl">差分</span></button><span class="menuWrap"><button id="moreButton" class="icon" title="その他の操作（原本に戻す）" aria-label="その他の操作" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button><div id="moreMenu" class="menu" role="menu" aria-label="その他の操作" hidden><button id="reset" class="danger" role="menuitem" title="読み込み時の原本に戻す（元に戻すで復元可）"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>原本に戻す<span class="menuNote">元に戻すで復元できます</span></button></div></span></div>
   <span class="grow"></span>
@@ -705,6 +709,7 @@ SOFTWARE.
 </section>
 <div class="editorToolbar" inert role="group" aria-label="編集と表示の操作">
  <button id="slidesToggle" class="ghost" type="button" aria-expanded="false" aria-controls="slideRail" disabled><svg class="ic" aria-hidden="true"><use href="#i-sidebar"/></svg><span class="toolbarLabel">スライド一覧</span></button>
+ <div class="historyTools" role="group" aria-label="履歴"><button id="undo" class="icon" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-undo"/></svg></button><button id="redo" class="icon" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled><svg class="ic appboxIcon" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
  <div class="insertTools" role="group" aria-label="挿入">
   <button id="addTextMenuButton" type="button" popovertarget="addTextOptions" disabled><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>文章を追加<span class="insertCaret" aria-hidden="true"></span></button>
   <div id="addTextOptions" class="insertOptions" popover aria-label="文章の追加方法" role="group">
