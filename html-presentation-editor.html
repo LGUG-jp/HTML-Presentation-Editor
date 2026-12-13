@@ -6375,7 +6375,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   function simpleRules(rules){
    return Array.from(rules).every(rule=>{
     if(rule instanceof CSSStyleRule)
-     return /^[-\w.#,>\s]+$/.test(rule.selectorText)&&!rule.cssRules?.length&&
+     // :root only matches the document root; normalize it for the syntax check.
+     // Match scripts against the original selector, not the normalized spelling.
+     return /^[-\w.#,>\s]+$/.test(rule.selectorText.replace(/:root(?![-\w])/gi,'html'))&&!rule.cssRules?.length&&
       !scripts.some(script=>script.matches(rule.selectorText));
     if(rule instanceof CSSMediaRule||rule instanceof CSSSupportsRule)return simpleRules(rule.cssRules);
     return rule instanceof CSSFontFaceRule||rule instanceof CSSKeyframesRule;
