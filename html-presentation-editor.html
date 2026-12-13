@@ -3790,7 +3790,7 @@ function warnings(doc,hasWebLinks){
  const out=[];
  if(doc.querySelector('script[src],link[href],iframe,object,embed,base,meta[http-equiv]'))
   out.push('外部参照・特殊な要素が含まれる可能性があります。');
- if(hasWebLinks)out.push('外部リンクは保存時に保持されます。編集・プレビュー中はリンクと資料のJSを無効にするため、JS依存のページ送りや一部のGUI編集（部分書式・移動・リサイズ・削除など）が制限される場合があります。');
+ if(hasWebLinks)out.push('外部リンクは保存時に保持されます。編集・プレビュー中はリンクと資料のJSを無効にするため、JS依存のページ送りは利用できません。リンクの装飾・CSSの影響を安全に確認できない場合、一部のGUI編集（部分書式・移動・リサイズ・削除など）も制限されます。');
  else if(all(doc).some(e=>Array.from(e.attributes).some(a=>/^(src|srcset|poster|href|xlink:href)$/i.test(a.name)&&a.value&&!/^(data:|#)/i.test(a.value))))
   out.push('外部または相対URLはプレビューで制限されます。');
  return out.join('\n');
@@ -6282,17 +6282,71 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   }
   for(const e of doc.querySelectorAll('a,area')){e.removeAttribute('href');e.removeAttributeNS('http://www.w3.org/1999/xlink','href');e.removeAttribute('ping')}
  }
+ // Only ignore removed HTTP(S) hrefs when static author styling is
+ // independent of link state. The live preview still strips every href.
+ function linkRemovalPreservesStyle(doc,links){
+  if(doc.compatMode!=='CSS1Compat'||matchMedia('(forced-colors: active)').matches)return false;
+  // Escapes, attr(), cascade rollback and browser-internal link colors
+  // can hide a dependency even in an ordinary declaration.
+  const ambiguous=css=>/\\|\b(?:attr|revert(?:-layer)?)\b|\ball\s*:|-webkit-(?:link|activelink)\b|-internal-/i.test(css);
+  const safeDeclaration=style=>style&&!style.getPropertyValue('all');
+  const color=style=>!!style.getPropertyValue('color');
+  const decoration=style=>!!(style.getPropertyValue('text-decoration-line')||style.getPropertyValue('text-decoration'));
+  let authorColor=false,authorDecoration=false;
+  function rulesSafe(rules,unconditional){
+   return Array.from(rules).every(rule=>{
+    if(rule instanceof CSSStyleRule){
+     // No attribute/state/relational pseudo selectors or nested rules.
+     // :root is independent of href and common for CSS variables.
+     if(!/^[-\w.*#,>+~\s]+$/.test(rule.selectorText.replace(/:root(?![-\w])/gi,''))||
+      rule.cssRules?.length||!safeDeclaration(rule.style))return false;
+     // Coverage must survive edits to adjacent elements and ancestors.
+     // Conditional or structure-dependent selectors cannot prove it.
+     if(unconditional&&rule.selectorText.split(',').some(s=>s.trim().toLowerCase()==='a')){
+      authorColor||=color(rule.style);authorDecoration||=decoration(rule.style);
+     }
+     return true;
+    }
+    if(rule instanceof CSSMediaRule||rule instanceof CSSSupportsRule)return rulesSafe(rule.cssRules,false);
+    return rule instanceof CSSFontFaceRule;
+   });
+  }
+  try{
+   for(const el of doc.querySelectorAll('[style]')){
+    if(ambiguous(el.getAttribute('style'))||!safeDeclaration(el.style))return false;
+   }
+   for(const el of doc.querySelectorAll('style')){
+    if(ambiguous(el.textContent)||/@namespace\b/i.test(el.textContent))return false;
+    const sheet=new CSSStyleSheet();
+    sheet.replaceSync(el.textContent);
+    if(!rulesSafe(sheet.cssRules,el.namespaceURI===HTML_NS&&!el.attributes.length))return false;
+   }
+   // UA link color and underline otherwise differ when href is removed.
+   // Explicit author declarations (inline or unconditional a rules) override
+   // both. Navigation/focus affordances are intentionally not preserved.
+   return links.every(el=>(authorColor||color(el.style))&&(authorDecoration||decoration(el.style)));
+  }catch{return false}
+ }
  // Removed markup can change selector matching in the saved HTML. Check
  // the same sanitizer on an inert clone before relying on preview geometry.
  function previewPreservesMarkup(doc,{allowHiddenScripts=false}={}){
   const sanitized=doc.cloneNode(true);
   sanitizePreview(sanitized,false);
   if(doc.isEqualNode(sanitized))return true;
+  const links=Array.from(doc.querySelectorAll('a[href]')).filter(el=>isWebLink(el,el.getAttributeNode('href')));
+  let comparable=doc;
+  if(links.length&&linkRemovalPreservesStyle(doc,links)){
+   comparable=doc.cloneNode(true);
+   for(const el of comparable.querySelectorAll('a[href]')){
+    if(isWebLink(el,el.getAttributeNode('href')))el.removeAttribute('href');
+   }
+   if(comparable.isEqualNode(sanitized))return true;
+  }
   if(!allowHiddenScripts)return false;
 
   const scripts=Array.from(doc.querySelectorAll('script'));
   if(!scripts.length||scripts.some(script=>script.attributes.length))return false;
-  const withoutScripts=doc.cloneNode(true);
+  const withoutScripts=comparable.cloneNode(true);
   for(const script of withoutScripts.querySelectorAll('script'))script.remove();
   if(!withoutScripts.isEqualNode(sanitized))return false;
 
