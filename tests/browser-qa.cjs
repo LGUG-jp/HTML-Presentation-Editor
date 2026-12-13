@@ -4043,6 +4043,45 @@ test('80 1093×614・760×900・390×844での操作到達', async (page) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const id of ['open', 'paste', 'undo', 'redo', 'diff', 'moreButton', 'safe', 'trusted', 'codeToggle', 'panelToggle', 'save']) assert.equal(await inView(page, id), true, id + ' at 390');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'horizontal scroll at 390');
+
+  // #113: center the static pager, independently of the right-aligned JS controls.
+  await page.setViewportSize({width:1366,height:768});
+  await paste(page,staticDeck('<p>2枚目</p>'));
+  await staticPage(page,1,3);
+  if (!(await field(page,'slideRail').isVisible())) await click(page,'slidesToggle');
+  const assertJsLayout = async (centered) => until(async()=>{
+    const layout=await page.evaluate(()=>{
+      const rect=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
+      return { footer:rect('.previewActions'), pager:rect('.pageChoice'), js:rect('.previewActions .seg') };
+    });
+    const {footer,pager,js}=layout;
+    assert.ok(js.width>0 && pager.width>0);
+    assert.ok(js.right<=footer.right && js.right>=footer.right-9,'JS switch is not right aligned');
+    assert.ok(pager.right<=js.left || pager.bottom<=js.top,'page controls overlap the JS switch');
+    if(centered){
+      assert.ok(Math.abs((pager.left+pager.right-footer.left-footer.right)/2)<1,'pager not centered');
+      assert.ok(Math.abs((pager.top+pager.bottom-js.top-js.bottom)/2)<1,'controls not on the same row');
+    }
+    for(const id of ['safe','trusted','pagePrev','pageNext'])assert.equal(await inView(page,id),true,id);
+  });
+  await assertJsLayout(true);
+  await click(page,'panelToggle');
+  await assertJsLayout(true);
+  await click(page,'panelTab');
+  await page.setViewportSize({width:1093,height:614});
+  await assertJsLayout(true);
+  await page.setViewportSize({width:390,height:844});
+  await assertJsLayout(false);
+  await page.setViewportSize({width:1366,height:768});
+  await click(page,'pageNext');
+  await staticPage(page,2,3);
+  await trusted(page);
+  assert.equal(await page.locator('.pageChoice').isVisible(),false);
+  assert.equal(await field(page,'safe').isVisible(),true);
+  assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'true');
+  await click(page,'safe');
+  await ready(page);
+  assert.equal(await field(page,'safe').getAttribute('aria-pressed'),'true');
 });
 
 test('81 狭い画面のコード欄と編集パネル・メニューの収まり・Shift+Tabで閉じる', async (page) => {
@@ -8419,6 +8458,8 @@ test('157 全画面の静的ページ切替・等比表示・編集状態の復�
   await click(page,'fullscreenOpen');
   await fullscreenState(page,true);
   await staticPage(page,2,3);
+  assert.equal(await field(page,'safe').isVisible(),false);
+  assert.equal(await field(page,'trusted').isVisible(),false);
   await status(page,'referenceCaption',/参考表示/);
   await assertSlideFitsFullscreen(page);
   await until(async()=>assert.equal(await preview(page).locator('hpe-mark:visible').count(),0));
