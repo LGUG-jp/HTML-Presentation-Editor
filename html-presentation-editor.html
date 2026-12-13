@@ -9485,7 +9485,7 @@ for(const id of [
 ]){
  inspectorCommandObserver.observe($(id),{attributes:true,attributeFilter:['disabled','readonly']});
 }
-new ResizeObserver(()=>{const top=$('inspectorTop');$('inspector').style.scrollPaddingTop=getComputedStyle(top).position==='sticky'?Math.ceil(top.getBoundingClientRect().height+8)+'px':'0px'}).observe($('inspectorTop'));
+new ResizeObserver(()=>{$('inspector').style.scrollPaddingTop=Math.ceil($('inspectorTop').getBoundingClientRect().height+8)+'px'}).observe($('inspectorTop'));
 syncInspectorToolbar();
 $('startupStatus').append($('status'));
 $('status').textContent='';
