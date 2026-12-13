@@ -10360,7 +10360,10 @@ test('194 リアルタイム更新ONで差分ダイアログ表示中は自動�
   // Wait beyond the 500ms debounce window while diffDialog stays open.
   await delay(750);
   assert.equal(await source(page),raw);
-  await history(page,0,0);
+  assert.deepEqual(await page.evaluate(()=>{
+    const h=editHistory.state();
+    return [h.undo,h.redo];
+  }),[0,0]);
   assert.equal(await field(page,'diffSummary').innerText(),'原本からの変更はありません。 未反映の入力は含みません。');
   // Closing diffDialog via button resumes live apply.
   await click(page,'diffClose');
