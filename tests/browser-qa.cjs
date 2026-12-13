@@ -10133,7 +10133,7 @@ test('191 外部リンク付き資料の安全なGUI編集・CSS依存の拒否�
   await rangeButton(page,'font-weight').click();
   await expectRangeFormat(page,'font-weight',true);
   await history(page,1,0);
-  const formatted=raw.replace('before words after','before <span style="font-weight: 700;">words</span> after');
+  const formatted=raw.replace('before words after','before <span style="font-weight: bold;">words</span> after');
   assert.equal(await source(page),formatted);
   await click(page,'undo');await history(page,0,1);
   assert.equal(await source(page),raw);
