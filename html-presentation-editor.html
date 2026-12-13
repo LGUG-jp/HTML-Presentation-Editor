@@ -6298,7 +6298,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     if(rule instanceof CSSStyleRule){
      // No attribute/state/relational pseudo selectors or nested rules.
      // :root is independent of href and common for CSS variables.
-     if(!/^[-\w.*#,>+~\s]+$/.test(rule.selectorText.replace(/:root(?![-\w])/gi,''))||
+     if(!/^[-\w.*#,>+~\s]+$/.test(rule.selectorText.replace(/:root(?![-\w])/gi,'*'))||
       rule.cssRules?.length||!safeDeclaration(rule.style))return false;
      // Coverage must survive edits to adjacent elements and ancestors.
      // Conditional or structure-dependent selectors cannot prove it.
@@ -6308,7 +6308,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      return true;
     }
     if(rule instanceof CSSMediaRule||rule instanceof CSSSupportsRule)return rulesSafe(rule.cssRules,false);
-    return rule instanceof CSSFontFaceRule;
+    return rule instanceof CSSFontFaceRule||rule instanceof CSSKeyframesRule;
    });
   }
   try{

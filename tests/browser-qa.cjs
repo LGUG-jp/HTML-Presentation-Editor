@@ -10107,6 +10107,7 @@ test('191 外部リンク付き資料の安全なGUI編集・CSS依存の拒否�
   const examples=[
     [author,true],
     [':root{--link:#123456}a{color:var(--link);text-decoration:none}',true],
+    ['@keyframes fade{from{opacity:0}to{opacity:1}}'+author,true],
     ['a{color:#123456}',false],
     ['@media screen{'+author+'}',false],
     [author+'p + a[href]{color:red}',false],
