@@ -36,7 +36,7 @@ function shim(w) {
   w.confirm = () => true;
   const D = w.HTMLDialogElement?.prototype;
   if (D && !D.showModal) D.showModal = D.show = function () { this.setAttribute('open', ''); };
-  if (D && !D.close) D.close = function () { this.removeAttribute('open'); };
+  if (D && !D.close) D.close = function () { const wasOpen = this.hasAttribute('open'); this.removeAttribute('open'); if (wasOpen) this.dispatchEvent(new w.Event('close')); };
   if (!w.Blob.prototype.arrayBuffer) w.Blob.prototype.arrayBuffer = function () {
     return new w.Promise((resolve, reject) => {
       const reader = new w.FileReader();
@@ -470,6 +470,60 @@ contract('N20 改行コードが混在する資料でも、コード欄の改行
     const edited = normalize(randomEdit([...plain, '\n', '\n'], normalize(raw)));
     assert.equal(normalize(w.codeCandidate(raw, edited)), edited, JSON.stringify([raw, edited]));
   }
+});
+
+test('N25 リアルタイム更新ONで差分ダイアログ表示中は自動反映を抑止し、閉じた後に再開する（#118）', async t => {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  t.w.acceptInput(base, 'live-diff.html');
+  const code = t.w.document.getElementById('code');
+  const live = t.w.document.getElementById('codeLive');
+  const diffDialog = t.w.document.getElementById('diffDialog');
+  const diffSummary = t.w.document.getElementById('diffSummary');
+  live.checked = true;
+  live.dispatchEvent(new t.w.Event('change'));
+
+  // Edit HTML source and immediately open the diff dialog before the 500ms timer fires.
+  const edited = replaceOnce(base, '<p id="q">二つ目</p>', '<p id="q">二つ目（差分確認中）</p>');
+  code.value = edited.replace(/\r\n?/g, '\n');
+  code.dispatchEvent(new t.w.Event('input'));
+  t.w.showDiff();
+  assert.equal(diffDialog.hasAttribute('open'), true);
+  assert.equal(diffSummary.textContent, '原本からの変更はありません。 未反映の入力は含みません。');
+
+  // Even after the debounce window (500ms), auto-apply must stay suspended while diffDialog is open.
+  await wait(650);
+  assert.equal(t.state().source, base);
+  assert.equal(t.w.eval('codeDirty()'), true);
+  assert.equal(t.state().history.undo, 0);
+  assert.equal(diffSummary.textContent, '原本からの変更はありません。 未反映の入力は含みません。');
+
+  // Direct scheduling or applyCode while any dialog is open must also be blocked.
+  t.w.scheduleCode();
+  t.w.applyCode(null);
+  assert.equal(t.state().source, base);
+  assert.equal(t.state().history.undo, 0);
+
+  // Closing diffDialog resumes scheduled live apply and commits the edit cleanly.
+  diffDialog.close();
+  assert.equal(diffDialog.hasAttribute('open'), false);
+  await wait(650);
+  assert.equal(t.state().source, edited);
+  assert.equal(t.w.eval('codeDirty()'), false);
+  assert.equal(t.state().history.undo, 1);
+
+  // When codeLive is OFF, closing diffDialog must not auto-apply pending code edits.
+  live.checked = false;
+  live.dispatchEvent(new t.w.Event('change'));
+  const edited2 = replaceOnce(edited, '<p id="q">二つ目（差分確認中）</p>', '<p id="q">三つ目</p>');
+  code.value = edited2.replace(/\r\n?/g, '\n');
+  code.dispatchEvent(new t.w.Event('input'));
+  t.w.showDiff();
+  assert.equal(diffDialog.hasAttribute('open'), true);
+  diffDialog.close();
+  await wait(650);
+  assert.equal(t.state().source, edited);
+  assert.equal(t.w.eval('codeDirty()'), true);
+  assert.equal(t.state().history.undo, 1);
 });
 
 // ---------------------------------------------------------------------------

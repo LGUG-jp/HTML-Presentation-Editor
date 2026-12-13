@@ -1166,7 +1166,7 @@ function nextGroup(){
  return codeGroup;
 }
 function codeApplyBlocked(){
- return textBoxDirty()||editingBlocked()||designDirty()||pending||codeComposing||tableDirty()||tableComposing||!codeDirty();
+ return textBoxDirty()||editingBlocked()||designDirty()||pending||codeComposing||tableDirty()||tableComposing||hasOpenDialog()||!codeDirty();
 }
 function syncCode(force=false){
  if(!force&&codeBase===source)return;
@@ -1180,11 +1180,11 @@ function syncCode(force=false){
 }
 function scheduleCode(){
  cancelCode();
- if(pasteDialog.open||$('helpDialog').open||!$('codeLive').checked||codeApplyBlocked())return;
+ if(hasOpenDialog()||!$('codeLive').checked||codeApplyBlocked())return;
  const base=source,group=codeGroup??nextGroup();
  codeTimer=setTimeout(()=>{
   codeTimer=null;
-  if(source===base&&!codeComposing&&$('codeLive').checked)applyCode(group);
+  if(source===base&&!codeComposing&&!hasOpenDialog()&&$('codeLive').checked)applyCode(group);
  },500);
 }
 // Convert a normalized textarea position back to the original raw string. Preserve unchanged bytes/line endings.
@@ -1427,7 +1427,8 @@ function moveHistory(direction){
   false,position,transition.deletedPage?.[direction]);
 }
 function showDiff(){
- if(pending)return;
+ if(pending||hasOpenDialog())return;
+ cancelCode();
  endImagePlacement();
  const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same
@@ -8548,6 +8549,7 @@ $('imagePlacementFile').addEventListener('change',e=>{
  $('tableValue').addEventListener('compositionend',()=>{tableComposing=false;refreshEditState()});
  $('showCode').onclick=$('showElementCode').onclick=showSelectedCode;$('copyCode').onclick=copyCode;
 $('undo').onclick=()=>moveHistory('undo');$('redo').onclick=()=>moveHistory('redo');$('diff').onclick=showDiff;$('diffClose').onclick=()=>$('diffDialog').close();
+$('diffDialog').addEventListener('close',()=>{if($('diffDialog').open)return;scheduleCode()});
  // Help is part of this file; opening it never reloads the document or commits drafts.
  const helpDialog=$('helpDialog');
  $('helpOpen').onclick=()=>{
