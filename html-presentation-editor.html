@@ -485,7 +485,10 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
 /* Issue #21: when the inspector is a bottom sheet in a short PC window,
    give the preview more room. The inspector and code drawer remain scrollable. */
 @media (max-width:860px) and (max-height:720px){
- main{grid-template-rows:minmax(0,1fr) minmax(0,32%)}
+ main{grid-template-rows:minmax(0,1fr) minmax(0,26%)}
+ .previewActions{padding:2px 8px}
+ .previewActions .seg{height:28px}
+ .previewActions .seg button{height:22px}
 }
 @media (min-width:600px) and (max-width:860px) and (max-height:720px){
  #stageWrap{min-height:clamp(180px,56%,196px)}
@@ -6978,13 +6981,14 @@ function applyText(direct){
   directValue.style.height=directEdit.inlineHeight+'px';
   directValue.style.height=Math.min(max,Math.max(directEdit.inlineHeight,directValue.scrollHeight+2))+'px';
  }
- function directPopupPosition(vw,vh,w,h,target,nearX){
+ function directPopupPosition(vw,vh,w,h,target,nearX,previewBottom=vh){
   const margin=8,gap=8,maxX=Math.max(margin,vw-w-margin),maxY=Math.max(margin,vh-h-margin);
   const fitX=x=>Math.max(margin,Math.min(maxX,x)),fitY=y=>Math.max(margin,Math.min(maxY,y));
   if(!target)return [fitX((vw-w)/2),fitY((vh-h)/2)];
   const [left,top,right,bottom]=target,x=fitX(nearX);
-  if(bottom+gap<=maxY)return [x,bottom+gap];
-  if(top-gap-h>=margin)return [x,top-gap-h];
+  const belowFits=bottom+gap<=maxY,aboveFits=top-gap-h>=margin;
+  if(belowFits&&!(aboveFits&&bottom+gap+h>previewBottom&&top-margin>vh-bottom-margin))return [x,bottom+gap];
+  if(aboveFits)return [x,top-gap-h];
   const y=fitY(top);
   if(right+gap<=maxX)return [right+gap,y];
   if(left-gap-w>=margin)return [left-gap-w,y];
@@ -7034,7 +7038,7 @@ function applyText(direct){
   const x2=Math.min(vw,fr.right,fr.left+(left+width)*sx),y2=Math.min(vh,fr.bottom,fr.top+(top+height)*sy);
   const target=!directEdit.reflowed&&x2>x1&&y2>y1?[x1,y1,x2,y2]:null;
   const nearX=Math.max(x1-12,fr.left+directEdit.clickX*sx-w/2);
-  const [x,y]=directPopupPosition(vw,vh,w,h,target,nearX);
+  const [x,y]=directPopupPosition(vw,vh,w,h,target,nearX,fr.bottom);
   directDialog.style.left=x+'px';
   directDialog.style.top=y+'px';
  }
