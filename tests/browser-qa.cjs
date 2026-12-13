@@ -4979,7 +4979,8 @@ test('190 出典リンクの編集・全画面・保存再読込で通信や遷�
     '<script>location.href="https://example.invalid/"</script>');
   await loadPayload(page,'links.html',raw);
   await staticPage(page,1,3);
-  assert.equal(await field(page,'trusted').isDisabled(),true);
+  assert.equal(await field(page,'trusted').isDisabled(),false);
+  assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'false');
   await click(page,'pageNext');await staticPage(page,2,3);
   const check=async()=>{
     const f=await frame(page);
@@ -10126,7 +10127,8 @@ test('191 外部リンク付き資料の安全なGUI編集・CSS依存の拒否�
   }
   const raw=html('<style>p{font:20px monospace}'+author+'</style><p id="range">before words after</p>'+link);
   await paste(page,raw);
-  assert.equal(await field(page,'trusted').isDisabled(),true);
+  assert.equal(await field(page,'trusted').isDisabled(),false);
+  assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'false');
   assert.equal(await preview(page).locator('#ref').getAttribute('href'),null);
   await dragFormatRange(page,['#range',0,7],['#range',0,12]);
   await expectRangeFormat(page,'font-weight',false);
@@ -10163,7 +10165,48 @@ test('191 外部リンク付き資料の安全なGUI編集・CSS依存の拒否�
   assert.deepEqual(await moveBounds(ref),refBefore);
   assert.ok((await source(page)).includes(link));
   assert.equal(await ref.getAttribute('href'),null);
-  assert.equal(await field(page,'trusted').isDisabled(),true);
+  assert.equal(await field(page,'trusted').isDisabled(),false);
+  assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'false');
+});
+
+test('192 外部リンク付き資料での明示的なJSページ送りとリンク隔離（#108 第2段階）', async page=>{
+  const opened=[], parentUrl=page.url();
+  page.context().on('page',p=>opened.push(p));
+  const link='<a id="ref" href="https://example.invalid/?a=1&amp;b=2" target="_blank">出典</a>';
+  const raw=html('<style>.p{display:none}.p.active{display:block}</style>'+
+    '<div id="p1" class="p active"><p id="t1">1ページ目</p>'+link+'<button id="nextBtn" type="button">次へ</button></div>'+
+    '<div id="p2" class="p"><p id="t2">2ページ目</p></div>'+
+    '<script>document.getElementById("nextBtn").addEventListener("click",()=>{document.getElementById("p1").classList.remove("active");document.getElementById("p2").classList.add("active");});</script>');
+  await loadPayload(page,'js-links.html',raw);
+  assert.equal(await field(page,'trusted').isDisabled(),false);
+  assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'false');
+  assert.equal(await preview(page).locator('#ref').getAttribute('href'),null);
+  assert.equal(await preview(page).locator('script:not([nonce])').count(),0);
+  // 警告キャンセル時は安全モードを維持
+  await Promise.all([answer(page,false,/外部リンクを含む資料/),click(page,'trusted')]);
+  assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'false');
+  // 警告承認後にJS実行モードへ切替し、独自JSのページ送りが動くこと
+  await Promise.all([answer(page,true,/外部リンクを含む資料/),click(page,'trusted')]);
+  await ready(page);
+  await status(page,'mode',/実行中/);
+  await interaction(page,'operate');
+  const f=await frame(page);
+  assert.equal(await f.locator('#ref').getAttribute('href'),null);
+  await f.locator('#ref').click();
+  await f.locator('#ref').click({button:'middle'});
+  assert.equal(page.url(),parentUrl);
+  assert.equal(f.url(),'about:srcdoc');
+  assert.deepEqual(opened,[]);
+  await f.locator('#nextBtn').click();
+  await until(async()=>assert.equal(await f.locator('#p2').isVisible(),true));
+  assert.equal(await f.locator('#p1').isVisible(),false);
+  // 安全モードへ戻して編集・保存しても外部リンクとJSを保持
+  await click(page,'safe');
+  await ready(page);
+  await pick(page,'#t1','1ページ目');await manualText(page,'改訂1ページ目');
+  const saved=await download(page,'js-links_編集済.html');
+  assert.deepEqual(saved,Buffer.from(raw.replace('1ページ目','改訂1ページ目')));
+  assert.deepEqual(opened.map(p=>p.url()).filter(url=>url!=='edge://downloads-hub/'),[]);
 });
 
 test('182 子要素の文字欠け・ページ境界・重なりを拒否し数値入力を保持する',async page=>{

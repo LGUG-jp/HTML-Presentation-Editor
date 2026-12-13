@@ -1372,7 +1372,7 @@ function refreshEditState(){
  $('diff').disabled=busy;
  $('open').disabled=busy;
  $('safe').disabled=busy||anyPanelComposing();
- $('trusted').disabled=$('safe').disabled||externalLinks;
+ $('trusted').disabled=$('safe').disabled;
  if(editingBlocked()){
   for(const id of ['styleApply','imageApply','codeApply','codeDiscard','codeLive','undo','redo'])$(id).disabled=true;
   $('code').readOnly=true;
@@ -3790,7 +3790,7 @@ function warnings(doc,hasWebLinks){
  const out=[];
  if(doc.querySelector('script[src],link[href],iframe,object,embed,base,meta[http-equiv]'))
   out.push('外部参照・特殊な要素が含まれる可能性があります。');
- if(hasWebLinks)out.push('外部リンクは保存時に保持されます。編集・プレビュー中はリンクと資料のJSを無効にするため、JS依存のページ送りは利用できません。リンクの装飾・CSSの影響を安全に確認できない場合、一部のGUI編集（部分書式・移動・リサイズ・削除など）も制限されます。');
+ if(hasWebLinks)out.push('外部リンクは保存時に保持されます。編集・プレビュー中はリンクを無効にし、初期表示では資料のJSを停止します（JS依存のページ送りを使う場合は明示的に「資料のJS」を「実行」に切り替えてください）。リンクの装飾・CSSの影響を安全に確認できない場合、一部のGUI編集（部分書式・移動・リサイズ・削除など）が制限されます。');
  else if(all(doc).some(e=>Array.from(e.attributes).some(a=>/^(src|srcset|poster|href|xlink:href)$/i.test(a.name)&&a.value&&!/^(data:|#)/i.test(a.value))))
   out.push('外部または相対URLはプレビューで制限されます。');
  return out.join('\n');
@@ -6383,7 +6383,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    }
   }
   const pages=staticPagePlan(doc,attribute);
-  sanitizePreview(doc,trusted&&!hasWebLinks);
+  sanitizePreview(doc,trusted&&!(hasWebLinks&&!externalLinks));
   return {doc,elements,candidates,notice,pages,hasWebLinks};
  }
  function stripAutoAttributes(doc){
@@ -6414,9 +6414,10 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   const nextSession=Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');
   const nextAttribute='data-hpe-'+nextSession;
   const {doc,elements,candidates,notice,pages,hasWebLinks}=previewModel(s,nextAttribute);
-  // Undo/Redo can restore a linked document while script execution is enabled.
+  // Require re-confirmation if external links are newly introduced while script execution is enabled.
+  const hadExternalLinks=externalLinks;
   externalLinks=hasWebLinks;
-  if(externalLinks)trusted=false;
+  if(!hadExternalLinks&&externalLinks)trusted=false;
   const previousPage=pageState;pagePlan=pages;
   pageWanted=!trusted&&pages?(pageIndex??(previousPage?.signature===pages.signature?previousPage.index:null)):null;
   if(pageWanted===null)pageState=null;
@@ -7973,8 +7974,11 @@ function setInteractionMode(mode){
  $('slidesTab').onclick=()=>setSlides(true,true);
  $('safe').onclick=requestStopJS;
  $('trusted').onclick=()=>{
-  if(pending||pageRequest||codeComposing||tableComposing||trusted||externalLinks||!discardDraftOK(true))return;
-  if(!confirm('信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。'))return;
+  if(pending||pageRequest||codeComposing||tableComposing||trusted||!discardDraftOK(true))return;
+  const msg=externalLinks
+   ?'信頼できる資料ですか？ 外部リンクを含む資料でJavaScriptを実行します。プレビューのリンク属性は除去しますが、資料のJavaScriptによるプレビュー内遷移・通信・無限ループを完全には防止できません。'
+   :'信頼できる資料ですか？ 資料のJavaScriptを実行します。通信・遷移・無限ループを完全には防止できません。';
+  if(!confirm(msg))return;
   pageState=null;trusted=true;render();
  };
 $('reset').onclick=()=>{
