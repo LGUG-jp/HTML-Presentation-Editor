@@ -10398,6 +10398,64 @@ test('194 リアルタイム更新ONで差分ダイアログ表示中は自動�
   assert.equal(await preview(page).locator('#p').innerText(),'二回目の編集');
 });
 
+test('195 長いフロー型資料で罫線のある表を含む場合も安全にPDF保存できる（#98）', async page=>{
+  await page.evaluate(()=>{
+    window.qaPrints=[];
+    window.print=()=>{
+      const area=document.getElementById('pdfPrintArea');
+      window.qaPrints.push({
+        printing:area?.hasAttribute('data-printing'),
+        flowPages:area?.hasAttribute('data-flow-pages'),
+        frames:Array.from(area?.querySelectorAll('iframe')||[],f=>({sandbox:f.getAttribute('sandbox'),markup:f.srcdoc}))
+      });
+    };
+  });
+  const paras=Array.from({length:30},(_,i)=>'<p>段落'+(i+1)+'：長いフロー型資料の本文です。</p>').join('\n');
+  const runFlow=async(name,tableHtml)=>{
+    const raw=html(paras+'\n'+tableHtml);
+    await loadPayload(page,name,raw);
+    const before=await page.evaluate(()=>({source,original,saved,history:editHistory.state()}));
+    await page.evaluate(()=>{window.qaPrints=[]});
+    await click(page,'pdfSave');
+    await until(async()=>assert.equal(await page.evaluate(()=>window.qaPrints.length),1),20000);
+    const handoff=await page.evaluate(()=>window.qaPrints[0]);
+    assert.equal(handoff.printing,true);
+    assert.equal(handoff.flowPages,true);
+    assert.ok(handoff.frames.length>=2,'expected multi-page flow PDF for '+name);
+    for(const f of handoff.frames)assert.equal(f.sandbox,'');
+    const joined=handoff.frames.map(f=>f.markup).join('\n');
+    assert.ok(joined.includes('罫線テスト項目')&&joined.includes('罫線テスト値'));
+    assert.deepEqual(await page.evaluate(()=>({source,original,saved,history:editHistory.state()})),before);
+    assert.equal(await field(page,'pdfPrintArea').count(),0);
+  };
+  // 1. CSS border shorthand + padding + border-collapse
+  await runFlow('flow-border-css.html',
+    '<table style="border-collapse:collapse"><thead><tr><th style="border:1px solid #333;padding:6px 10px">罫線テスト項目</th><th style="border:1px solid #333;padding:6px 10px">罫線テスト値</th></tr></thead>'+
+    '<tbody><tr><td style="border:1px solid #333;padding:6px 10px">A</td><td style="border:1px solid #333;padding:6px 10px">100</td></tr></tbody></table>');
+  // 2. HTML table border/cellpadding/cellspacing attributes
+  await runFlow('flow-border-attr.html',
+    '<table border="1" cellpadding="6" cellspacing="0"><tr><th>罫線テスト項目</th><th>罫線テスト値</th></tr><tr><td>B</td><td>200</td></tr></table>');
+  // 3. Negative control: explicit non-default border-image-* must still be rejected
+  await loadPayload(page,'flow-border-image-reject.html',html(paras+'\n<table><tr><td style="border:1px solid #333;border-image-outset:10px">NG</td></tr></table>'));
+  await page.evaluate(()=>{window.qaPrints=[]});
+  await click(page,'pdfSave');
+  await status(page,'status',/長いフロー型資料を安全に改ページできません/);
+  assert.equal(await page.evaluate(()=>window.qaPrints.length),0);
+  // 4. Negative control: border attribute on non-table element must still be rejected
+  await loadPayload(page,'flow-non-table-border-reject.html',html(paras+'\n<div border="1"><p>NG</p></div>'));
+  await page.evaluate(()=>{window.qaPrints=[]});
+  await click(page,'pdfSave');
+  await status(page,'status',/長いフロー型資料を安全に改ページできません/);
+  assert.equal(await page.evaluate(()=>window.qaPrints.length),0);
+  // 5. Negative control: oversized bordered table (>960px tall) must still be rejected (no partial print)
+  const tallRows=Array.from({length:45},(_,i)=>'<tr><td style="border:1px solid #333;padding:8px">行'+(i+1)+'</td></tr>').join('');
+  await loadPayload(page,'flow-tall-border-table-reject.html',html(paras+'\n<table style="border-collapse:collapse">'+tallRows+'</table>'));
+  await page.evaluate(()=>{window.qaPrints=[]});
+  await click(page,'pdfSave');
+  await status(page,'status',/長いフロー型資料を安全に改ページできません/);
+  assert.equal(await page.evaluate(()=>window.qaPrints.length),0);
+});
+
 test('182 子要素の文字欠け・ページ境界・重なりを拒否し数値入力を保持する',async page=>{
   const raw=html('<style>'+qaFontCss+'body{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
     '#nested{position:absolute;left:50px;top:50px;width:400px;height:120px;font:12px/24px QA;padding:4px;border:2px solid navy;box-sizing:content-box}'+
