@@ -316,6 +316,47 @@ contract('N22 外部リンクの例外を通常のHTMLアンカーに限定す�
     assert.throws(() => w.validateInput(H(tag.replaceAll('URL', url))), /URL|特殊/, tag);
   }
 });
+test('N23 装飾を明示した出典リンク付き資料の部分書式・履歴・保存（#108 第1段階）', async t => {
+  const link = '<a href="https://example.invalid/?a=1&amp;b=2" style="color: #123456; text-decoration: underline;">出典</a>';
+  const raw = H('<p id="p">本文 説明</p>' + link);
+  t.w.validateInput(raw);
+  t.w.acceptInput(raw, '出典.html');
+  const { next } = t.w.patchRangeFormat(raw,
+    { index: t.indexOf('p'), nodeIndex: null, old: '本文 説明', from: 0, to: 2 }, [['font-weight', '700']], null);
+  const expected = raw.replace('本文 説明', '<span style="font-weight: 700;">本文</span> 説明');
+  assert.equal(next, expected);
+  assert.equal(t.w.commitChange(next), true);
+  t.w.moveHistory('undo');
+  assert.equal(t.state().source, raw);
+  t.w.moveHistory('redo');
+  assert.equal(t.state().source, expected);
+  assert.equal(t.state().original, raw);
+  assert.equal(t.w.document.getElementById('trusted').disabled, true);
+  const preview = new t.w.DOMParser().parseFromString(t.w.document.getElementById('preview').srcdoc, 'text/html');
+  assert.equal(preview.querySelectorAll('a[href]').length, 0);
+  assert.equal(preview.querySelector('a').textContent, '出典');
+  t.w.saveDocument();
+  assert.deepEqual(await t.readBlob(t.downloads[0].blob), Buffer.from(expected));
+});
+contract('N24 外部リンク除去以外の差分と標準リンク装飾は引き続き拒否（#108）', w => {
+  const styled = '<a href="https://example.invalid/" style="color: black; text-decoration: none;">出典</a>';
+  const check = (body, allowHiddenScripts = false) =>
+    w.previewPreservesMarkup(w.parse(H('<p>本文</p>' + body)), { allowHiddenScripts });
+  assert.equal(check(styled), true);
+  assert.equal(check(styled + '<script>void 0;</script>', true), true);
+  assert.equal(check(styled + '<script>void 0;</script>'), false);
+  for (const body of [
+    '<a href="https://example.invalid/">出典</a>',
+    '<a href="https://example.invalid/" style="color: black">出典</a>',
+    '<a href="https://example.invalid/" style="text-decoration: none">出典</a>',
+    styled.replace('color: black', 'color: revert'),
+    styled + '<p style="all: unset">本文</p>',
+    styled + '<p style="content: attr(href)">本文</p>',
+    styled + '<a href="#dest" style="color: black; text-decoration: none">内部</a>',
+    styled + '<p onclick="void 0">本文</p>',
+    styled + '<script type="application/json">{}</script>',
+  ]) assert.equal(check(body, true), false, body);
+});
 contract('N15 外部参照・危険な構文を含む資料を拒否する', w => {
   const rejects = [
     [H('<p style="background:url(./asset.png)">x</p>'), /外部・相対URL/],

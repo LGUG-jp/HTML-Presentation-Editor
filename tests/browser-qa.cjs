@@ -8101,6 +8101,10 @@ test('154 保存時だけ成立するCSSがある場合は削除を拒否する'
     // Inert JSON is accepted by input validation but removed in the safe preview.
     // Unlike noscript, it reaches the deletion guard rather than failing to load.
     ['p + script + a{color:red}', '<script type="application/json">{}</script><a>残すリンク</a>', false],
+    ['a{text-decoration:none}', '<a href="https://example.invalid/">残すリンク</a>', true],
+    ['a{text-decoration:none}p + a[href]{color:red}', '<a href="https://example.invalid/">残すリンク</a>', false],
+    ['a{text-decoration:none}p + a:any-link{color:red}', '<a href="https://example.invalid/">残すリンク</a>', false],
+    ['', '<a href="https://example.invalid/">残すリンク</a>', false],
   ];
   for (const [i, [css, after, allowed]] of examples.entries()) {
     const raw = html('<style>body{margin:0}p{margin:0;height:32px}a{display:block;color:black}' +
@@ -10095,6 +10099,71 @@ test('181 既存の自由配置テキストボックスのリサイズ・数値�
   const clipped=preview(page).locator('#clipped');
   assert.equal(await clipped.evaluate(el=>el.computedStyleMap().get('height').toString()),'auto');
   assert.ok((await moveBounds(clipped))[3]>20);
+});
+
+test('191 外部リンク付き資料の安全なGUI編集・CSS依存の拒否（#108 第1段階）', async page=>{
+  const link='<a id="ref" href="https://example.invalid/?a=1&amp;b=2">出典</a>';
+  const author='a{color:#123456;text-decoration:underline}';
+  const examples=[
+    [author,true],
+    [':root{--link:#123456}a{color:var(--link);text-decoration:none}',true],
+    ['@keyframes fade{from{opacity:0}to{opacity:1}}'+author,true],
+    ['a{color:#123456}',false],
+    ['@media screen{'+author+'}',false],
+    [author+'p + a[href]{color:red}',false],
+    [author+'p + a:any-link{color:red}',false],
+    [author+'p:has(span) + a[href]{color:red}',false],
+    [author+'a:visited{color:red}',false],
+    [author+'a[h\\72 ef]{color:red}',false],
+    [author+'a{all:unset}',false],
+    [author+'a{color:revert}',false],
+    [author+'a{content:attr(href)}',false],
+  ];
+  for(const [css,allowed] of examples){
+    const fixture=html('<style>'+css+'</style><p>本文</p>'+link);
+    const result=await page.evaluate(raw=>previewPreservesMarkup(parse(raw)),fixture);
+    assert.equal(result,allowed,css);
+  }
+  const raw=html('<style>p{font:20px monospace}'+author+'</style><p id="range">before words after</p>'+link);
+  await paste(page,raw);
+  assert.equal(await field(page,'trusted').isDisabled(),true);
+  assert.equal(await preview(page).locator('#ref').getAttribute('href'),null);
+  await dragFormatRange(page,['#range',0,7],['#range',0,12]);
+  await expectRangeFormat(page,'font-weight',false);
+  await rangeButton(page,'font-weight').click();
+  await expectRangeFormat(page,'font-weight',true);
+  await history(page,1,0);
+  const formatted=raw.replace('before words after','before <span style="font-weight: bold;">words</span> after');
+  assert.equal(await source(page),formatted);
+  await click(page,'undo');await history(page,0,1);
+  assert.equal(await source(page),raw);
+  await click(page,'redo');await history(page,1,0);
+  assert.equal(await source(page),formatted);
+
+  const boxRaw=html('<style>body,p{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+author+
+    '#box{position:absolute;left:100px;top:90px;width:180px;height:110px;box-sizing:border-box;'+
+    'font:20px/1.5 sans-serif;padding:6px;border:2px solid navy;overflow:hidden}'+
+    '#ref{position:absolute;left:450px;top:200px}</style><div class="page"><p id="box">テキストボックス</p>'+link+'</div>');
+  await Promise.all([answer(page,true,/破棄/),paste(page,boxRaw)]);
+  await field(page,'zoomLevel').selectOption('1');
+  const box=preview(page).locator('#box'),ref=preview(page).locator('#ref');
+  const initial=await moveBounds(box),refBefore=await moveBounds(ref);
+  await clickPreviewPoint(page,'#box');
+  await dragMove(page,box,'hpe-text-move',1,40,30);
+  await page.mouse.up();
+  await status(page,'status',/テキストボックスを移動しました/);
+  await history(page,1,0);
+  await assertMoved(box,initial,40,30,1);
+  await clickPreviewPoint(page,'#box');
+  await openTextBoxLayout(page);
+  await field(page,'textBoxWidth').fill('240');
+  await click(page,'textBoxApply');
+  await history(page,2,0);
+  assert.equal((await moveBounds(box))[2],240);
+  assert.deepEqual(await moveBounds(ref),refBefore);
+  assert.ok((await source(page)).includes(link));
+  assert.equal(await ref.getAttribute('href'),null);
+  assert.equal(await field(page,'trusted').isDisabled(),true);
 });
 
 test('182 子要素の文字欠け・ページ境界・重なりを拒否し数値入力を保持する',async page=>{
