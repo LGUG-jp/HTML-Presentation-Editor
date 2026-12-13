@@ -4010,10 +4010,20 @@ test('79 B-1 表・セルの札と表の点線・倍率・保存に混入しな�
 const inView = (page, id) => field(page, id).evaluate((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5; });
 
 test('80 1093×614・760×900・390×844での操作到達', async (page) => {
-  await page.setViewportSize({ width: 1093, height: 614 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await paste(page, uiDeck);
   await pick(page, '#title', '業務改善報告');
-  for (const id of ['open', 'paste', 'undo', 'redo', 'diff', 'moreButton', 'safe', 'trusted', 'codeToggle', 'panelToggle', 'save', 'zoomLevel', 'zoomFit']) assert.equal(await inView(page, id), true, id + ' at 1093');
+  for (const id of ['open', 'paste', 'helpOpen', 'diff', 'moreButton', 'safe', 'trusted', 'codeToggle', 'panelToggle', 'pdfSave', 'save', 'slidesToggle', 'undo', 'redo', 'addTextMenuButton', 'addImageMenuButton', 'zoomLevel', 'zoomFit', 'spaceShowToggle', 'fullscreenOpen']) assert.equal(await inView(page, id), true, id + ' at 1280');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'horizontal scroll at 1280');
+  const order1280 = await page.evaluate(() => {
+    const u = document.getElementById('undo').getBoundingClientRect();
+    const r = document.getElementById('redo').getBoundingClientRect();
+    const t = document.getElementById('addTextMenuButton').getBoundingClientRect();
+    return { inToolbar: !!document.querySelector('.editorToolbar #undo') && !!document.querySelector('.editorToolbar #redo'), sameRow: Math.abs(u.top - t.top) < 2 && Math.abs(r.top - t.top) < 2, ordered: u.right < r.left && r.right < t.left };
+  });
+  assert.deepEqual(order1280, { inToolbar: true, sameRow: true, ordered: true });
+  await page.setViewportSize({ width: 1093, height: 614 });
+  for (const id of ['open', 'paste', 'undo', 'redo', 'diff', 'moreButton', 'safe', 'trusted', 'codeToggle', 'panelToggle', 'pdfSave', 'save', 'zoomLevel', 'zoomFit']) assert.equal(await inView(page, id), true, id + ' at 1093');
   assert.equal(Math.round((await boxOf(page, 'inspector')).w), 288);
   // Narrow: the panel is a sheet under the preview, not on top of it.
   await page.setViewportSize({ width: 760, height: 900 });
