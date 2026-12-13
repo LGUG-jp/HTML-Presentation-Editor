@@ -548,6 +548,228 @@ test('N26 差分ダイアログの範囲サマリーに「先頭から」が重�
   diffDialog.close();
 });
 
+test('N27 テキストボックス全体の削除・入れ子要素照合・Flex/Grid置換空白と安全な拒否（#127）', async t => {
+  const { w } = t;
+  const bom = '\uFEFF';
+  const docHtml = bom + [
+    '<!doctype html>',
+    '<html lang="ja"><head><meta charset="utf-8"><title>Box Delete</title></head><body>',
+    '<section class="slide on">',
+    '<div class="card" style="background:#eef; border:1px solid #99c; padding:12px;">',
+    '  <h3>カード見出し</h3>',
+    '  <!-- </div> のようなコメントに惑わされない -->',
+    '  <p>本文の<strong>強調</strong>と説明</p>',
+    '  <div class="sub">補足行</div>',
+    '</div>',
+    '<p class="abs" style="position:absolute; left:40px; top:120px; width:200px; height:60px;">自由配置の<span>文章</span></p>',
+    '<p class="keep">残る段落</p>',
+    '</section>',
+    '</body></html>',
+  ].join('\r\n');
+  w.acceptInput(docHtml, 'textbox-delete.html');
+
+  const findTarget = (src, selector) => {
+    const doc = w.parse(src);
+    const els = Array.from(doc.querySelectorAll('*'));
+    const el = doc.querySelector(selector);
+    const index = els.indexOf(el);
+    return { doc, el, index, target: { index, id: String(index), tag: el.localName, kind: w.targetKind(el), old: w.targetKind(el) === 'text' ? el.textContent : null, deletableBox: w.isTextBoxDeleteStructure(el) } };
+  };
+
+  // 1. Nested div text box with comment containing </div> -> replaced with flow space, BOM/CRLF kept.
+  const card = findTarget(docHtml, '.card');
+  assert.equal(card.target.kind, 'box');
+  assert.equal(card.target.deletableBox, true);
+  assert.equal(w.objectDeleteLabel(card.target), 'テキストボックス');
+  const flowSpec = { mode: 'flow', width: 320, height: 112.5, replacement: { layout: 'block', margin: ['0px', '0px', '16px', '0px'], autoWidth: true } };
+  const cardPatched = w.patchObjectDeletion(docHtml, card.target, { object: true }, flowSpec);
+  assert.equal(cardPatched.next.startsWith(bom), true);
+  assert.equal(cardPatched.next.includes('カード見出し'), false);
+  assert.equal(cardPatched.next.includes('補足行'), false);
+  assert.equal(cardPatched.next.includes('data-hpe-space="1"'), true);
+  assert.equal(cardPatched.next.includes('<p class="keep">残る段落</p>'), true);
+  assert.equal(cardPatched.next.includes('\r\n<p class="abs"'), true);
+  assert.equal(w.commitChange(cardPatched.next), true);
+  assert.equal(t.state().history.undo, 1);
+  w.moveHistory('undo');
+  assert.equal(t.state().source, docHtml);
+  w.moveHistory('redo');
+  assert.equal(t.state().source, cardPatched.next);
+  assert.equal(t.state().original, docHtml);
+  w.saveDocument();
+  assert.ok((await t.readBlob(t.downloads.at(-1).blob)).equals(Buffer.from(cardPatched.next, 'utf8')));
+
+  // 2. Absolute partially-formatted p text box -> deleted without spacer.
+  const abs = findTarget(cardPatched.next, '.abs');
+  assert.equal(abs.target.kind, 'block');
+  assert.equal(abs.target.deletableBox, true);
+  assert.equal(w.objectDeleteLabel(abs.target), '文章');
+  const absPatched = w.patchObjectDeletion(cardPatched.next, abs.target, { object: true }, null);
+  assert.equal(absPatched.insertion, undefined);
+  assert.equal(absPatched.next.includes('自由配置の'), false);
+  assert.equal(absPatched.next.includes('<p class="keep">残る段落</p>'), true);
+
+  // 3. Flex and Grid replacement spaceSpec round-trip & tamper rejection.
+  const flexSpec = {
+    mode: 'flow', width: 240, height: 96,
+    replacement: { layout: 'block', margin: ['0px', '0px', '0px', '0px'], autoWidth: true, flex: '1 1 0%', order: '2', alignSelf: 'stretch' },
+  };
+  const gridSpec = {
+    mode: 'flow', width: 300, height: 80,
+    replacement: { layout: 'block', margin: ['0px', '0px', '0px', '0px'], autoWidth: true, order: '-1', alignSelf: 'start', justifySelf: 'center', gridColumn: '1 / span 2', gridRow: '2 / 3' },
+  };
+  const scratchDoc = w.parse('<!doctype html><html><body></body></html>');
+  for (const spec of [flowSpec, flexSpec, gridSpec]) {
+    const sp = w.createSpace(scratchDoc, spec);
+    assert.deepEqual(JSON.parse(JSON.stringify(w.spaceSpec(sp))), spec);
+  }
+  const tamperedStyles = [
+    w.spaceStyle(flexSpec).replace('flex: 1 1 0%;', 'flex: -1 1 0%;'),
+    w.spaceStyle(flexSpec).replace('flex: 1 1 0%;', 'flex: 1 1 calc(10px);'),
+    w.spaceStyle(flexSpec).replace('order: 2;', 'order: 0;'),
+    w.spaceStyle(flexSpec).replace('align-self: stretch;', 'align-self: unsafe center;'),
+    w.spaceStyle(gridSpec).replace('grid-column: 1 / span 2;', 'grid-column: auto / auto;'),
+    w.spaceStyle(gridSpec).replace('grid-column: 1 / span 2;', 'grid-column: main / 2;'),
+    w.spaceStyle(gridSpec).replace('grid-row: 2 / 3;', 'grid-row: span 0 / auto;'),
+    w.spaceStyle({ mode: 'flow', width: 50, height: 20, replacement: { layout: 'inline-block', margin: ['0px', '0px', '0px', '0px'], align: 'baseline', autoWidth: false } }) + ' flex: 1 1 0%;',
+  ];
+  for (const bad of tamperedStyles) {
+    const sp = scratchDoc.createElement('span');
+    sp.setAttribute('data-hpe-space', '1');
+    sp.setAttribute('aria-hidden', 'true');
+    sp.setAttribute('style', bad);
+    assert.equal(w.spaceSpec(sp), null, 'Tampered replacement space must be rejected: ' + bad);
+  }
+
+  // 4. Rejections: .slide/.page, media/table/link/hr containers, deep nested divs, forbidden attrs, paused script, omitted close tag.
+  const rejectHtmls = [
+    ['<!doctype html><html><body><div class="slide"><p>A</p></div></body></html>', '.slide'],
+    ['<!doctype html><html><body><div class="box"><img src="data:image/png;base64,iVBORw0KGgo=" alt="a"><p>A</p></div></body></html>', '.box'],
+    ['<!doctype html><html><body><div class="box"><table><tr><td>A</td></tr></table></div></body></html>', '.box'],
+    ['<!doctype html><html><body><div class="box"><p><a href="https://example.com/">リンク</a></p></div></body></html>', '.box'],
+    ['<!doctype html><html><body><div class="box"><hr><p>A</p></div></body></html>', '.box'],
+    ['<!doctype html><html><body><div class="box"><div><div>深い入れ子</div></div></div></body></html>', '.box'],
+    ['<!doctype html><html><body><div class="box"><div><p>A</p><p>B</p></div></div></body></html>', '.box'],
+    ['<!doctype html><html><body><div id="named" class="box"><p>A</p></div></body></html>', '#named'],
+    ['<!doctype html><html><body><div class="box"><p id="inner">A</p></div></body></html>', '.box'],
+    ['<!doctype html><html><body><div class="box"><p data-ref="1">A</p></div></body></html>', '.box'],
+    ['<!doctype html><html><body><div class="box"><p>A</p></div><script>window.x=1</script></body></html>', '.box'],
+  ];
+  for (const [badHtml, selector] of rejectHtmls) {
+    const found = findTarget(badHtml, selector);
+    assert.throws(() => w.objectDeletionTarget(badHtml, found.target), /削除できません|削除を中止しました/, 'Should reject: ' + badHtml);
+  }
+  // Omitted closing tag must fail safe end-tag verification.
+  const omitted = '<!doctype html><html><body><p class="open">前<p class="next">後</p></body></html>';
+  const openP = findTarget(omitted, '.open');
+  assert.throws(() => w.patchObjectDeletion(omitted, openP.target, { object: true }, flowSpec), /終了位置|HTML構造が変化/);
+});
+
+test('N28 テキストボックスの文章全消去・寸法保持スタイル・再入力と安全な拒否（#127）', async t => {
+  const { w } = t;
+  const bom = '\uFEFF';
+  const docHtml = bom + [
+    '<!doctype html>',
+    '<html lang="ja"><head><meta charset="utf-8"><title>Empty Box</title></head><body>',
+    '<div class="card" style="background:#eef; padding:12px; min-height:10px">元の文章 &amp; 確認</div>',
+    '<p class="abs" style="position:absolute; left:40px; top:120px; width:200px; height:80px;">自由配置</p>',
+    '<div class="raw">素のボックス</div>',
+    '<table><tr><td class="cell">セル</td></tr></table>',
+    '<p class="mix">前半<span>装飾</span>後半</p>',
+    '</body></html>',
+  ].join('\r\n');
+  w.acceptInput(docHtml, 'empty-textbox.html');
+
+  const getTarget = (src, selector) => {
+    const doc = w.parse(src);
+    const els = Array.from(doc.querySelectorAll('*'));
+    const el = doc.querySelector(selector);
+    const index = els.indexOf(el);
+    const kind = w.selectionKind(el);
+    return {
+      index, id: String(index), tag: el.localName, kind,
+      old: kind === 'text' ? el.textContent : null,
+      emptyText: kind === 'box' && w.isEmptyTextBoxElement(el),
+      emptyTextValue: kind === 'box' && w.isEmptyTextBoxElement(el) ? el.textContent : null,
+    };
+  };
+
+  // 1. Clear with preservePairs (replaces existing min-height, adds min-width, leaves no dummy chars/space attr).
+  const card = getTarget(docHtml, '.card');
+  const cleared = w.patchEmptyText(docHtml, card, '', [['min-height', '48px'], ['min-width', '120px']]);
+  assert.equal(cleared.next.startsWith(bom), true);
+  assert.equal(cleared.emptyText.styleChanged, true);
+  assert.equal(cleared.emptyText.previousStyle, 'background:#eef; padding:12px; min-height:10px');
+  assert.equal(cleared.next.includes('元の文章'), false);
+  assert.equal(cleared.next.includes('&nbsp;'), false);
+  assert.equal(cleared.next.includes('\u00a0'), false);
+  assert.equal(cleared.next.includes('data-hpe-space'), false);
+  assert.equal((cleared.next.match(/min-height:/g) || []).length, 1);
+  assert.equal(cleared.next.includes('min-height: 48px;'), true);
+  assert.equal(cleared.next.includes('min-width: 120px;'), true);
+  const emptyCard = getTarget(cleared.next, '.card');
+  assert.equal(emptyCard.kind, 'box');
+  assert.equal(emptyCard.emptyText, true);
+  assert.equal(emptyCard.emptyTextValue, '');
+  assert.equal(w.commitChange(cleared.next), true);
+  w.moveHistory('undo');
+  assert.equal(t.state().source, docHtml);
+  w.moveHistory('redo');
+  assert.equal(t.state().source, cleared.next);
+  assert.equal(t.state().original, docHtml);
+  w.saveDocument();
+  assert.ok((await t.readBlob(t.downloads.at(-1).blob)).equals(Buffer.from(cleared.next, 'utf8')));
+
+  // 2. Update empty box to whitespace-only ("   ") and then refill with special characters.
+  const spaced = w.patchEmptyText(cleared.next, emptyCard, '   ', null);
+  assert.equal(spaced.emptyText.styleChanged, false);
+  const spaceCard = getTarget(spaced.next, '.card');
+  assert.equal(spaceCard.kind, 'box');
+  assert.equal(spaceCard.emptyText, true);
+  assert.equal(spaceCard.emptyTextValue, '   ');
+
+  const refilled = w.patchFillEmptyText(spaced.next, spaceCard, '再入力 <A & B>\n2行目');
+  assert.equal(refilled.next.includes('再入力 &lt;A &amp; B&gt;\n2行目'), true);
+  const filledCard = getTarget(refilled.next, '.card');
+  assert.equal(filledCard.kind, 'text');
+  assert.equal(filledCard.old, '再入力 <A & B>\n2行目');
+  assert.equal(w.commitChange(refilled.next), true);
+  w.moveHistory('undo');
+  assert.equal(t.state().source, cleared.next);
+  w.moveHistory('redo');
+  assert.equal(t.state().source, refilled.next);
+
+  // 3. Clear element without style attribute -> adds style attribute when preservePairs given, and works without preservePairs.
+  const abs = getTarget(docHtml, '.abs');
+  const clearedAbs = w.patchEmptyText(docHtml, abs, '  ', null);
+  assert.equal(clearedAbs.emptyText.styleChanged, false);
+  assert.equal(getTarget(clearedAbs.next, '.abs').kind, 'box');
+  const rawBox = getTarget(docHtml, '.raw');
+  const clearedRaw = w.patchEmptyText(docHtml, rawBox, '', [['min-height', '24px']]);
+  assert.equal(clearedRaw.next.includes('<div class="raw" style="min-height: 24px;"></div>'), true);
+
+  // 4. Rejections: NUL, blank in patchSource/patchFragment, table cell, .slide, bad preservePairs, complex inline CSS, omitted closing tag.
+  assert.throws(() => w.patchEmptyText(docHtml, card, ' \0 ', null), /NUL/);
+  assert.throws(() => w.patchFillEmptyText(cleared.next, emptyCard, 'abc\0def'), /NUL/);
+  assert.throws(() => w.patchSource(docHtml, card.index, card.old, 'abc\0def'), /NUL/);
+  assert.throws(() => w.patchSource(docHtml, card.index, card.old, '   '), /空の文章/);
+  const mix = getTarget(docHtml, '.mix');
+  assert.throws(() => w.patchFragment(docHtml, mix.index, 0, '前半', '   '), /空の文章/);
+  assert.throws(() => w.patchFragment(docHtml, mix.index, 0, '前半', 'a\0b'), /NUL/);
+  const cell = getTarget(docHtml, '.cell');
+  assert.throws(() => w.patchEmptyText(docHtml, cell, '', null), /未対応/);
+  const slideHtml = '<!doctype html><html><body><div class="slide">直書き</div></body></html>';
+  const slideTarget = getTarget(slideHtml, '.slide');
+  assert.throws(() => w.patchEmptyText(slideHtml, slideTarget, '', null), /未対応/);
+  assert.throws(() => w.patchEmptyText(docHtml, card, '', [['color', 'red']]), /寸法を保持するスタイル/);
+  assert.throws(() => w.patchEmptyText(docHtml, card, '', [['min-height', '-1px']]), /寸法を保持するスタイル/);
+  assert.throws(() => w.patchEmptyText(docHtml, card, '', [['min-height', '10px'], ['min-height', '20px']]), /寸法を保持するスタイル/);
+  const importantHtml = '<!doctype html><html><body><div class="c" style="background:#eef !important">本文</div></body></html>';
+  assert.throws(() => w.patchEmptyText(importantHtml, getTarget(importantHtml, '.c'), '', [['min-height', '24px']]), /複雑なインラインCSS/);
+  const omitted = '<!doctype html><html><body><p class="open">前<p class="next">後</p></body></html>';
+  assert.throws(() => w.patchEmptyText(omitted, getTarget(omitted, '.open'), '', null), /終了タグ/);
+});
+
 // ---------------------------------------------------------------------------
 // Known product bugs: kept visible, and the run fails once one is fixed so the
 // mark can be removed. Each entry names its Issue. None at present (K01 was #92).
