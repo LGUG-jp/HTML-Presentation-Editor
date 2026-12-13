@@ -6302,6 +6302,11 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   }
   for(const e of doc.querySelectorAll('a,area')){e.removeAttribute('href');e.removeAttributeNS('http://www.w3.org/1999/xlink','href');e.removeAttribute('ping')}
  }
+ function linkIndependentSelector(selector){
+  // Only allow pseudo selectors whose matching does not depend on href.
+  const pseudo=/::(?:before|after)(?![-\w])|:(?:root|hover|empty|(?:first|last|only)-(?:child|of-type))(?![-\w])|:nth-(?:last-)?(?:child|of-type)\(\s*(?:odd|even|[+-]?\d+|[+-]?(?:\d+)?n(?:\s*[+-]\s*\d+)?)\s*\)/gi;
+  return /^[-\w.*#,>+~\s]+$/.test(selector.replace(pseudo,'*'));
+ }
  // Only ignore removed HTTP(S) hrefs when static author styling is
  // independent of link state. The live preview still strips every href.
  function linkRemovalPreservesStyle(doc,links){
@@ -6316,10 +6321,8 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   function rulesSafe(rules,unconditional){
    return Array.from(rules).every(rule=>{
     if(rule instanceof CSSStyleRule){
-     // No attribute/state/relational pseudo selectors or nested rules.
-     // :root is independent of href and common for CSS variables.
-     if(!/^[-\w.*#,>+~\s]+$/.test(rule.selectorText.replace(/:root(?![-\w])/gi,'*'))||
-      rule.cssRules?.length||!safeDeclaration(rule.style))return false;
+     // Attribute, link-state, relational and unknown pseudos still fail closed.
+     if(!linkIndependentSelector(rule.selectorText)||rule.cssRules?.length||!safeDeclaration(rule.style))return false;
      // Coverage must survive edits to adjacent elements and ancestors.
      // Conditional or structure-dependent selectors cannot prove it.
      if(unconditional&&rule.selectorText.split(',').some(s=>s.trim().toLowerCase()==='a')){

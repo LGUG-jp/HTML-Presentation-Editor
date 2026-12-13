@@ -362,6 +362,18 @@ contract('N24 外部リンク除去以外の差分と標準リンク装飾は引
   assert.equal(check(styled), true);
   assert.equal(check(styled + '<script>void 0;</script>', true), true);
   assert.equal(check(styled + '<script>void 0;</script>'), false);
+  // The CSSOM integration and actual GUI operations are covered by browser case 191.
+  for (const selector of ['*, *::before, *::after', 'a:hover', 'tr:nth-child(even)',
+    'tr:nth-last-of-type(-2n + 5)', 'p:first-child::before', 'a:empty', ':root',
+    'li:nth-child(+3)', 'li:nth-of-type(n-2)', 'p:only-of-type']) {
+    assert.equal(w.linkIndependentSelector(selector), true, selector);
+  }
+  for (const selector of ['a[href]', 'a:link', 'a:visited', 'a:any-link', 'a:-webkit-any-link',
+    'p:has(a)', 'a:not(:link)', 'a:is(:hover, :link)', 'a:focus', 'a:focus-within',
+    'a:active', 'a:target', 'tr:nth-child(2n of :any-link)', 'tr:nth-child(odd of a)',
+    'a::before:link', 'a::before-unknown', 'a:hovered', 'a::first-letter', 'a:h\\6f ver']) {
+    assert.equal(w.linkIndependentSelector(selector), false, selector);
+  }
   for (const body of [
     '<a href="https://example.invalid/">出典</a>',
     '<a href="https://example.invalid/" style="color: black">出典</a>',

@@ -10156,8 +10156,16 @@ test('181 既存の自由配置テキストボックスのリサイズ・数値�
 test('191 外部リンク付き資料の安全なGUI編集・CSS依存の拒否（#108 第1段階）', async page=>{
   const link='<a id="ref" href="https://example.invalid/?a=1&amp;b=2">出典</a>';
   const author='a{color:#123456;text-decoration:underline}';
+  const reset='*, *::before, *::after{box-sizing:border-box}';
   const examples=[
     [author,true],
+    [reset+author,true],
+    [author+'a:hover{color:red}',true],
+    [author+'tr:nth-child(even){background:#eee}',true],
+    [author+'tr:nth-last-of-type(-2n + 5){background:#eee}',true],
+    [author+'p:first-child::before{content:"x"}',true],
+    [reset+'a:hover{color:red;text-decoration:none}',false],
+    [reset+'a::before{color:red;text-decoration:none}',false],
     [':root{--link:#123456}a{color:var(--link);text-decoration:none}',true],
     ['@keyframes fade{from{opacity:0}to{opacity:1}}'+author,true],
     ['a{color:#123456}',false],
@@ -10166,6 +10174,11 @@ test('191 外部リンク付き資料の安全なGUI編集・CSS依存の拒否�
     [author+'p + a:any-link{color:red}',false],
     [author+'p:has(span) + a[href]{color:red}',false],
     [author+'a:visited{color:red}',false],
+    [author+'a:link{color:red}',false],
+    [author+'a:focus{color:red}',false],
+    [author+'a:not(:link){color:red}',false],
+    [author+'tr:nth-child(2n of :any-link){color:red}',false],
+    [author+'a::before{content:attr(href)}',false],
     [author+'a[h\\72 ef]{color:red}',false],
     [author+'a{all:unset}',false],
     [author+'a{color:revert}',false],
@@ -10176,7 +10189,7 @@ test('191 外部リンク付き資料の安全なGUI編集・CSS依存の拒否�
     const result=await page.evaluate(raw=>previewPreservesMarkup(parse(raw)),fixture);
     assert.equal(result,allowed,css);
   }
-  const raw=html('<style>p{font:20px monospace}'+author+'</style><p id="range">before words after</p>'+link);
+  const raw=html('<style>'+reset+'p{font:20px monospace}'+author+'</style><p id="range">before words after</p>'+link);
   await paste(page,raw);
   assert.equal(await field(page,'trusted').isDisabled(),false);
   assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'false');
@@ -10193,7 +10206,7 @@ test('191 外部リンク付き資料の安全なGUI編集・CSS依存の拒否�
   await click(page,'redo');await history(page,1,0);
   assert.equal(await source(page),formatted);
 
-  const boxRaw=html('<style>body,p{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+author+
+  const boxRaw=html('<style>'+reset+'body,p{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+author+
     '#box{position:absolute;left:100px;top:90px;width:180px;height:110px;box-sizing:border-box;'+
     'font:20px/1.5 sans-serif;padding:6px;border:2px solid navy;overflow:hidden}'+
     '#ref{position:absolute;left:450px;top:200px}</style><div class="page"><p id="box">テキストボックス</p>'+link+'</div>');
