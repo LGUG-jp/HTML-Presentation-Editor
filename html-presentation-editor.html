@@ -8110,7 +8110,16 @@ async function pdfFlowPages(job,doc,probe,width){
  const blockTags=new Set('p h1 h2 h3 h4 h5 h6 div section article blockquote pre ul ol table figure'.split(' '));
  const tags=new Set([...blockTags,...'span b strong i em u s small sub sup br hr code mark q cite abbr img li caption colgroup col thead tbody tfoot tr th td figcaption'.split(' ')]);
  const attrs=new Set('style id class lang dir title alt src loading width height colspan rowspan scope start type value span'.split(' '));
+ const tableAttrs=new Set(['border','cellpadding','cellspacing']);
  const css=/^(?:font(?:-family|-size|-weight|-style)?|line-height|color|background-color|text-align|text-decoration(?:-line|-style|-color)?|white-space|vertical-align|(?:min-|max-)?(?:width|height)|margin(?:-top|-right|-bottom|-left)?|padding(?:-top|-right|-bottom|-left)?|border(?:-(?:top|right|bottom|left))?(?:-width|-style|-color)?|border-collapse|border-spacing|box-sizing|list-style-type)$/;
+ // CSS border shorthand expands border-image-* to initial/default reset values; allow only those defaults (#98).
+ const borderImageDefaults=new Map([
+  ['border-image-source',/^(?:initial|none)$/i],
+  ['border-image-slice',/^(?:initial|100%)$/i],
+  ['border-image-width',/^(?:initial|1)$/i],
+  ['border-image-outset',/^(?:initial|0(?:px)?)$/i],
+  ['border-image-repeat',/^(?:initial|stretch)$/i]
+ ]);
  const elements=Array.from(body.querySelectorAll('*'));
  if(width>680||!blocks.length||blocks.length>1000||elements.length>4000||
     [root,body].some(el=>Array.from(el.attributes).some(a=>a.namespaceURI||!['lang','dir','id','class'].includes(a.name)))||doc.querySelector('style,link,script')||
@@ -8120,12 +8129,13 @@ async function pdfFlowPages(job,doc,probe,width){
   pdfDeadline(job);
   if(el.namespaceURI!==HTML_NS||!tags.has(el.localName))reject();
   for(const a of el.attributes){
-   if(a.namespaceURI||!attrs.has(a.name)||a.name==='src'&&(el.localName!=='img'||!/^data:image\//i.test(a.value))||
+   if(a.namespaceURI||(!attrs.has(a.name)&&!(el.localName==='table'&&tableAttrs.has(a.name)))||a.name==='src'&&(el.localName!=='img'||!/^data:image\//i.test(a.value))||
       a.name==='loading'&&(el.localName!=='img'||a.value!=='eager'))reject();
   }
   for(const name of Array.from(el.style)){
-   const value=el.style.getPropertyValue(name);
-   if(!css.test(name)||/\b(?:url|var|env|calc|min|max|clamp)\s*\(/i.test(value)||
+   const value=el.style.getPropertyValue(name).trim();
+   const borderImageDefault=borderImageDefaults.get(name);
+   if((!css.test(name)&&!(borderImageDefault&&borderImageDefault.test(value)))||/\b(?:url|var|env|calc|min|max|clamp)\s*\(/i.test(value)||
       /(?:^|[\s(])-?\d*\.?\d+(?:vh|vw|vmin|vmax|svh|svw|lvh|lvw|dvh|dvw|cqw|cqh|cqi|cqb|cqmin|cqmax)\b/i.test(value)||
       /^(?:margin|padding|(?:min-|max-)?(?:width|height))/.test(name)&&/(?:^|\s)-\d/.test(value))reject();
    // Height percentages and flexible/viewport-dependent sizes cannot be
