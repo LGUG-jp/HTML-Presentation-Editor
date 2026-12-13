@@ -10185,6 +10185,7 @@ test('192 外部リンク付き資料での明示的なJSページ送りとリ�
   // 警告キャンセル時は安全モードを維持
   await Promise.all([answer(page,false,/外部リンクを含む資料/),click(page,'trusted')]);
   assert.equal(await field(page,'trusted').getAttribute('aria-pressed'),'false');
+  assert.equal(await preview(page).locator('script:not([nonce])').count(),0);
   // 警告承認後にJS実行モードへ切替し、独自JSのページ送りが動くこと
   await Promise.all([answer(page,true,/外部リンクを含む資料/),click(page,'trusted')]);
   await ready(page);
