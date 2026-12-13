@@ -1433,7 +1433,7 @@ function showDiff(){
  const d=diffRange(original,source),same=original===source;
  $('diffSummary').textContent=same
   ? '原本からの変更はありません。'+(draftDirty()?' 未反映の入力は含みません。':'')
-  : '変更を含む範囲：先頭から '+d.start+' UTF-16コード単位（先頭から） / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
+  : '変更を含む範囲：先頭から '+d.start+' UTF-16コード単位 / 原本 '+(d.endA-d.start)+'、現在 '+(d.endB-d.start)+' UTF-16コード単位'+(draftDirty()?'（未反映の入力は含みません）':'');
  for(const [id,v,end] of [['diffBefore',original,d.endA],['diffAfter',source,d.endB]]){
   const el=$(id);
   el.replaceChildren();

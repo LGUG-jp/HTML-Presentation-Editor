@@ -526,6 +526,28 @@ test('N25 リアルタイム更新ONで差分ダイアログ表示中は自動�
   assert.equal(t.state().history.undo, 1);
 });
 
+test('N26 差分ダイアログの範囲サマリーに「先頭から」が重複しない（#119）', async t => {
+  t.w.acceptInput(base, 'diff-summary.html');
+  const edited = replaceOnce(base, '<p id="q">二つ目</p>', '<p id="q">二つ目（更新）</p>');
+  const expectedStart = base.indexOf('</p>\r\n</body>');
+  assert.equal(t.w.commitChange(edited), true);
+  t.w.showDiff();
+  const diffDialog = t.w.document.getElementById('diffDialog');
+  const summary = t.w.document.getElementById('diffSummary').textContent;
+  assert.equal(summary, '変更を含む範囲：先頭から ' + expectedStart + ' UTF-16コード単位 / 原本 0、現在 4 UTF-16コード単位');
+  assert.equal(summary.includes('（先頭から）'), false);
+  diffDialog.close();
+
+  // With an unapplied code draft, the trailing notice is appended without duplicating 「先頭から」.
+  const code = t.w.document.getElementById('code');
+  code.value = edited.replace(/\r\n?/g, '\n').replace('見出し', '見出し案');
+  t.w.showDiff();
+  const summaryWithDraft = t.w.document.getElementById('diffSummary').textContent;
+  assert.equal(summaryWithDraft, '変更を含む範囲：先頭から ' + expectedStart + ' UTF-16コード単位 / 原本 0、現在 4 UTF-16コード単位（未反映の入力は含みません）');
+  assert.equal(summaryWithDraft.includes('（先頭から）'), false);
+  diffDialog.close();
+});
+
 // ---------------------------------------------------------------------------
 // Known product bugs: kept visible, and the run fails once one is fixed so the
 // mark can be removed. Each entry names its Issue. None at present (K01 was #92).
