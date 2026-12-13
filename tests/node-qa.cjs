@@ -441,6 +441,15 @@ contract('N20 改行コードが混在する資料でも、コード欄の改行
   assert.equal(w.codeCandidate(raw, shown.slice(0, at) + '\n' + shown.slice(at)), raw.slice(0, cr) + '\r' + raw.slice(cr));
   // Deleting what separates a lone CR from a lone LF must keep both line breaks.
   assert.equal(normalize(w.codeCandidate('a\rX\nb', 'a\n\nb')), 'a\n\nb');
+  // A replacement with a newline must not merge the inserted CR with the original LF.
+  assert.equal(w.codeCandidate('a\rX\nb', 'a\n\n\nb'), 'a\r\r\n\nb');
+  assert.equal(normalize(w.codeCandidate('a\rX\nb', 'a\n\n\nb')), 'a\n\n\nb');
+  // Multiple inserted LFs must not merge inside the insertion either.
+  assert.equal(w.codeCandidate('a\rXb\n', 'a\n\n\nb\n'), 'a\r\r\n\nb\n');
+  assert.equal(normalize(w.codeCandidate('a\rXb\n', 'a\n\n\nb\n')), 'a\n\n\nb\n');
+  const multiple = shown.slice(0, at) + '\n\n' + shown.slice(at);
+  assert.equal(normalize(w.codeCandidate(raw, multiple)), multiple);
+  assert.equal(w.codeCandidate(raw, multiple), raw.slice(0, cr) + '\r\n\n' + raw.slice(cr));
   // Any edit of a document that mixes CRLF, CR and LF.
   const plain = textAlphabet.filter(c => !/[\r\n]/.test(c));
   for (let k = 0; k < 3000; k++) {
