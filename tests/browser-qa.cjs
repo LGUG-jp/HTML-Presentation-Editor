@@ -10377,7 +10377,7 @@ test('194 リアルタイム更新ONで差分ダイアログ表示中は自動�
   await field(page,'code').fill(edited2);
   await click(page,'diff');
   await field(page,'diffDialog').waitFor({state:'visible'});
-  assert.match(await field(page,'diffSummary').innerText(),/未反映の入力は含みません/);
+  assert.match(await field(page,'diffSummary').innerText(),/^変更を含む範囲：先頭から \d+ UTF-16コード単位 \/ 原本 \d+、現在 \d+ UTF-16コード単位（未反映の入力は含みません）$/);
   await delay(750);
   assert.equal(await source(page),edited1);
   await page.keyboard.press('Escape');
