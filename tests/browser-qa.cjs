@@ -4167,6 +4167,23 @@ test('81 狭い画面のコード欄と編集パネル・メニューの収ま�
   await click(page, 'moreButton');
   assert.equal(await field(page, 'moreMenu').isVisible(), true);
   assert.equal(await source(page), raw);
+  // Short narrow bottom sheet (#125): scrolling must reach format inputs and apply controls even when dirty.
+  await page.keyboard.press('Escape');
+  await click(page, 'safe');
+  await ready(page);
+  await pick(page, '#title', '業務改善報告');
+  await page.setViewportSize({ width: 480, height: 540 });
+  await field(page, 'fontSize').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  assert.equal(await reachable(page, 'fontSize'), true, 'fontSize not reachable at 480x540');
+  await field(page, 'fontSize').fill('28');
+  // Re-check reachability after .inspectorCommands becomes visible (dirty state).
+  await field(page, 'fontSize').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  assert.equal(await reachable(page, 'fontSize'), true, 'fontSize not reachable while dirty at 480x540');
+  await field(page, 'inspectorApply').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  assert.equal(await reachable(page, 'inspectorApply'), true, 'inspectorApply not reachable at 480x540');
+  await click(page, 'inspectorApply');
+  await history(page, 1, 0);
+  assert.match(await source(page), /font-size:\s*28px/);
 });
 
 test('82 CSS埋め込み画像・フォント・文書内参照と保存原本', async (page, tmp) => {

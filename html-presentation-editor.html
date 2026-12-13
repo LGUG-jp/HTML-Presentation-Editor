@@ -486,6 +486,8 @@ body[data-design-dirty] #stylePanel .actLabel,body[data-image-dirty] #imagePanel
    give the preview more room. The inspector and code drawer remain scrollable. */
 @media (max-width:860px) and (max-height:720px){
  main{grid-template-rows:minmax(0,1fr) minmax(0,26%)}
+ aside{scroll-padding:0!important}
+ .inspectorTop{position:relative}
  .previewActions{padding:2px 8px}
  .previewActions .seg{height:28px}
  .previewActions .seg button{height:22px}
@@ -9483,7 +9485,7 @@ for(const id of [
 ]){
  inspectorCommandObserver.observe($(id),{attributes:true,attributeFilter:['disabled','readonly']});
 }
-new ResizeObserver(()=>{$('inspector').style.scrollPaddingTop=Math.ceil($('inspectorTop').getBoundingClientRect().height+8)+'px'}).observe($('inspectorTop'));
+new ResizeObserver(()=>{const top=$('inspectorTop');$('inspector').style.scrollPaddingTop=getComputedStyle(top).position==='sticky'?Math.ceil(top.getBoundingClientRect().height+8)+'px':'0px'}).observe($('inspectorTop'));
 syncInspectorToolbar();
 $('startupStatus').append($('status'));
 $('status').textContent='';
