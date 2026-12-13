@@ -10345,6 +10345,59 @@ test('193 :root と停止中の資料JSを含む資料のGUI編集と安全性�
   assert.equal(await source(page),resized);
 });
 
+test('194 リアルタイム更新ONで差分ダイアログ表示中は自動反映を抑止し閉じた後に再開する（#118）', async page=>{
+  const raw=html('<h1 id="t">見出し</h1><p id="p">最初の本文</p>');
+  await paste(page,raw);
+  await openDetails(page,'codePanel');
+  await field(page,'codeLive').check();
+  const edited1=raw.replace('最初の本文','一回目の編集');
+  await field(page,'code').fill(edited1);
+  await click(page,'diff');
+  await field(page,'diffDialog').waitFor({state:'visible'});
+  assert.equal(await field(page,'diffSummary').innerText(),'原本からの変更はありません。 未反映の入力は含みません。');
+  assert.equal(await field(page,'diffBefore').innerText(),'変更なし');
+  assert.equal(await field(page,'diffAfter').innerText(),'変更なし');
+  // Wait beyond the 500ms debounce window while diffDialog stays open.
+  await delay(750);
+  assert.equal(await source(page),raw);
+  assert.deepEqual(await page.evaluate(()=>{
+    const h=editHistory.state();
+    return [h.undo,h.redo];
+  }),[0,0]);
+  assert.equal(await field(page,'diffSummary').innerText(),'原本からの変更はありません。 未反映の入力は含みません。');
+  // Closing diffDialog via button resumes live apply.
+  await click(page,'diffClose');
+  await field(page,'diffDialog').waitFor({state:'hidden'});
+  await until(async()=>assert.equal(await source(page),edited1));
+  await ready(page);
+  await history(page,1,0);
+  assert.equal(await preview(page).locator('#p').innerText(),'一回目の編集');
+  // Second edit: closing diffDialog via Escape also resumes live apply.
+  const edited2=raw.replace('最初の本文','二回目の編集');
+  await field(page,'code').fill(edited2);
+  await click(page,'diff');
+  await field(page,'diffDialog').waitFor({state:'visible'});
+  assert.match(await field(page,'diffSummary').innerText(),/未反映の入力は含みません/);
+  await delay(750);
+  assert.equal(await source(page),edited1);
+  await page.keyboard.press('Escape');
+  await field(page,'diffDialog').waitFor({state:'hidden'});
+  await until(async()=>assert.equal(await source(page),edited2));
+  await ready(page);
+  assert.equal(await preview(page).locator('#p').innerText(),'二回目の編集');
+  // When codeLive is OFF, opening and closing diffDialog must not auto-apply.
+  await field(page,'codeLive').uncheck();
+  const edited3=raw.replace('最初の本文','未反映のまま');
+  await field(page,'code').fill(edited3);
+  await click(page,'diff');
+  await field(page,'diffDialog').waitFor({state:'visible'});
+  await click(page,'diffClose');
+  await field(page,'diffDialog').waitFor({state:'hidden'});
+  await delay(750);
+  assert.equal(await source(page),edited2);
+  assert.equal(await preview(page).locator('#p').innerText(),'二回目の編集');
+});
+
 test('182 子要素の文字欠け・ページ境界・重なりを拒否し数値入力を保持する',async page=>{
   const raw=html('<style>'+qaFontCss+'body{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
     '#nested{position:absolute;left:50px;top:50px;width:400px;height:120px;font:12px/24px QA;padding:4px;border:2px solid navy;box-sizing:content-box}'+
