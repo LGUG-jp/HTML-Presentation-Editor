@@ -987,7 +987,7 @@ test('19 複数ページ・狭い画面・基本のキーボード操作', async
   await screenshot(page, '09-narrow');
 });
 
-test('20 読み込み競合中の編集と離脱警告', async (page) => {
+test('20 読み込み競合中の編集・離脱警告・差分表示', async (page) => {
   await openLegacySample(page);
   const raw = await source(page);
   await pick(page, 'h1', '業務改善');
@@ -1030,6 +1030,35 @@ test('20 読み込み競合中の編集と離脱警告', async (page) => {
   assert.equal(await field(page, 'directTextValue').inputValue(), '読み込み待ちの入力');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
+
+  // A diff opened during a pending read belongs to the old document (#139).
+  await manualText(page, '変更した見出し');
+  const edited = await source(page);
+  const diff = field(page, 'diffDialog');
+  async function readWithDiff(content) {
+    await page.evaluate(() => { delete window.qaFinishRead; });
+    await Promise.all([
+      answer(page, true, /破棄/),
+      loadPayload(page, 'next.html', content, false),
+    ]);
+    await page.waitForFunction(() => !!window.qaFinishRead);
+    await click(page, 'diff');
+    await diff.waitFor({ state: 'visible' });
+    await page.evaluate(() => window.qaFinishRead());
+  }
+  await readWithDiff('plain text');
+  await status(page, 'status', /読み込みできません/);
+  assert.equal(await source(page), edited);
+  assert.equal(await diff.isVisible(), true);
+  assert.match(await field(page, 'diffAfter').innerText(), /変更した見出し/);
+  await click(page, 'diffClose');
+
+  const next = html('<p>新しい資料</p>');
+  await readWithDiff(next);
+  await until(async () => assert.equal(await source(page), next));
+  assert.equal(await diff.isVisible(), false);
+  await click(page, 'diff');
+  assert.equal(await field(page, 'diffSummary').innerText(), '原本からの変更はありません。');
 });
 
 test('21 履歴の件数・容量上限と差分区間', async (page) => {
