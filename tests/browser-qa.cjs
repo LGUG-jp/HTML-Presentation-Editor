@@ -9341,7 +9341,7 @@ test('162 複数のフロー型ページで表示中のスペースを選び直�
   const toggle=field(page,'spaceShowToggle');
   await scrollTo(770);
   await until(async()=>assert.equal(await marks.count(),0));
-  await status(page,'status',noSpaces);
+  await status(page,'status',/空白を削除しました。/);
   await scrollTo(600);
   await until(async()=>{
     assert.equal(await marks.count(),1);

@@ -973,6 +973,11 @@ test('N30 直接編集枠超過時のステータス更新・空白0件メッセ
   const nfStyle = runCommitImage('nf', flexCase({ display: 'block', alignItems: 'normal' }, { flexGrow: '0', flexBasis: 'auto', alignSelf: 'auto' }, 'auto'));
   assert.match(nfStyle, /width:\s*120px/i);
   assert.doesNotMatch(nfStyle, /flex-grow|flex-shrink|flex-basis|align-self/i);
+
+  // flex container with non-flexed regular image (e.g. .slide.on { display:flex; flex-direction:column }, Case 93) -> align-self is NOT added
+  const flexRegularStyle = runCommitImage('nf', flexCase({ display: 'flex', alignItems: 'normal' }, { flexGrow: '0', flexBasis: 'auto', alignSelf: 'auto' }, 'auto'));
+  assert.match(flexRegularStyle, /width:\s*120px/i);
+  assert.doesNotMatch(flexRegularStyle, /flex-grow|flex-shrink|flex-basis|align-self/i);
 });
 
 // ---------------------------------------------------------------------------
