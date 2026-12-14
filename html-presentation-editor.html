@@ -2559,6 +2559,13 @@ function patchFillEmptyText(s,target,value){
   return !tableSizeScope()||!ready||!!pending||rendered!==source||
    codeDirty()||designDirty()||tableBorderDirty()||$('tableValue').value!==''||codeComposing||tableComposing;
  }
+ // This function also runs inside the sandboxed preview.
+ function imageFlexState(parentCss,itemCss,rawBasis){
+  if(!parentCss||!['flex','inline-flex'].includes(parentCss.display))return {flexed:false,stretch:false};
+  const basis=rawBasis??itemCss.flexBasis;
+  const effectiveAlign=!itemCss.alignSelf||itemCss.alignSelf==='auto'?(parentCss.alignItems||'normal'):itemCss.alignSelf;
+  return {flexed:parseFloat(itemCss.flexGrow)>0||basis!=='auto',stretch:['normal','stretch'].includes(effectiveAlign)};
+ }
  function validImageFlex(v){return v&&typeof v==='object'&&!Array.isArray(v)&&typeof v.flexed==='boolean'&&typeof v.stretch==='boolean'?{flexed:v.flexed,stretch:v.stretch}:null}
 function validTableDimensions(v){
   return !!v&&['width','height','outerWidth','outerHeight'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&v[k]>=0&&v[k]<1e7)&&
@@ -4105,7 +4112,7 @@ function validScrollSnapshot(v){
   if(e.key==='ArrowRight')return 'next';
   return null;
  }
- function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage,referenceShortcut,referencePreview,makeRangeStyleRules,rangeFontStacks,findStaticPageRule,findExtendedPageRule){
+ function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage,referenceShortcut,referencePreview,makeRangeStyleRules,rangeFontStacks,findStaticPageRule,findExtendedPageRule,imageFlexState){
    let mode='edit',revision=0;
   const send=(kind,extra={})=>parent.postMessage({key,kind,...extra,revision},'*');
   if(!trustedPreview)window.addEventListener('paste',e=>{
@@ -5139,15 +5146,7 @@ SOFTWARE.
    const selection=fragment?'fragment':kinds.get(id);
    if(selection==='fragmentHost'||selection==='block'&&(from===undefined||!fragmentChildren(el,id)))return false;
    const value=fragment?fragment.data:selection==='text'?el.textContent:null;
-   let imageFlex=null;
-   if(selection==='image'){
-    const parent=el.parentElement,pc=parent?getComputedStyle(parent):null;
-    if(pc&&['flex','inline-flex'].includes(pc.display)){
-     const css=getComputedStyle(el);
-     const rawBasis=el.computedStyleMap?.().get('flex-basis')?.toString()??css.flexBasis;
-     imageFlex={flexed:parseFloat(css.flexGrow)>0||rawBasis!=='auto',stretch:['normal','stretch'].includes(css.alignSelf)};
-    }else imageFlex={flexed:false,stretch:false};
-   }
+   const imageFlex=selection==='image'?imageFlexState(el.parentElement?getComputedStyle(el.parentElement):null,getComputedStyle(el),el.computedStyleMap?.().get('flex-basis')?.toString()):null;
    send(cellToken===null?'selected':'cell-edit-selected',{id,selection,value,node:fragment?nodeIndex:null,from,tableChild,cellToken,cellDirect,size:selection==='table'&&el.localName==='table'?tableDimensions(el):null,imageFlex,current:['image','table','fragment'].includes(selection)?null:currentStyle(el)});
    return true;
   }
@@ -7345,7 +7344,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+
    JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+','+
    JSON.stringify(trusted)+','+JSON.stringify(pages?{count:pages.count,initial:pages.initial,wanted:pageWanted,className:pages.className,tag:pages.tag,activeIndex:pages.activeIndex,ariaInitial:pages.ariaInitial,legacy:pages.legacy}:null)+','+
-   clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+','+makeRangeStyleRules.toString()+','+JSON.stringify(rangeFontStacks)+','+findStaticPageRule.toString()+','+findExtendedPageRule.toString()+');';
+   clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+','+makeRangeStyleRules.toString()+','+JSON.stringify(rangeFontStacks)+','+findStaticPageRule.toString()+','+findExtendedPageRule.toString()+','+imageFlexState.toString()+');';
   doc.head.prepend(script);
   prependCspMeta(doc,"default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
   const markup=serializeSrcdoc(doc);

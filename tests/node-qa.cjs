@@ -895,7 +895,21 @@ test('N30 直接編集枠超過時のステータス更新・空白0件メッセ
   `);
   assert.equal(t.status(), '表示範囲内に空白がありません。');
 
-  // 3. #137: commitImage uses actual preview layout (flexed/stretch) and handles align-self: normal & non-flex containers
+  // 3. #137: imageFlexState resolves align-self:auto against parent align-items, and commitImage applies only needed flex overrides
+  const flexCase = (parentCss, itemCss, rawBasis) => JSON.parse(JSON.stringify(t.w.imageFlexState(parentCss, itemCss, rawBasis)));
+  // Flex default (parent align-items: normal, item align-self: auto) -> flexed & stretch (original #137 case)
+  assert.deepEqual(flexCase({ display: 'flex', alignItems: 'normal' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'), { flexed: true, stretch: true });
+  // Flex parent align-items: center, item align-self: auto -> flexed only, preserves centering
+  assert.deepEqual(flexCase({ display: 'flex', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'), { flexed: true, stretch: false });
+  // Flex parent align-items: center, item align-self: normal -> normal stretches in flex
+  assert.deepEqual(flexCase({ display: 'flex', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'normal' }, '26px'), { flexed: true, stretch: true });
+  // Flex parent align-items: stretch, item class align-self: center -> flexed only, preserves class align-self
+  assert.deepEqual(flexCase({ display: 'flex', alignItems: 'stretch' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'center' }, '26px'), { flexed: true, stretch: false });
+  // Grid parent with stale flex: 1 1 26px -> non-flex
+  assert.deepEqual(flexCase({ display: 'grid', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'), { flexed: false, stretch: false });
+  // Block parent -> non-flex
+  assert.deepEqual(flexCase({ display: 'block', alignItems: 'normal' }, { flexGrow: '0', flexBasis: 'auto', alignSelf: 'auto' }, 'auto'), { flexed: false, stretch: false });
+
   assert.equal(JSON.stringify(t.w.validImageFlex({ flexed: true, stretch: false })), JSON.stringify({ flexed: true, stretch: false }));
   assert.equal(t.w.validImageFlex(null), null);
   assert.equal(t.w.validImageFlex([]), null);
@@ -930,7 +944,7 @@ test('N30 直接編集枠超過時のステータス更新・空白0件メッセ
   })()`);
 
   // f1: flex item with stretch -> adds flex-grow:0, flex-shrink:0, flex-basis:auto, align-self:flex-start
-  const f1Style = runCommitImage('f1', { flexed: true, stretch: true });
+  const f1Style = runCommitImage('f1', flexCase({ display: 'flex', alignItems: 'normal' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'));
   assert.match(f1Style, /width:\s*120px/i);
   assert.match(f1Style, /flex-grow:\s*0/i);
   assert.match(f1Style, /flex-shrink:\s*0/i);
@@ -938,25 +952,25 @@ test('N30 直接編集枠超過時のステータス更新・空白0件メッセ
   assert.match(f1Style, /align-self:\s*flex-start/i);
 
   // f2: flex item with CSS-class align-self: center -> resets flex-grow/shrink/basis, does NOT overwrite align-self
-  const f2Style = runCommitImage('f2', { flexed: true, stretch: false });
+  const f2Style = runCommitImage('f2', flexCase({ display: 'flex', alignItems: 'stretch' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'center' }, '26px'));
   assert.match(f2Style, /width:\s*120px/i);
   assert.match(f2Style, /flex-grow:\s*0/i);
   assert.match(f2Style, /flex-basis:\s*auto/i);
   assert.doesNotMatch(f2Style, /align-self:\s*flex-start/i);
 
   // fn: flex item with align-self: normal -> normal acts like stretch in flex, so overwritten to flex-start (both via flex & fallback)
-  const fnStyle = runCommitImage('fn', { flexed: true, stretch: true });
+  const fnStyle = runCommitImage('fn', flexCase({ display: 'flex', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'normal' }, '26px'));
   assert.match(fnStyle, /align-self:\s*flex-start/i);
   const fnFallbackStyle = runCommitImage('fn', null);
   assert.match(fnFallbackStyle, /align-self:\s*flex-start/i);
 
   // g1: grid item with stale flex: 1 1 26px -> preview reports non-flex, so flex/align-self are NOT added
-  const g1Style = runCommitImage('g1', { flexed: false, stretch: false });
+  const g1Style = runCommitImage('g1', flexCase({ display: 'grid', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'));
   assert.match(g1Style, /width:\s*120px/i);
   assert.doesNotMatch(g1Style, /flex-grow|flex-shrink|flex-basis|align-self/i);
 
   // nf: block-container non-flex image -> flex properties are NOT added
-  const nfStyle = runCommitImage('nf', { flexed: false, stretch: false });
+  const nfStyle = runCommitImage('nf', flexCase({ display: 'block', alignItems: 'normal' }, { flexGrow: '0', flexBasis: 'auto', alignSelf: 'auto' }, 'auto'));
   assert.match(nfStyle, /width:\s*120px/i);
   assert.doesNotMatch(nfStyle, /flex-grow|flex-shrink|flex-basis|align-self/i);
 });
