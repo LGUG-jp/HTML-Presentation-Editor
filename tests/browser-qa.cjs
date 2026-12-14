@@ -7780,6 +7780,134 @@ async function deletionGeometry(page, selectors) {
   }), selectors);
 }
 
+test('201 空白を複数行の文章に置換し、失敗時の入力と履歴を保つ', async page => {
+  const raw = html('<style>p{margin:8px 0}</style><p class="old" style="height:80px">削除対象</p><p id="after">後続</p>');
+  await loadPayload(page, 'replace.html', raw);
+  const measure = () => deletionGeometry(page, ['body', '#after']);
+  const before = await measure();
+  await pick(page, '.old', '削除対象');
+  await page.keyboard.press('Delete');
+  await selectedSpace(page, 1);
+  const blank = await source(page);
+  await click(page, 'spaceText');
+  await click(page, 'paragraphCancel');
+  await selectedSpace(page, 1);
+  await click(page, 'spaceText');
+  const input = field(page, 'paragraphValue'), long = 'abc\n'.repeat(20);
+  await input.fill(long);
+  await click(page, 'paragraphAdd');
+  await status(page, 'paragraphError', /収まりません/);
+  assert.equal(await input.inputValue(), long);
+  assert.equal(await source(page), blank);
+  await history(page, 1, 0);
+  await input.fill('abc\ndef');
+  await click(page, 'paragraphAdd');
+  await history(page, 2, 0);
+  assert.equal(await page.evaluate(() => selected?.kind), 'text');
+  assert.deepEqual(await measure(), before);
+  const result = await source(page);
+  assert.doesNotMatch(result, /data-hpe-space/);
+  assert.match(result, /abc\ndef/);
+  await click(page, 'undo');
+  await history(page, 1, 1);
+  assert.equal(await source(page), blank);
+  await click(page, 'redo');
+  await history(page, 2, 0);
+  assert.equal(await source(page), result);
+  const saved = await download(page, 'replace_編集済.html');
+  assert.equal(saved.toString(), result);
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'again.html', saved)]);
+  assert.deepEqual(await measure(), before);
+});
+
+test('202 自由配置の空白を縦長の画像に置換する', async page => {
+  await loadPayload(page, 'absolute.html', html('<style>body{position:relative;width:600px;height:400px}</style>'+legacyAbsoluteSpace(30,40,200,80)));
+  await click(page, 'spaceSelectNext');
+  await selectedSpace(page, 1);
+  const before = await deletionGeometry(page, ['[data-hpe-space]']);
+  const cancel = page.waitForEvent('filechooser');
+  await click(page, 'spaceImage');
+  await (await cancel).setFiles([]);
+  await selectedSpace(page, 1);
+  await history(page, 0, 0);
+  const data = await imageData(page, 'image/png', 30, 140);
+  const chooser = page.waitForEvent('filechooser');
+  await click(page, 'spaceImage');
+  await (await chooser).setFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(data.split(',')[1],'base64')});
+  await history(page, 1, 0);
+  assert.equal(await page.evaluate(() => selected?.kind), 'image');
+  assert.doesNotMatch(await source(page), /data-hpe-space/);
+  assert.deepEqual(await deletionGeometry(page, ['img']), before);
+  assert.deepEqual(await preview(page).locator('img').evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.objectFit, css.objectPosition, el.naturalWidth, el.naturalHeight];
+  }), ['contain','50% 50%',30,140]);
+  await field(page, 'imageAxis').selectOption('height');
+  await field(page, 'imageSize').fill('70');
+  await click(page, 'imageApply');
+  await history(page, 2, 0);
+  assert.deepEqual((await deletionGeometry(page, ['img']))[0].slice(2,4), [15,70]);
+});
+
+test('203 FlexとGridで削除由来の空白を置換し、再編集・再削除できる', async page => {
+  const data = await imageData(page, 'image/png', 160, 50);
+  const raw = html('<style>main{display:flex;width:500px;gap:12px}section{display:grid;grid-template-columns:1fr 1fr;width:500px;gap:12px}p{margin:0;height:80px;flex:1}</style>'+
+    '<main><p class="first">左</p><p id="right">右</p></main>'+
+    '<section><img src="'+data+'" width="160" height="50"><p id="tail">末尾</p></section>');
+  await loadPayload(page, 'items.html', raw);
+  const measure = () => deletionGeometry(page, ['main','#right','section','#tail']);
+  const before = await measure();
+  await pick(page, '.first', '左');
+  await click(page, 'textDelete');
+  await selectedSpace(page, 1);
+  await click(page, 'spaceText');
+  await field(page, 'paragraphValue').fill('置換');
+  await click(page, 'paragraphAdd');
+  await history(page, 2, 0);
+  await manualText(page, '変更');
+  assert.deepEqual(await measure(), before);
+  await click(page, 'textDelete');
+  await selectedSpace(page, 1);
+  await preview(page).locator('img').click();
+  await status(page, 'inspectorHeading', /^画像$/);
+  await click(page, 'imageDelete');
+  await selectedSpace(page, 2);
+  const choose = async buffer => {
+    const chooser = page.waitForEvent('filechooser');
+    await click(page, 'spaceImage');
+    await (await chooser).setFiles({name:'item.png',mimeType:'image/png',buffer});
+  };
+  await choose(Buffer.from('invalid'));
+  await selectedSpace(page, 2);
+  await history(page, 5, 0);
+  await choose(Buffer.from((await imageData(page,'image/png',35,90)).split(',')[1],'base64'));
+  await history(page, 6, 0);
+  await chooseImage(page, data, 'other.png');
+  await click(page, 'imageApply');
+  await history(page, 7, 0);
+  assert.deepEqual(await measure(), before);
+  await click(page, 'imageDelete');
+  await selectedSpace(page, 2);
+  assert.deepEqual(await measure(), before);
+});
+
+test('204 空白の置換で周囲の色が変わる場合は中止し、選択と入力を維持する', async page => {
+  const raw = html('<style>body{position:relative;width:600px;height:400px}p + #tail{color:red}</style>'+
+    legacyAbsoluteSpace(20,100,180,80)+'<div id="tail">末尾</div>');
+  await loadPayload(page, 'protected.html', raw);
+  await click(page, 'spaceSelectNext');
+  await selectedSpace(page, 1);
+  await click(page, 'spaceText');
+  await field(page, 'paragraphValue').fill('内容');
+  await click(page, 'paragraphAdd');
+  await status(page, 'paragraphError', /配置や表示/);
+  assert.equal(await field(page, 'paragraphValue').inputValue(), '内容');
+  await click(page, 'paragraphCancel');
+  await selectedSpace(page, 1);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+});
+
 test('142 段落の余白を維持して削除し、保存したスペースを再編集できる', async page => {
   const raw = html('<style>body{margin:24px}p{margin:16px 0 24px}#after::first-letter{color:red}#after::first-line{background-color:lime}</style>' +
     '<p id="before">前の段落</p>\n<p class="remove">取り除く段落</p>\n<p id="after">後の段落</p>');
@@ -9180,6 +9308,7 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
   await staticPage(page,2,3);
   assert.equal(await source(page),moved);
   await clickPreviewPoint(page,boxSelector,0.5);
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.old),value));
   await manualText(page,'済');
   await history(page,3,0);
   assert.equal(await box.textContent(),'済');
