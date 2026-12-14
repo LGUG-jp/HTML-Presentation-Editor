@@ -10473,6 +10473,552 @@ test('195 長いフロー型資料で罫線のある表を含む場合も安全�
   assert.equal(await page.evaluate(()=>window.qaPrints.length),0);
 });
 
+test('196 テキストボックス全体のレイアウト維持削除・親選択・Flex/Grid・保存再読込と安全な拒否（#127）',async page=>{
+  const png=await imageData(page,'image/png',64,48);
+  const nearDeep=(a,b,eps=0.1)=>{
+    assert.equal(a.length,b.length);
+    for(let i=0;i<a.length;i++){
+      assert.equal(a[i].length,b[i].length);
+      for(let j=0;j<a[i].length;j++)assert.ok(Math.abs(a[i][j]-b[i][j])<=eps,`mismatch [${i}][${j}]: ${a[i][j]} vs ${b[i][j]}`);
+    }
+  };
+
+  const selectParentDiv=async(which='last')=>{
+    await openSelectionPath(page);
+    const btn=tableSelection(page,'ブロック');
+    await (which==='first'?btn.first():btn.last()).click();
+    await status(page,'selKindText',/^ブロック（div）$/);
+  };
+  const reloadPayload=async(name,buf)=>{
+    const dirty=await page.evaluate(()=>source!==original||draftDirty());
+    if(dirty)await Promise.all([answer(page,true,/原本との差分や未反映の入力/),loadPayload(page,name,buf)]);
+    else await loadPayload(page,name,buf);
+  };
+
+  // 1. Normal-flow decorated div text box: inner paragraph deletion must NOT delete parent;
+  // parent selection deletes whole card, preserves surrounding geometry, Undo/Redo, save/reload, and space edit/delete.
+  const flowRaw=html(
+    '<style>body{margin:0}.slide{position:relative;box-sizing:border-box;width:720px;height:520px;padding:24px;background:#fff}'+
+    '.card{background:#eef4ff;border:2px solid #4a72c8;border-radius:10px;padding:14px 16px;margin:14px 0;box-shadow:0 4px 10px rgba(0,0,0,0.08)}'+
+    '.card h3{margin:0 0 6px;font-size:18px}.card p{margin:0}p{margin:10px 0}</style>'+
+    '<section class="slide on">'+
+    '<p id="before">上の段落</p>'+
+    '<div class="card"><h3>カード見出し</h3><p class="inner">カード内の<strong>説明</strong>と本文</p></div>'+
+    '<p id="after">下の段落</p>'+
+    '<img id="belowImg" src="'+png+'" width="64" height="48" alt="図">'+
+    '</section>'
+  );
+  await loadPayload(page,'textbox-flow-delete.html',flowRaw);
+  await field(page,'zoomLevel').selectOption('1');
+  const flowGeo=()=>deletionGeometry(page,['.slide','#before','#after','#belowImg']);
+  const beforeFlow=await flowGeo();
+
+  // Selecting inner text inside card must only target inner text, NOT parent card.
+  await pick(page,'.card h3','カード見出し');
+  assert.equal(await field(page,'inspectorDelete').getAttribute('aria-label'),'文章を削除');
+  await click(page,'textDelete');
+  await history(page,1,0);
+  assert.equal(await preview(page).locator('.card').count(),1);
+  assert.equal(await preview(page).locator('.card .inner').count(),1);
+  await click(page,'undo');
+  await history(page,0,1);
+  assert.equal(await source(page),flowRaw);
+
+  // Select inner heading -> 「親要素を選択」 -> select parent div.card -> delete whole text box.
+  await pick(page,'.card h3','カード見出し');
+  await selectParentDiv();
+  assert.equal(await field(page,'inspectorDelete').getAttribute('aria-label'),'テキストボックスを削除');
+  await click(page,'textDelete');
+  await history(page,1,0);
+  await selectedSpace(page,1);
+  const afterCardDel=await source(page);
+  assert.equal(afterCardDel.includes('カード見出し'),false);
+  assert.equal(afterCardDel.includes('カード内の'),false);
+  assert.equal(afterCardDel.includes('class="card"'),false);
+  assert.equal(await preview(page).locator('.card').count(),0);
+  nearDeep(await flowGeo(),beforeFlow);
+
+  // Fullscreen preview must not show editor space marks even when 「空白を表示」 is enabled.
+  await showSpaceMarks(page);
+  await until(async()=>assert.equal(await preview(page).locator('hpe-space-marks div').count(),1));
+  await click(page,'fullscreenOpen');
+  await fullscreenState(page,true);
+  assert.equal(await preview(page).locator('hpe-space-marks div').count(),0);
+  await click(page,'fullscreenExit');
+  await fullscreenState(page,false);
+  await field(page,'spaceShowToggle').click();
+  await until(async()=>assert.equal(await preview(page).locator('hpe-space-marks div').count(),0));
+
+  // Single Undo restores full text box; Redo removes it again.
+  await click(page,'undo');
+  await history(page,0,1);
+  assert.equal(await source(page),flowRaw);
+  assert.equal(await preview(page).locator('.card').count(),1);
+  await click(page,'redo');
+  await history(page,1,0);
+  assert.equal(await source(page),afterCardDel);
+  nearDeep(await flowGeo(),beforeFlow);
+
+  // Save & reload preserves layout with no removed content and no editor frames;
+  // 「空白を表示」 -> select -> resize -> delete works.
+  const savedFlow=await download(page,'textbox-flow-delete_編集済.html');
+  const savedFlowText=savedFlow.toString('utf8');
+  assert.equal(savedFlowText,afterCardDel);
+  assert.equal(savedFlowText.includes('hpe-space-marks'),false);
+  await reloadPayload('textbox-flow-reloaded.html',savedFlowText);
+  await field(page,'zoomLevel').selectOption('1');
+  nearDeep(await flowGeo(),beforeFlow);
+  assert.equal(await preview(page).locator('.card').count(),0);
+  assert.equal(await preview(page).locator('hpe-space-marks').count(),0);
+  await showSpaceMarks(page);
+  await click(page,'spaceSelectNext');
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.kind),'space'));
+  const oldHeight=await field(page,'spaceHeight').inputValue();
+  const nextHeight=String(Math.round(Number(oldHeight))+24);
+  await field(page,'spaceHeight').fill(nextHeight);
+  await click(page,'spaceApply');
+  await history(page,1,0);
+  await click(page,'spaceDelete');
+  await history(page,2,0);
+  assert.equal(await preview(page).locator('[data-hpe-space="1"]').count(),0);
+
+  // 2. Editor-inserted free-positioned text box & loaded free-positioned div text box:
+  // delete without leaving a transparent space, Undo/Redo, save/reload.
+  const absRaw=html(
+    '<style>body{margin:0}.slide{position:relative;box-sizing:border-box;width:720px;height:460px;padding:24px;background:#fff}'+
+    '.floatBox{position:absolute;left:360px;top:60px;width:240px;background:#fef3c7;border:2px solid #d97706;border-radius:8px;padding:12px}'+
+    '.floatBox h3{margin:0 0 4px}.floatBox p{margin:0}</style>'+
+    '<section class="slide on"><p id="anchor">見出し文章</p>'+
+    '<div class="floatBox"><h3>注釈ボックス</h3><p>自由配置の補足</p></div></section>'
+  );
+  await reloadPayload('textbox-abs-delete.html',absRaw);
+  await field(page,'zoomLevel').selectOption('1');
+  const absAnchorBefore=await deletionGeometry(page,['.slide','#anchor']);
+  // Insert an editor free-positioned text box and delete via Delete key -> no spacer.
+  await click(page,'textPlacementPick');
+  await preview(page).locator('hpe-image-placement').waitFor({state:'attached'});
+  await dragPlacement(page,preview(page).locator('.slide'),1,[40,160],[260,240]);
+  await page.mouse.up();
+  await field(page,'paragraphValue').fill('新規自由配置ボックス');
+  await click(page,'paragraphAdd');
+  await history(page,1,0);
+  assert.equal((await source(page)).includes('新規自由配置ボックス'),true);
+  await field(page,'preview').focus();
+  await page.keyboard.press('Delete');
+  await history(page,2,0);
+  assert.equal((await source(page)).includes('新規自由配置ボックス'),false);
+  assert.equal(await preview(page).locator('[data-hpe-space="1"]').count(),0);
+  await click(page,'undo');
+  await history(page,1,1);
+  assert.equal((await source(page)).includes('新規自由配置ボックス'),true);
+  await click(page,'redo');
+  await history(page,2,0);
+  // Delete loaded free-positioned div text box via parent select -> no spacer.
+  await pick(page,'.floatBox h3','注釈ボックス');
+  await selectParentDiv();
+  assert.equal(await field(page,'inspectorDelete').getAttribute('aria-label'),'テキストボックスを削除');
+  await click(page,'textDelete');
+  await history(page,3,0);
+  assert.equal(await preview(page).locator('.floatBox').count(),0);
+  assert.equal(await preview(page).locator('[data-hpe-space="1"]').count(),0);
+  nearDeep(await deletionGeometry(page,['.slide','#anchor']),absAnchorBefore);
+  const savedAbs=(await download(page,'textbox-abs-delete_編集済.html')).toString('utf8');
+  assert.equal(savedAbs.includes('注釈ボックス'),false);
+  await reloadPayload('textbox-abs-reloaded.html',savedAbs);
+  await field(page,'zoomLevel').selectOption('1');
+  assert.equal(await preview(page).locator('.floatBox').count(),0);
+  nearDeep(await deletionGeometry(page,['.slide','#anchor']),absAnchorBefore);
+
+  // 3. Flexbox (horizontal flex:1 shadowed cards & column flex) and Grid (1fr 1fr + span 2) text box deletion.
+  const layoutRaw=html(
+    '<style>body{margin:0}.slide{position:relative;box-sizing:border-box;width:760px;height:560px;padding:24px;background:#fff}'+
+    '.flexRow{display:flex;gap:16px;margin-bottom:16px}'+
+    '.flexCard{flex:1;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px;box-shadow:0 4px 12px rgba(0,0,0,0.08)}'+
+    '.flexCol{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}'+
+    '.colCard{background:#eef2ff;border:1px solid #818cf8;padding:10px}'+
+    '.gridBox{display:grid;grid-template-columns:1fr 1fr;gap:16px}'+
+    '.gCard{background:#ecfdf5;border:1px solid #34d399;padding:10px}.gSpan{grid-column:1 / span 2}'+
+    'h4,p{margin:0}</style>'+
+    '<section class="slide on">'+
+    '<div class="flexRow"><div class="flexCard f1"><h4>左カード</h4><p>Flex1の説明</p></div><div class="flexCard" id="f2"><h4>右カード</h4><p>Flex2の説明</p></div></div>'+
+    '<div class="flexCol"><div class="colCard c1"><p>縦カード1</p></div><div class="colCard" id="c2"><p>縦カード2</p></div></div>'+
+    '<div class="gridBox"><div class="gCard g1"><p>グリッド1</p></div><div class="gCard" id="g2"><p>グリッド2</p></div><div class="gCard gSpan" id="g3"><p>全幅グリッド</p></div></div>'+
+    '<p id="tail">末尾の文章</p>'+
+    '</section>'
+  );
+  await reloadPayload('textbox-flex-grid.html',layoutRaw);
+  await field(page,'zoomLevel').selectOption('1');
+  const layoutGeo=()=>deletionGeometry(page,['.slide','#f2','#c2','#g2','#g3','#tail']);
+  const beforeLayout=await layoutGeo();
+
+  // Delete Flex row shadowed card 1 -> #f2 and all below stay exact.
+  await pick(page,'.f1 h4','左カード');
+  await selectParentDiv();
+  await click(page,'textDelete');
+  await history(page,1,0);
+  await selectedSpace(page,1);
+  nearDeep(await layoutGeo(),beforeLayout);
+
+  // Delete Flex column card 1 -> #c2 and all below stay exact.
+  await pick(page,'.c1 p','縦カード1');
+  await selectParentDiv();
+  await click(page,'textDelete');
+  await history(page,2,0);
+  await selectedSpace(page,2);
+  nearDeep(await layoutGeo(),beforeLayout);
+
+  // Delete Grid card 1 -> #g2, #g3, #tail stay exact.
+  await pick(page,'.g1 p','グリッド1');
+  await selectParentDiv();
+  await click(page,'textDelete');
+  await history(page,3,0);
+  await selectedSpace(page,3);
+  nearDeep(await layoutGeo(),beforeLayout);
+
+  // Undo & Redo Grid deletion; save & reload preserves all neighbor positions.
+  await click(page,'undo');
+  await history(page,2,1);
+  assert.equal(await preview(page).locator('.g1').count(),1);
+  await click(page,'redo');
+  await history(page,3,0);
+  nearDeep(await layoutGeo(),beforeLayout);
+  const savedLayout=(await download(page,'textbox-flex-grid_編集済.html')).toString('utf8');
+  await reloadPayload('textbox-flex-grid-reloaded.html',savedLayout);
+  await field(page,'zoomLevel').selectOption('1');
+  nearDeep(await layoutGeo(),beforeLayout);
+
+  // Resize and delete a Flex replacement space cleanly.
+  await showSpaceMarks(page);
+  await click(page,'spaceSelectNext');
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.kind),'space'));
+  await field(page,'spaceHeight').fill('90');
+  await click(page,'spaceApply');
+  await history(page,1,0);
+  await click(page,'spaceDelete');
+  await history(page,2,0);
+
+  // 4. Safe rejections: multi-card flex container, undecorated layout wrapper, full-slide wrapper,
+  // container with image/table, id-attributed box, dense grid, direct-edit Delete guard, trusted JS guard.
+  const rejectRaw=html(
+    '<style>body{margin:0}.slide{position:relative;box-sizing:border-box;width:760px;height:560px;padding:20px;background:#fff}'+
+    '.row{display:flex;gap:12px}.card{flex:1;background:#eef;border:1px solid #99c;padding:8px}'+
+    '.dense{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:dense;gap:8px}</style>'+
+    '<section class="slide on">'+
+    '<div class="row"><div class="card r1"><p>カードA</p></div><div class="card r2"><p>カードB</p></div></div>'+
+    '<div class="wrap"><p class="w1">ラッパー1</p><p class="w2">ラッパー2</p></div>'+
+    '<div class="withImg" style="background:#ffe;padding:8px"><img src="'+png+'" width="32" height="24" alt="x"><p>画像付き</p></div>'+
+    '<div class="withTbl" style="background:#efe;padding:8px"><table><tr><td>表セル</td></tr></table><p>表付き</p></div>'+
+    '<div id="namedBox" style="background:#fef;padding:8px"><p>ID付き</p></div>'+
+    '<div class="dense"><div class="card d1"><p>密グリッド</p></div><div class="card"><p>隣</p></div></div>'+
+    '<div class="stackBoxes" style="background:#f8fafc;padding:8px"><p class="sb1" style="background:#eef;border:1px solid #99c;padding:6px">独立箱1</p><p class="sb2" style="background:#efe;border:1px solid #9c9;padding:6px">独立箱2</p></div>'+
+    '</section>'
+  );
+  await reloadPayload('textbox-reject.html',rejectRaw);
+  await field(page,'zoomLevel').selectOption('1');
+
+  // 4a. Multi-card flex parent container rejected.
+  await pick(page,'.r1 p','カードA');
+  await selectParentDiv('first');
+  await click(page,'textDelete');
+  await status(page,'status',/親コンテナ|独立したテキストボックス/);
+  assert.equal(await source(page),rejectRaw);
+  await history(page,0,0);
+
+  // 4a2. Normal-flow decorated parent div containing multiple decorated <p> boxes rejected.
+  await pick(page,'.sb1','独立箱1');
+  await selectParentDiv();
+  await click(page,'textDelete');
+  await status(page,'status',/親コンテナ|独立したテキストボックス/);
+  assert.equal(await source(page),rejectRaw);
+  await history(page,0,0);
+
+  // 4b. Undecorated layout wrapper rejected.
+  await pick(page,'.w1','ラッパー1');
+  await selectParentDiv();
+  await click(page,'textDelete');
+  await status(page,'status',/レイアウト用ブロック/);
+  assert.equal(await source(page),rejectRaw);
+
+  // 4c. Containers with image / table: inspectorDelete is hidden.
+  await pick(page,'.withImg p','画像付き');
+  await selectParentDiv();
+  assert.equal(await field(page,'inspectorDelete').isHidden(),true);
+  await pick(page,'.withTbl p','表付き');
+  await selectParentDiv();
+  assert.equal(await field(page,'inspectorDelete').isHidden(),true);
+
+  // 4d. id-attributed box rejected with reason.
+  await pick(page,'#namedBox p','ID付き');
+  await selectParentDiv();
+  await click(page,'textDelete');
+  await status(page,'status',/ID・参照属性/);
+  assert.equal(await source(page),rejectRaw);
+
+  // 4e. grid-auto-flow: dense rejected.
+  await pick(page,'.d1 p','密グリッド');
+  await selectParentDiv();
+  await click(page,'textDelete');
+  await status(page,'status',/Flexbox・Grid/);
+  assert.equal(await source(page),rejectRaw);
+
+  // 4f. Direct edit guard: Delete key while direct-edit dialog is open must not delete the box.
+  await pick(page,'.r1 p','カードA');
+  await field(page,'preview').focus();
+  await page.keyboard.press('Enter');
+  await field(page,'directTextDialog').waitFor({state:'visible'});
+  await page.keyboard.press('Delete');
+  assert.equal(await source(page),rejectRaw);
+  await page.keyboard.press('Escape');
+  await field(page,'directTextDialog').waitFor({state:'hidden'});
+
+  // 4g. Full-slide single wrapper div rejected.
+  const fullWrap=html('<style>body{margin:0}.slide{width:640px;height:360px;padding:20px}.shell{background:#eef;padding:16px}</style>'+
+    '<section class="slide on"><div class="shell"><p>全体ラッパー</p></div></section>');
+  await reloadPayload('textbox-fullwrap.html',fullWrap);
+  await pick(page,'.shell p','全体ラッパー');
+  await selectParentDiv();
+  await click(page,'textDelete');
+  await status(page,'status',/外枠/);
+  assert.equal(await source(page),fullWrap);
+
+  // 4h. Trusted JS mode disables deletion and blocks Delete key.
+  await trusted(page);
+  await pick(page,'.shell p','全体ラッパー');
+  assert.equal(await field(page,'inspectorDelete').isDisabled(),true);
+  await field(page,'preview').focus();
+  await page.keyboard.press('Delete');
+  assert.equal(await source(page),fullWrap);
+});
+
+test('197 テキストボックス文章の全消去・寸法維持・再入力・保存再読込と安全な拒否（#127）',async page=>{
+  const nearRect=(a,b,eps=0.15)=>{
+    assert.equal(a.length,b.length);
+    for(let i=0;i<a.length;i++)assert.ok(Math.abs(a[i]-b[i])<=eps,`rect[${i}]: ${a[i]} vs ${b[i]}`);
+  };
+  const rectOf=async selector=>preview(page).locator(selector).evaluate(el=>{
+    const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];
+  });
+  const editDirect=async(value,expectCommit=true)=>{
+    const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue');
+    await dialog.waitFor({state:'visible'});
+    await input.fill(value);
+    await page.keyboard.press('Control+Enter');
+    if(expectCommit)await dialog.waitFor({state:'hidden'});
+  };
+  const reloadPayload=async(name,buf)=>{
+    const dirty=await page.evaluate(()=>source!==original||draftDirty());
+    if(dirty)await Promise.all([answer(page,true,/原本との差分や未反映の入力/),loadPayload(page,name,buf)]);
+    else await loadPayload(page,name,buf);
+  };
+
+  // 1. Editor-added free-positioned text box: fixed height & auto-height clear/refill/reload/delete.
+  const canvasRaw=html('<style>body{margin:0}.slide{position:relative;box-sizing:border-box;width:720px;height:460px;padding:24px;background:#fff}</style>'+
+    '<section class="slide on"><p id="lead">スライド見出し</p></section>');
+  await loadPayload(page,'empty-placed-box.html',canvasRaw);
+  await field(page,'zoomLevel').selectOption('1');
+  await click(page,'textPlacementPick');
+  await preview(page).locator('hpe-image-placement').waitFor({state:'attached'});
+  await dragPlacement(page,preview(page).locator('.slide'),1,[60,120],[320,210]);
+  await page.mouse.up();
+  await field(page,'paragraphValue').fill('初期ボックス文章');
+  await click(page,'paragraphAdd');
+  await history(page,1,0);
+  const placedSel='.slide > p:nth-of-type(2)';
+  const fixedRect=await rectOf(placedSel);
+
+  // Clear fixed-height box to empty "" via double-click.
+  await doubleClickText(page,placedSel);
+  await editDirect('');
+  await status(page,'status',/文章を消去しました/);
+  await history(page,2,0);
+  nearRect(await rectOf(placedSel),fixedRect);
+  const emptyFixedSrc=await source(page);
+  assert.equal(emptyFixedSrc.includes('初期ボックス文章'),false);
+  assert.equal(emptyFixedSrc.includes('data-hpe-space'),false);
+  assert.equal(emptyFixedSrc.includes('&nbsp;')||emptyFixedSrc.includes('\u00a0'),false);
+
+  // Deselect, re-select empty box, press Enter to re-enter text.
+  await pick(page,'#lead','スライド見出し');
+  await clickPreviewPoint(page,placedSel);
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.emptyText),true));
+  await field(page,'preview').focus();
+  await page.keyboard.press('Enter');
+  await editDirect('再入力した文章');
+  await status(page,'status',/^反映しました。/);
+  await history(page,3,0);
+  assert.equal(await preview(page).locator(placedSel).textContent(),'再入力した文章');
+
+  // Switch to auto-height (「高さを文章に合わせる」), then clear to whitespace-only ("   ").
+  await openTextBoxLayout(page);
+  await click(page,'textBoxFit');
+  await history(page,4,0);
+  const autoRect=await rectOf(placedSel);
+  await doubleClickText(page,placedSel);
+  await editDirect('   ');
+  await status(page,'status',/文章を消去しました/);
+  await history(page,5,0);
+  nearRect(await rectOf(placedSel),autoRect);
+  const emptyAutoSrc=await source(page);
+  assert.equal(emptyAutoSrc.includes('min-height:'),true);
+  assert.equal(emptyAutoSrc.includes('data-hpe-space'),false);
+  assert.equal(emptyAutoSrc.includes('&nbsp;')||emptyAutoSrc.includes('\u00a0'),false);
+
+  // Save & reload emptied auto-height box -> stays same size, re-editable via double-click, Esc cancels, fill commits.
+  const savedEmpty=(await download(page,'empty-placed-box_編集済.html')).toString('utf8');
+  assert.equal(savedEmpty,emptyAutoSrc);
+  await reloadPayload('empty-placed-reloaded.html',savedEmpty);
+  await field(page,'zoomLevel').selectOption('1');
+  nearRect(await rectOf(placedSel),autoRect);
+  await clickPreviewPoint(page,placedSel);
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.emptyText),true));
+  // Double-click empty box after reload -> Esc cancels without changing source.
+  const pt=await framePoint(page,placedSel,1);
+  await page.mouse.dblclick(pt.x,pt.y);
+  await field(page,'directTextDialog').waitFor({state:'visible'});
+  assert.equal(await field(page,'directTextValue').inputValue(),'   ');
+  await field(page,'directTextValue').fill('取消する文字');
+  await page.keyboard.press('Escape');
+  await field(page,'directTextDialog').waitFor({state:'hidden'});
+  assert.equal(await source(page),savedEmpty);
+  await history(page,0,0);
+  // Enter re-enters text cleanly, Undo returns to empty box, then Delete removes empty box cleanly.
+  await field(page,'preview').focus();
+  await page.keyboard.press('Enter');
+  await editDirect('再読込後に入力');
+  await history(page,1,0);
+  assert.equal(await preview(page).locator(placedSel).textContent(),'再読込後に入力');
+  await click(page,'undo');
+  await history(page,0,1);
+  assert.equal(await source(page),savedEmpty);
+  await clickPreviewPoint(page,placedSel);
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.emptyText),true));
+  await field(page,'preview').focus();
+  await page.keyboard.press('Delete');
+  await history(page,1,0);
+  assert.equal(await preview(page).locator(placedSel).count(),0);
+  assert.equal(await preview(page).locator('[data-hpe-space="1"]').count(),0);
+
+  // 2. Loaded HTML boxes (fixed-height div, auto-height div, nested card <p>) at 75% zoom.
+  const loadedRaw=html(
+    '<style>body{margin:0}.slide{position:relative;box-sizing:border-box;width:720px;height:520px;padding:24px;background:#fff}'+
+    '.cardFixed{background:#eef;border:1px solid #99c;padding:10px;height:56px;margin-bottom:12px}'+
+    '.cardAuto{background:#efe;border:1px solid #6b6;padding:10px;margin-bottom:12px}'+
+    '.nested{background:#fff7ed;border:1px solid #fb923c;padding:12px;margin:12px 0}.nested h3,.nested p{margin:0 0 6px}</style>'+
+    '<section class="slide on">'+
+    '<div class="cardFixed">固定高ボックス</div>'+
+    '<div class="cardAuto">自動高ボックス</div>'+
+    '<p id="afterAuto">自動高の直後の段落</p>'+
+    '<div class="nested"><h3>カード題名</h3><p class="nestedBody">カード内本文</p></div>'+
+    '<p id="afterNested">入れ子カードの直後</p>'+
+    '</section>'
+  );
+  await reloadPayload('empty-loaded-boxes.html',loadedRaw);
+  await field(page,'zoomLevel').selectOption('0.75');
+  const loadedGeo=()=>deletionGeometry(page,['.slide','.cardFixed','.cardAuto','#afterAuto','.nested','.nestedBody','#afterNested']);
+  const beforeLoaded=await loadedGeo();
+
+  // Clear fixed-height div -> no style attribute added, surrounding layout unchanged.
+  await doubleClickText(page,'.cardFixed');
+  await editDirect('');
+  await history(page,1,0);
+  assert.equal((await source(page)).includes('class="cardFixed"></div>'),true);
+  assert.deepEqual(await loadedGeo(),beforeLoaded);
+
+  // Clear auto-height div -> min-height preserves box & #afterAuto position.
+  await doubleClickText(page,'.cardAuto');
+  await editDirect('');
+  await history(page,2,0);
+  assert.equal((await source(page)).includes('min-height:'),true);
+  assert.deepEqual(await loadedGeo(),beforeLoaded);
+
+  // Clear <p> inside nested card -> parent card & #afterNested stay fixed, <p> remains re-editable after reload.
+  await doubleClickText(page,'.nestedBody');
+  await editDirect('  ');
+  await history(page,3,0);
+  assert.deepEqual(await loadedGeo(),beforeLoaded);
+  const savedLoaded=(await download(page,'empty-loaded-boxes_編集済.html')).toString('utf8');
+  await reloadPayload('empty-loaded-reloaded.html',savedLoaded);
+  await field(page,'zoomLevel').selectOption('0.75');
+  assert.deepEqual(await loadedGeo(),beforeLoaded);
+  await page.mouse.move(1,1);
+  await clickPreviewPoint(page,'.nestedBody',0.75);
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.emptyText),true));
+  await field(page,'preview').focus();
+  await page.keyboard.press('Enter');
+  await editDirect('復活したカード本文');
+  await history(page,1,0);
+  assert.equal(await preview(page).locator('.nestedBody').textContent(),'復活したカード本文');
+  await click(page,'undo');
+  await history(page,0,1);
+  assert.equal(await source(page),savedLoaded);
+
+  // 3. Safe rejections: NUL, ordinary undecorated <p>, mixed fragment, table cell,
+  // :empty { display: none }, !important inline CSS on auto-height box, trusted JS mode.
+  const rejectRaw=html(
+    '<style>body{margin:0}.slide{width:720px;height:520px;padding:24px;background:#fff}'+
+    '.vanish{background:#eef;padding:10px}.vanish:empty{display:none}'+
+    '.clipped{width:240px;height:64px;background:#eef;border:2px solid #99c;padding:10px}.clipped:empty{clip-path:inset(0 50% 0 0)}'+
+    '.okBox{background:#eef;padding:10px}</style>'+
+    '<section class="slide on">'+
+    '<p class="plain">通常段落</p>'+
+    '<p class="mixed">前半<b>太字</b>後半</p>'+
+    '<table><tr><td class="cell">セル文字</td></tr></table>'+
+    '<div class="vanish">消える箱</div>'+
+    '<p class="clipped">切り抜き箱</p>'+
+    '<div class="imp" style="background:#eef !important;padding:10px">重要指定</div>'+
+    '<div class="okBox">通常ボックス</div>'+
+    '</section>'
+  );
+  await reloadPayload('empty-reject.html',rejectRaw);
+  await field(page,'zoomLevel').selectOption('1');
+
+  const expectDirectReject=async(value,pattern)=>{
+    await editDirect(value,false);
+    await status(page,'directTextError',pattern);
+    assert.equal(await field(page,'directTextDialog').isVisible(),true);
+    assert.equal(await field(page,'directTextValue').inputValue(),value);
+    assert.equal(await source(page),rejectRaw);
+    await history(page,0,0);
+    await page.keyboard.press('Escape');
+    await field(page,'directTextDialog').waitFor({state:'hidden'});
+  };
+
+  // 3a. NUL rejected.
+  await doubleClickText(page,'.okBox');
+  await expectDirectReject('abc\0def',/NUL/);
+
+  // 3b. Ordinary undecorated <p> rejected with concrete alternative guidance.
+  await doubleClickText(page,'.plain');
+  await expectDirectReject('',/空の文章には変更できません.*削除ボタンまたはDeleteキー/);
+
+  // 3c. Mixed-text fragment rejected.
+  await clickFragment(page,'.mixed',0);
+  await field(page,'preview').focus();
+  await page.keyboard.press('Enter');
+  await expectDirectReject('',/空の文章.*一部分/);
+
+  // 3d. Table cell rejected.
+  await doubleClickText(page,'.cell');
+  await expectDirectReject('',/空の文章.*表のセル/);
+
+  // 3e. :empty { display: none } rejected without modifying source/history.
+  await doubleClickText(page,'.vanish');
+  await expectDirectReject('',/維持できない/);
+
+  // 3e2. :empty { clip-path: inset(0 50% 0 0) } changes box appearance despite unchanged rect -> rejected.
+  await doubleClickText(page,'.clipped');
+  await expectDirectReject('',/維持できない/);
+
+  // 3f. Complex inline CSS (!important) on auto-height box rejected.
+  await doubleClickText(page,'.imp');
+  await expectDirectReject('',/複雑なインラインCSS/);
+
+  // 3g. Trusted JS mode rejected.
+  await trusted(page);
+  await doubleClickText(page,'.okBox');
+  await expectDirectReject('',/資料のJSを実行中/);
+});
+
 test('182 子要素の文字欠け・ページ境界・重なりを拒否し数値入力を保持する',async page=>{
   const raw=html('<style>'+qaFontCss+'body{margin:0}.page{position:relative;width:640px;height:420px;overflow:hidden}'+
     '#nested{position:absolute;left:50px;top:50px;width:400px;height:120px;font:12px/24px QA;padding:4px;border:2px solid navy;box-sizing:content-box}'+
@@ -12305,7 +12851,7 @@ test('188 PDF actual print-engine output',async (page,tmp)=>{
 
 async function main() {
   const selection = process.env.QA_CASE;
-  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '91', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186', '187', '188', '189']);
+  const smokeCaseNumbers = new Set(['01', '03', '21', '29', '31', '32', '37', '53', '54', '56', '66', '78', '81', '91', '93', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160', '161', '162', '163', '164', '165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '176', '177', '178', '179', '180', '181', '182', '183', '184', '185', '186', '187', '188', '189', '196', '197']);
   // Release checks (#23). The main browser runs representative open, edit and
   // save operations; the other browser runs only what differs between browsers
   // (IME, zoom, pointer and drag geometry, text layout, viewport sizes).
