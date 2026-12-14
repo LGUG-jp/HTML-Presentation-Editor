@@ -7780,6 +7780,226 @@ async function deletionGeometry(page, selectors) {
   }), selectors);
 }
 
+test('201 空白を複数行の文章に置換し、失敗時の入力と履歴を保つ', async page => {
+  const raw = html('<style>p{margin:8px 0}</style><p class="old" style="height:80px">削除対象</p><p id="after">後続</p>');
+  await loadPayload(page, 'replace.html', raw);
+  const measure = () => deletionGeometry(page, ['body', '#after']);
+  const before = await measure();
+  await pick(page, '.old', '削除対象');
+  await page.keyboard.press('Delete');
+  await selectedSpace(page, 1);
+  const blank = await source(page);
+  await click(page, 'spaceText');
+  await click(page, 'paragraphCancel');
+  await selectedSpace(page, 1);
+  await click(page, 'spaceText');
+  const input = field(page, 'paragraphValue'), long = 'abc\n'.repeat(20);
+  await click(page, 'paragraphAdd');
+  await status(page, 'paragraphError', /^置換する文章を入力してください。$/);
+  assert.equal(await source(page), blank);
+  await history(page, 1, 0);
+  await input.fill(long);
+  await click(page, 'paragraphAdd');
+  await status(page, 'paragraphError', /収まりません/);
+  assert.equal(await input.inputValue(), long);
+  assert.equal(await source(page), blank);
+  await history(page, 1, 0);
+  await input.fill('abc\ndef');
+  await click(page, 'paragraphAdd');
+  await history(page, 2, 0);
+  assert.equal(await page.evaluate(() => selected?.kind), 'text');
+  assert.deepEqual(await measure(), before);
+  const result = await source(page);
+  assert.doesNotMatch(result, /data-hpe-space/);
+  assert.match(result, /abc\ndef/);
+  await click(page, 'undo');
+  await history(page, 1, 1);
+  assert.equal(await source(page), blank);
+  await click(page, 'redo');
+  await history(page, 2, 0);
+  assert.equal(await source(page), result);
+  const saved = await download(page, 'replace_編集済.html');
+  assert.equal(saved.toString(), result);
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'again.html', saved)]);
+  assert.deepEqual(await measure(), before);
+
+  // Reopened flow replacement is a fixed box, not an ordinary paragraph.
+  const boxSelector = 'body > p:not([id])';
+  const box = preview(page).locator(boxSelector);
+  const boxBefore = await deletionGeometry(page, [boxSelector]);
+  const checkLayout = async () => {
+    assert.deepEqual(await deletionGeometry(page, [boxSelector]), boxBefore);
+    assert.deepEqual(await measure(), before);
+  };
+  await pick(page, boxSelector, 'abc\ndef');
+  await field(page, 'preview').focus();
+  await page.keyboard.press('Enter');
+  const direct = field(page, 'directTextDialog');
+  await direct.waitFor({state:'visible'});
+  await field(page, 'directTextValue').fill('');
+  await page.keyboard.press('Control+Enter');
+  await direct.waitFor({state:'hidden'});
+  await status(page, 'status', /文章を消去しました/);
+  await history(page, 1, 0);
+  assert.equal(await box.textContent(), '');
+  await checkLayout();
+  const empty = await source(page);
+  assert.doesNotMatch(empty, /data-hpe-space|&nbsp;|\u00a0/);
+  await click(page, 'undo');
+  await history(page, 0, 1);
+  assert.equal(await source(page), result);
+  await checkLayout();
+  await click(page, 'redo');
+  await history(page, 1, 0);
+  assert.equal(await source(page), empty);
+  await checkLayout();
+  const savedEmpty = await download(page, 'again_編集済.html');
+  assert.equal(savedEmpty.toString(), empty);
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'empty-again.html', savedEmpty)]);
+  await checkLayout();
+  await box.click();
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.emptyText),true));
+  await manualText(page, '再入力');
+  await history(page, 1, 0);
+  assert.equal(await box.textContent(), '再入力');
+  await checkLayout();
+  const refilled = await source(page);
+  await click(page, 'undo');
+  await history(page, 0, 1);
+  assert.equal(await source(page), empty);
+  await checkLayout();
+  await click(page, 'redo');
+  await history(page, 1, 0);
+  assert.equal(await source(page), refilled);
+  await checkLayout();
+});
+
+test('202 自由配置の空白を縦長の画像に置換する', async page => {
+  await loadPayload(page, 'absolute.html', html('<style>body{position:relative;width:600px;height:400px}</style>'+legacyAbsoluteSpace(30,40,200,80)));
+  await click(page, 'spaceSelectNext');
+  await selectedSpace(page, 1);
+  const before = await deletionGeometry(page, ['[data-hpe-space]']);
+  // Exercise cancellation during a deliberately suspended file read without
+  // relying on file size, decoding speed or native file-dialog timing.
+  const cancelled=await page.evaluate(async()=>{
+    const request=Object.assign(beginImageInsert(),{replace:true,revision:pageRevision});
+    let resume;
+    const file={size:8,arrayBuffer:()=>new Promise(resolve=>{resume=resolve})};
+    const reading=insertImageFile(file,request);
+    const progress=$('spaceStatus').textContent;
+    if(!resume)throw Error('Replacement read did not start');
+    cancelImageRead();
+    const afterCancel=$('spaceStatus').textContent;
+    resume(new Uint8Array([137,80,78,71,13,10,26,10]).buffer);
+    await reading;
+    return {progress,afterCancel,afterRead:$('spaceStatus').textContent,
+      active:!!imageInsertRequest,selected:selected?.kind};
+  });
+  assert.deepEqual(cancelled,{progress:'画像を確認中…',afterCancel:'',afterRead:'',active:false,selected:'space'});
+  await selectedSpace(page, 1);
+  await history(page, 0, 0);
+  assert.deepEqual(await deletionGeometry(page, ['[data-hpe-space]']), before);
+  const cancel = page.waitForEvent('filechooser');
+  await click(page, 'spaceImage');
+  await (await cancel).setFiles([]);
+  await selectedSpace(page, 1);
+  await history(page, 0, 0);
+  const data = await imageData(page, 'image/png', 30, 140);
+  const chooser = page.waitForEvent('filechooser');
+  await click(page, 'spaceImage');
+  await (await chooser).setFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(data.split(',')[1],'base64')});
+  await history(page, 1, 0);
+  assert.equal(await page.evaluate(() => selected?.kind), 'image');
+  assert.doesNotMatch(await source(page), /data-hpe-space/);
+  assert.deepEqual(await deletionGeometry(page, ['img']), before);
+  assert.deepEqual(await preview(page).locator('img').evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.objectFit, css.objectPosition, el.naturalWidth, el.naturalHeight];
+  }), ['contain','50% 50%',30,140]);
+  await field(page, 'imageAxis').selectOption('height');
+  await field(page, 'imageSize').fill('70');
+  await click(page, 'imageApply');
+  await history(page, 2, 0);
+  assert.deepEqual((await deletionGeometry(page, ['img']))[0].slice(2,4), [15,70]);
+});
+
+test('203 FlexとGridで削除由来の空白を置換し、再編集・再削除できる', async page => {
+  const data = await imageData(page, 'image/png', 160, 50);
+  const raw = html('<style>main{display:flex;width:500px;gap:12px}section{display:grid;grid-template-columns:1fr 1fr;width:500px;gap:12px}p{margin:0;height:80px;flex:1}</style>'+
+    '<main><p class="first">左</p><p id="right">右</p></main>'+
+    '<section><img src="'+data+'" width="160" height="50"><p id="tail">末尾</p></section>');
+  await loadPayload(page, 'items.html', raw);
+  const measure = () => deletionGeometry(page, ['main','#right','section','#tail']);
+  const before = await measure();
+  await pick(page, '.first', '左');
+  await click(page, 'textDelete');
+  await selectedSpace(page, 1);
+  await click(page, 'spaceText');
+  await field(page, 'paragraphValue').fill('置換');
+  await click(page, 'paragraphAdd');
+  await history(page, 2, 0);
+  await manualText(page, '変更');
+  assert.deepEqual(await measure(), before);
+  await click(page, 'textDelete');
+  await selectedSpace(page, 1);
+  await preview(page).locator('img').click();
+  await status(page, 'inspectorHeading', /^画像$/);
+  await click(page, 'imageDelete');
+  await selectedSpace(page, 2);
+  const choose = async buffer => {
+    const chooser = page.waitForEvent('filechooser');
+    await click(page, 'spaceImage');
+    await (await chooser).setFiles({name:'item.png',mimeType:'image/png',buffer});
+  };
+  await choose(Buffer.from('invalid'));
+  await selectedSpace(page, 2);
+  await history(page, 5, 0);
+  await choose(Buffer.from((await imageData(page,'image/png',35,90)).split(',')[1],'base64'));
+  await history(page, 6, 0);
+  await chooseImage(page, data, 'other.png');
+  await click(page, 'imageApply');
+  await history(page, 7, 0);
+  assert.deepEqual(await measure(), before);
+  await click(page, 'imageDelete');
+  await selectedSpace(page, 2);
+  assert.deepEqual(await measure(), before);
+});
+
+test('204 空白の置換で周囲の色が変わる場合は中止し、選択と入力を維持する', async page => {
+  const raw = html('<style>body{position:relative;width:600px;height:400px}p + #tail{color:red}</style>'+
+    legacyAbsoluteSpace(20,100,180,80)+'<div id="tail">末尾</div>');
+  await loadPayload(page, 'protected.html', raw);
+  await click(page, 'spaceSelectNext');
+  await selectedSpace(page, 1);
+  await click(page, 'spaceText');
+  await field(page, 'paragraphValue').fill('内容');
+  await click(page, 'paragraphAdd');
+  await status(page, 'paragraphError', /配置や表示/);
+  assert.equal(await field(page, 'paragraphValue').inputValue(), '内容');
+  await click(page, 'paragraphCancel');
+  await selectedSpace(page, 1);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+
+  // CSS conflicts must not be reported as text overflowing the frame.
+  for(const [i,rule] of ['font-size:0','color:transparent','white-space:normal'].entries()){
+    const protectedRaw=html('<style>body{position:relative;width:600px;height:400px}p{'+rule+' !important}</style>'+
+      legacyAbsoluteSpace(20,100,180,80));
+    await loadPayload(page, 'css-conflict-'+i+'.html', protectedRaw);
+    await click(page, 'spaceSelectNext');
+    await selectedSpace(page, 1);
+    await click(page, 'spaceText');
+    await field(page, 'paragraphValue').fill('内容');
+    await click(page, 'paragraphAdd');
+    await status(page, 'paragraphError', /資料のCSS.*置換を中止/);
+    assert.equal(await field(page, 'paragraphValue').inputValue(), '内容');
+    await click(page, 'paragraphCancel');
+    await selectedSpace(page, 1);
+    assert.equal(await source(page), protectedRaw);
+    await history(page, 0, 0);
+  }
+});
+
 test('142 段落の余白を維持して削除し、保存したスペースを再編集できる', async page => {
   const raw = html('<style>body{margin:24px}p{margin:16px 0 24px}#after::first-letter{color:red}#after::first-line{background-color:lime}</style>' +
     '<p id="before">前の段落</p>\n<p class="remove">取り除く段落</p>\n<p id="after">後の段落</p>');
@@ -9180,6 +9400,7 @@ test('166 範囲を指定したテキストの配置・移動・編集と保存'
   await staticPage(page,2,3);
   assert.equal(await source(page),moved);
   await clickPreviewPoint(page,boxSelector,0.5);
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.old),value));
   await manualText(page,'済');
   await history(page,3,0);
   assert.equal(await box.textContent(),'済');
@@ -10798,9 +11019,34 @@ test('197 テキストボックス文章の全消去・寸法維持・再入力�
   const rectOf=async selector=>preview(page).locator(selector).evaluate(el=>{
     const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];
   });
+  // History updates precede compositor hit-test updates after a srcdoc reload.
+  // Wait for the active preview and stable pointer geometry, not for a fixed
+  // delay, and send each real double-click exactly once.
+  const doubleClickReadyText=async(selector)=>{
+    await settledLoad(page);
+    const point=await until(async()=>{
+      const before=await directTextPoint(page,selector);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const after=await directTextPoint(page,selector);
+      assert.deepEqual(after,before,'Direct-edit hit point moved: '+selector);
+      assert.ok(await field(page,'preview').evaluate((el,p)=>document.elementFromPoint(p.x,p.y)===el,after),
+        'Host hit target is not the preview: '+selector);
+      return after;
+    });
+    await page.mouse.dblclick(point.x,point.y);
+  };
+  const waitDirect=async()=>{
+    try{await field(page,'directTextDialog').waitFor({state:'visible'});}
+    catch(error){
+      const state=await page.evaluate(()=>({ready,pending:pending?.kind??null,pageRevision,
+        selected: selected?{kind:selected.kind,tag:selected.tag,id:selected.id,emptyText:selected.emptyText}:null,
+        status:document.getElementById('status').textContent}));
+      throw Error('Direct edit did not open: '+JSON.stringify(state),{cause:error});
+    }
+  };
   const editDirect=async(value,expectCommit=true)=>{
     const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue');
-    await dialog.waitFor({state:'visible'});
+    await waitDirect();
     await input.fill(value);
     await page.keyboard.press('Control+Enter');
     if(expectCommit)await dialog.waitFor({state:'hidden'});
@@ -10827,7 +11073,7 @@ test('197 テキストボックス文章の全消去・寸法維持・再入力�
   const fixedRect=await rectOf(placedSel);
 
   // Clear fixed-height box to empty "" via double-click.
-  await doubleClickText(page,placedSel);
+  await doubleClickReadyText(placedSel);
   await editDirect('');
   await status(page,'status',/文章を消去しました/);
   await history(page,2,0);
@@ -10853,7 +11099,7 @@ test('197 テキストボックス文章の全消去・寸法維持・再入力�
   await click(page,'textBoxFit');
   await history(page,4,0);
   const autoRect=await rectOf(placedSel);
-  await doubleClickText(page,placedSel);
+  await doubleClickReadyText(placedSel);
   await editDirect('   ');
   await status(page,'status',/文章を消去しました/);
   await history(page,5,0);
@@ -10869,12 +11115,25 @@ test('197 テキストボックス文章の全消去・寸法維持・再入力�
   await reloadPayload('empty-placed-reloaded.html',savedEmpty);
   await field(page,'zoomLevel').selectOption('1');
   nearRect(await rectOf(placedSel),autoRect);
-  await clickPreviewPoint(page,placedSel);
-  await until(async()=>assert.equal(await page.evaluate(()=>selected?.emptyText),true));
+  // Do not pre-click the same point: a following native double-click can
+  // otherwise be counted as the second/third click of a preceding sequence.
+  await settledLoad(page);
+  const emptyBox=preview(page).locator(placedSel);
+  await emptyBox.scrollIntoViewIfNeeded();
+  const pt=await until(async()=>{
+    const before=await framePoint(page,placedSel,1);
+    await page.mouse.move(before.x,before.y);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.deepEqual(await framePoint(page,placedSel,1),before,'Empty box moved');
+    assert.ok(await emptyBox.evaluate(el=>el.matches(':hover')),'Pointer did not reach empty box');
+    assert.ok(await field(page,'preview').evaluate((el,p)=>document.elementFromPoint(p.x,p.y)===el,before),
+      'Host hit target is not the preview');
+    return before;
+  });
   // Double-click empty box after reload -> Esc cancels without changing source.
-  const pt=await framePoint(page,placedSel,1);
   await page.mouse.dblclick(pt.x,pt.y);
-  await field(page,'directTextDialog').waitFor({state:'visible'});
+  await waitDirect();
+  assert.equal(await page.evaluate(()=>selected?.emptyText),true);
   assert.equal(await field(page,'directTextValue').inputValue(),'   ');
   await field(page,'directTextValue').fill('取消する文字');
   await page.keyboard.press('Escape');
@@ -10918,21 +11177,21 @@ test('197 テキストボックス文章の全消去・寸法維持・再入力�
   const beforeLoaded=await loadedGeo();
 
   // Clear fixed-height div -> no style attribute added, surrounding layout unchanged.
-  await doubleClickText(page,'.cardFixed');
+  await doubleClickReadyText('.cardFixed');
   await editDirect('');
   await history(page,1,0);
   assert.equal((await source(page)).includes('class="cardFixed"></div>'),true);
   assert.deepEqual(await loadedGeo(),beforeLoaded);
 
   // Clear auto-height div -> min-height preserves box & #afterAuto position.
-  await doubleClickText(page,'.cardAuto');
+  await doubleClickReadyText('.cardAuto');
   await editDirect('');
   await history(page,2,0);
   assert.equal((await source(page)).includes('min-height:'),true);
   assert.deepEqual(await loadedGeo(),beforeLoaded);
 
   // Clear <p> inside nested card -> parent card & #afterNested stay fixed, <p> remains re-editable after reload.
-  await doubleClickText(page,'.nestedBody');
+  await doubleClickReadyText('.nestedBody');
   await editDirect('  ');
   await history(page,3,0);
   assert.deepEqual(await loadedGeo(),beforeLoaded);
@@ -10984,38 +11243,39 @@ test('197 テキストボックス文章の全消去・寸法維持・再入力�
   };
 
   // 3a. NUL rejected.
-  await doubleClickText(page,'.okBox');
+  await doubleClickReadyText('.okBox');
   await expectDirectReject('abc\0def',/NUL/);
 
   // 3b. Ordinary undecorated <p> rejected with concrete alternative guidance.
-  await doubleClickText(page,'.plain');
+  await doubleClickReadyText('.plain');
   await expectDirectReject('',/空の文章には変更できません.*削除ボタンまたはDeleteキー/);
 
   // 3c. Mixed-text fragment rejected.
   await clickFragment(page,'.mixed',0);
+  await until(async()=>assert.equal(await page.evaluate(()=>selected?.old),'前半'));
   await field(page,'preview').focus();
   await page.keyboard.press('Enter');
   await expectDirectReject('',/空の文章.*一部分/);
 
   // 3d. Table cell rejected.
-  await doubleClickText(page,'.cell');
+  await doubleClickReadyText('.cell');
   await expectDirectReject('',/空の文章.*表のセル/);
 
   // 3e. :empty { display: none } rejected without modifying source/history.
-  await doubleClickText(page,'.vanish');
+  await doubleClickReadyText('.vanish');
   await expectDirectReject('',/維持できない/);
 
   // 3e2. :empty { clip-path: inset(0 50% 0 0) } changes box appearance despite unchanged rect -> rejected.
-  await doubleClickText(page,'.clipped');
+  await doubleClickReadyText('.clipped');
   await expectDirectReject('',/維持できない/);
 
   // 3f. Complex inline CSS (!important) on auto-height box rejected.
-  await doubleClickText(page,'.imp');
+  await doubleClickReadyText('.imp');
   await expectDirectReject('',/複雑なインラインCSS/);
 
   // 3g. Trusted JS mode rejected.
   await trusted(page);
-  await doubleClickText(page,'.okBox');
+  await doubleClickReadyText('.okBox');
   await expectDirectReject('',/資料のJSを実行中/);
 });
 

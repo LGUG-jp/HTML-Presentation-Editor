@@ -943,6 +943,8 @@ SOFTWARE.
      <label class="fld"><span class="lab">高さ（px）</span><input id="spaceHeight" type="number" min="1" max="10000" step="any" placeholder="変更なし"></label>
     </div>
     <div class="actions localCommands" hidden><div class="row"><span class="grow"></span><button id="spaceClear" type="button" class="ghost">クリア</button><button id="spaceApply" type="button" class="primary" aria-label="空白のサイズを反映">反映</button></div></div>
+    <div class="row"><button type="button" id="spaceText"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg>テキストボックスに置換</button></div>
+    <div class="row"><button type="button" id="spaceImage"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>画像に置換</button></div>
     <div class="deleteActions"><button id="spaceDelete" type="button" class="danger">空白を削除</button></div>
    </fieldset>
    <p id="spaceStatus" class="msg" role="status"></p>
@@ -1700,9 +1702,10 @@ const all=d=>Array.from(d.querySelectorAll('*'));
    (alignSelf?' align-self: '+alignSelf+';':'')+(justifySelf?' justify-self: '+justifySelf+';':'')+
    (gridColumn?' grid-column: '+gridColumn+';':'')+(gridRow?' grid-row: '+gridRow+';':'');
  }
- function spaceStyle(spec){
+ function spaceStyle(spec,hidden=true){
  const px=n=>n.toFixed(4)+'px';
- return 'display: block; position: '+(spec.mode==='flow'?'static':'absolute')+'; box-sizing: border-box; margin: 0; padding: 0; border: 0; min-width: 0; min-height: 0; max-width: none; max-height: none; float: none; flex: none; overflow: hidden; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; width: '+px(spec.width)+'; height: '+px(spec.height)+';'+
+ return 'display: block; position: '+(spec.mode==='flow'?'static':'absolute')+'; box-sizing: border-box; margin: 0; padding: 0; border: 0; min-width: 0; min-height: 0; max-width: none; max-height: none; float: none; flex: none; overflow: hidden;'+
+  (hidden?' opacity: 0 !important; visibility: hidden !important; pointer-events: none !important;':'')+' width: '+px(spec.width)+'; height: '+px(spec.height)+';'+
   (spec.mode==='flow'?'':' left: '+px(spec.left)+'; top: '+px(spec.top)+'; right: auto; bottom: auto;')+
   (spec.replacement?replacementSpaceStyle(spec.replacement):'');
 }
@@ -2920,6 +2923,7 @@ function patchFillEmptyText(s,target,value){
   refresh();
  }
  function tableChangeReadyMessage(change){
+  if(change.deletion?.replace)return '空白を'+(change.deletion.replace==='text'?'テキストボックス':'画像')+'に置換しました。';
   if(change.deletion?.object)return change.label+'を削除しました。'+(change.insertion?'位置を維持する空白に置き換えました。':'');
   if(change.deletion)return change.insertion?'空白のサイズを変更しました。':'空白を削除しました。';
   if(change.emptyText?.mode==='clear')return '文章を消去しました。ダブルクリックまたはEnterで再入力できます。';
@@ -3014,7 +3018,9 @@ function patchFillEmptyText(s,target,value){
  }
  function handleDeletionFit(change,d){
   if(d.error||frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
-   rejectTableChange(d.error==='limit'?'配置の照合対象が多いため、変更を中止しました。':
+   rejectTableChange(d.error==='text-box-fit'?'文字が枠に収まりません。文章を短くするか、キャンセルして空白を広げてください。':
+    d.error==='text-box-css'?'資料のCSSにより文章の表示や改行を維持できないため、置換を中止しました。':
+    d.error==='limit'?'配置の照合対象が多いため、変更を中止しました。':
     '他の要素の配置や表示を確認できないため、変更を中止しました。');return;
   }
   if(!matchesTableChange(d.markup,change))return;
@@ -3362,6 +3368,7 @@ function patchDesign(s,index,oldText,pairs){
   return {src,width:decoded.naturalWidth,height:decoded.naturalHeight};
  }
  let imageInsertRequest=null,imagePlacement=null;
+ const imageInsertChecking='画像を確認中…';
  function spaceDirty(){
  return selected?.kind==='space'&&['spaceWidth','spaceHeight'].some(id=>$(id).value!==''||$(id).validity.badInput);
 }
@@ -3377,6 +3384,7 @@ function patchDesign(s,index,oldText,pairs){
  $('spacePanel').hidden=!spec;$('spaceFields').disabled=blocked;
  $('spacePanel').toggleAttribute('data-dirty',spaceDirty());
  $('spaceCurrent').textContent=spec?(spec.replacement?'位置維持のための空白':spec.mode==='flow'?'段落の直後の空白':'自由配置')+'：'+(spec.replacement?.autoWidth?'幅は自動・高さ '+spec.height:spec.width+' × '+spec.height)+' px'+(spec.mode==='flow'?'（右・下からサイズ調整）':''):'';
+ $('spaceText').disabled=$('spaceImage').disabled=blocked||draftDirty();
  $('spaceApply').disabled=blocked||!spaceDirty();$('spaceClear').disabled=blocked||!spaceDirty();$('spaceDelete').disabled=blocked||objectDeleteBlocked();
 }
  const deletableTextTags=new Set('p h1 h2 h3 h4 h5 h6 blockquote'.split(' '));
@@ -3432,18 +3440,21 @@ function patchDesign(s,index,oldText,pairs){
    (!isImage&&!isTextBoxDeleteStructure(el))||badAttrs(el)||
    (!isImage&&Array.from(el.querySelectorAll('*')).some(badAttrs)))
    throw Error('ID・参照属性や特殊な構造があるため、この要素は削除できません。');
+  verifyObjectChange(doc,'削除');
+  return {doc,el};
+ }
+ function verifyObjectChange(doc,action){
   // A paused script could still depend on the presence, index or content
   // of the node when the saved HTML is opened as an ordinary document.
   const inertTypes=new Set(['application/json','application/ld+json']);
   if(Array.from(doc.querySelectorAll('script')).some(script=>!inertTypes.has(script.type.trim().toLowerCase()))||
    all(doc).some(node=>Array.from(node.attributes).some(a=>/^on/i.test(a.name)||/^javascript:/i.test(a.value.replace(/[\t\n\r]/g,'').trimStart()))))
-   throw Error('資料のJavaScriptから要素が参照される可能性があるため、削除を中止しました。');
+   throw Error('資料のJavaScriptから要素が参照される可能性があるため、'+action+'を中止しました。');
   if(!previewPreservesMarkup(doc))
-   throw Error('プレビューで除去される要素や属性（リンク等）があるため、保存後の表示を確認できず削除を中止しました。');
-  return {doc,el};
+   throw Error('プレビューで除去される要素や属性（リンク等）があるため、保存後の表示を確認できず'+action+'を中止しました。');
  }
- function locateElementEnd(s,doc,el,span){
-  const error='削除対象の終了位置を安全に特定できないため、削除を中止しました。';
+ function locateElementEnd(s,doc,el,span,action='削除'){
+  const error=action+'対象の終了位置を安全に特定できないため、'+action+'を中止しました。';
   const closePattern=new RegExp('^</'+el.localName+'[\\t\\n\\f\\r ]*>','i');
   // Fast path for a single text node or empty element with an explicit end tag.
   if(el.children.length===0&&el.childNodes.length<=1&&(!el.firstChild||el.firstChild.nodeType===3)){
@@ -3538,6 +3549,38 @@ function patchDesign(s,index,oldText,pairs){
  const deletion=old.replacement?deletionLocation(previewModel(source,attr).elements[target.index]):null;
  beginTableChange({next:patch.next,path:null,index:'body',insertion:{kind:'space',index:target.index,space:spec,placement,resize:true},deletion},target,false);
 }
+ function patchSpaceReplacement(target,kind,value){
+  const doc=parse(source),el=all(doc)[target.index],spec=spaceSpec(el);
+  if(!spec||target.source!==source||trusted)throw Error('空白を選択し直してください。');
+  const {start,end}=locateStartTag(source,doc,target.index,el);
+  verifyObjectChange(doc,'置換');
+  const stop=locateElementEnd(source,doc,el,{start,end},'置換');
+  const text=kind==='text',added=doc.createElement(text?'p':'img');
+  let style=spaceStyle(spec,false)+' border-radius: 0;';
+  if(text){
+   added.textContent=value;
+   style+=' white-space: pre-wrap; overflow-wrap: anywhere;';
+  }else{
+   added.alt='';added.src=value;
+   // An auto-width image uses its intrinsic width instead of filling the track.
+   const item=spec.replacement;
+   if(item?.autoWidth&&!item.flex){
+    const margins=[item.margin[1],item.margin[3]].map(v=>parseFloat(v)||0);
+    style+=' width: calc(100% - '+margins[0]+'px - '+margins[1]+'px);';
+   }
+   style+=' object-fit: contain; object-position: 50% 50%; aspect-ratio: auto;';
+  }
+  added.setAttribute('style',style);
+  el.replaceWith(added);
+  const next=source.slice(0,start)+added.outerHTML+source.slice(stop);
+  checkHtmlSize(next,editSizeError);
+  validateInput(next);
+  if(selectionKind(added)!==kind||!doc.isEqualNode(parse(next)))throw Error('この位置ではHTML構造を維持して置換できません。');
+  locateStartTag(next,doc,target.index,added);
+  const location=deletionLocation(previewModel(source,attr).elements[target.index]);
+  return {next,path:null,index:'body',deletion:{...location,replace:kind},
+   insertion:{kind,index:target.index,space:spec,replace:true,value:text?value:null}};
+ }
  function deleteSpace(){
  if(selected?.kind!=='space'||objectDeleteBlocked())return;
  try{
@@ -3581,7 +3624,11 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   $('addParagraph').disabled=paragraphInsertBlocked();
   syncImagePlacementButton();
  }
- function clearImageInsert(){imageInsertRequest=null;syncSaveButton();endImagePlacement();$('imageInsertStatus').textContent=''}
+ function clearImageInsert(){
+  // Clear only the progress message belonging to the cancelled replacement.
+  if(imageInsertRequest?.replace&&$('spaceStatus').textContent===imageInsertChecking)$('spaceStatus').textContent='';
+  imageInsertRequest=null;syncSaveButton();endImagePlacement();$('imageInsertStatus').textContent='';
+ }
  function cancelImageRead(){
   if(!imageSaveBlocked()){endImagePlacement();return}
   if(imageReading)$('imageStatus').textContent='';
@@ -3665,7 +3712,8 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
  }
  function currentImageInsert(request){
   return request===imageInsertRequest&&selected===request.target&&source===request.before&&
-   session===request.session&&loadEpoch===request.loadEpoch&&!imageInsertBlocked()&&!hasOpenDialog();
+   session===request.session&&loadEpoch===request.loadEpoch&&!hasOpenDialog()&&
+   (request.replace?!trusted&&request.revision===pageRevision&&!insertionBlocked()&&!document.hidden:!imageInsertBlocked());
  }
  function beginImageInsert(){
   clearImageInsert();
@@ -3675,16 +3723,16 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   return imageInsertRequest;
  }
  async function insertImageFile(file,request){
-  const status=$('imageInsertStatus'),checking='画像を確認中…';
+  const status=$(request.replace?'spaceStatus':'imageInsertStatus'),checking=imageInsertChecking;
   try{
    if(!currentImageInsert(request))return;
    status.textContent=checking;
    const image=await readInsertImage(file,()=>currentImageInsert(request));
    if(request!==imageInsertRequest)return;
-   if(!currentImageInsert(request))throw Error('画像の読み込み中に編集状態が変わったため、挿入を中止しました。');
-   beginTableChange(patchImageInsert(request.before,request.target,image.src),request.target,false);
+   if(!currentImageInsert(request))throw Error('画像の読み込み中に編集状態が変わったため、'+(request.replace?'置換':'挿入')+'を中止しました。');
+   beginTableChange(request.replace?patchSpaceReplacement(request.target,'image',image.src):patchImageInsert(request.before,request.target,image.src),request.target,false);
   }catch(err){
-   if(request===imageInsertRequest)insertionNotice(err.message);
+   if(request===imageInsertRequest){if(request.replace)status.textContent=err.message;else insertionNotice(err.message)}
   }finally{
    if(imageInsertRequest===request){
     imageInsertRequest=null;
@@ -5836,7 +5884,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    }
    function placedTextBoxFor(element){
     const box=element.closest('p[style]');
-    return box?.style.position==='absolute'&&box.style.whiteSpace==='pre-wrap'&&box.style.overflowWrap==='anywhere'?box:null;
+    return (box?.style.position==='absolute'||box?.style.position==='static'&&box.style.overflow==='hidden'&&box.style.height.endsWith('px'))&&box.style.whiteSpace==='pre-wrap'&&box.style.overflowWrap==='anywhere'?box:null;
    }
    function usePreviousStyle(element,previous){
     const style=element.getAttribute('style'),attrs=Array.from(element.attributes);
@@ -6248,7 +6296,21 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
      if(!original||template.content.childNodes.length!==1)throw Error();
      const at=parent.childNodes[deletion.childIndex]??null;
      const spacer=space?at:null;
-     if(space&&(!spacer||!verifiedSpaceBox(spacer,space)))throw Error();
+     if(deletion.replace){
+      if(!spacer||spacer.localName!==(deletion.replace==='text'?'p':'img'))throw Error();
+      const css=getComputedStyle(spacer),rect=spacer.getBoundingClientRect();
+      const root=placementRootOf(spacer);
+      if(!root||((root!==document.body||space.mode==='absolute')&&!placementContains(placementCanvas(root),rect))||
+       css.position!==(space.mode==='absolute'?'absolute':'static')||css.borderRadius!=='0px'||
+       !placementContains(placementCanvas(spacer,true),rect)||placementIsHidden(spacer,rect,css)||
+       css.pointerEvents==='none'||css.content!=='normal'||css.writingMode!=='horizontal-tb'||
+       ['Top','Right','Bottom','Left'].some(side=>parseFloat(css['padding'+side])||parseFloat(css['border'+side+'Width']))||
+       ['::before','::after'].some(p=>!['none','normal'].includes(getComputedStyle(spacer,p).content)))throw Error();
+      if(deletion.replace==='text'){
+       if(css.whiteSpace!=='pre-wrap'||parseFloat(css.fontSize)===0||css.webkitTextFillColor==='rgba(0, 0, 0, 0)')return reply({error:'text-box-css'});
+       if(!textBoxFits(spacer,rect))return reply({error:'text-box-fit'});
+      }else if(!spacer.complete||!spacer.naturalWidth||css.objectFit!=='contain'||css.objectPosition!=='50% 50%')throw Error();
+     }else if(space&&(!spacer||!verifiedSpaceBox(spacer,space)))throw Error();
 
      // Compare the exact candidate document with an in-place reconstruction
      // of the old node. Both use the same sandbox, CSSOM and page rules.
@@ -6282,14 +6344,16 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
        if(rule.cssRules)collectTextPseudos(rule.cssRules);
       }
      }
-     if(deletion.object)for(const sheet of document.styleSheets)collectTextPseudos(sheet.cssRules);
+     const comparePaint=deletion.object||deletion.replace;
+     if(deletion.replace&&deletionExposesPaint(spacer,nodes,range))throw Error();
+     if(comparePaint)for(const sheet of document.styleSheets)collectTextPseudos(sheet.cssRules);
      function measure(node){
       if(node.nodeType===Node.TEXT_NODE){
-       if(!deletion.object)return [];
+       if(!comparePaint)return [];
        range.selectNodeContents(node);
        return Array.from(range.getClientRects(),r=>[r.x,r.y,r.width,r.height]).flat();
       }
-      if(!deletion.object)return spaceAppearance(node);
+      if(!comparePaint)return spaceAppearance(node);
       const style=getComputedStyle(node),values=[];
       for(const pseudo of [null,'::before','::after',...(style.display==='list-item'?['::marker']:[]),...textPseudos]){
        const css=pseudo?getComputedStyle(node,pseudo):style;
@@ -6315,7 +6379,9 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       if(original.localName==='img')await original.decode();
       await document.fonts.ready;
       restoreOffsets();
-      if(deletion.object){
+      if(deletion.replace){
+       if(!verifiedSpaceBox(original,space)||!same(spacerBox,box(original)))throw Error();
+      }else if(deletion.object){
        const profile=deletionTargetLayout(original);
        if(Boolean(profile)!==Boolean(space)||spacerBox&&!same(spacerBox,box(original)))throw Error();
        if(deletionExposesPaint(original,nodes,range))throw Error();
@@ -6327,10 +6393,14 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       restoreOffsets();
      }
      if(animating()||!await settledLayoutViewport(d.viewport))throw Error();
-     reply({markup:tableMarkup('body')});
+     reply({markup:tableMarkup('body'),current:deletion.replace?currentStyle(spacer):null});
     }catch{reply({error:true})}
    }
    function isEmptyableTextBox(el){
+    // A fixed flow box created by space replacement supports the same
+    // clear/refill operation as a free-positioned box. Do not classify
+    // ordinary paragraphs or children of a placed box as that box itself.
+    if(placedTextBoxFor(el)===el)return true;
     const css=getComputedStyle(el);
     if(['absolute','fixed'].includes(css.position)||hasBoxDecoration(css))return true;
     const p=el.parentElement;
@@ -9079,10 +9149,19 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
  $('imageInsertFile').addEventListener('change',e=>{
   const file=e.target.files[0],request=imageInsertRequest;
   e.target.value='';
-  if(!file){clearImageInsert();return}
+  if(!file){clearImageInsert();refreshEditState();return}
   if(request)void insertImageFile(file,request);
  });
- $('imageInsertFile').addEventListener('cancel',clearImageInsert);
+ $('imageInsertFile').addEventListener('cancel',()=>{clearImageInsert();refreshEditState()});
+ $('spaceImage').onclick=()=>{
+  if(spaceBlocked()||draftDirty())return;
+  Object.assign(beginImageInsert(),{replace:true,revision:pageRevision});
+  $('imageInsertFile').click();
+ };
+ $('spaceText').onclick=()=>{
+  if(spaceBlocked()||draftDirty())return;
+  showParagraphInput({target:selected,before:source,session,loadEpoch,revision:pageRevision,replace:true});
+ };
  $('placementCancel').onclick=()=>{
   if(imagePlacement?.permit)endImagePlacement(imagePlacement.label+'の範囲指定を取り消しました。');
  };
@@ -9132,15 +9211,16 @@ $('imagePlacementFile').addEventListener('change',e=>{
  $('imagePlacementFile').addEventListener('cancel',()=>{if(imagePlacement?.kind==='image')endImagePlacement()});
  const paragraphDialog=$('paragraphDialog'),paragraphValue=$('paragraphValue'),paragraphError=$('paragraphError');
  let paragraphTarget=null;
- function placedTextInsertion(insertion){return insertion?.kind==='text'&&!!insertion.placement&&!insertion.placement.move&&!insertion.placement.textResize}
+ function placedTextInsertion(insertion){return insertion?.kind==='text'&&(insertion.replace||!!insertion.placement&&!insertion.placement.move&&!insertion.placement.textResize)}
  function setParagraphBusy(busy){
   paragraphValue.readOnly=busy;
   $('paragraphAdd').disabled=$('paragraphCancel').disabled=busy;
  }
  function showParagraphInput(request,fromGuide=false){
   paragraphTarget=request;
-  const placed=!!request.placement;
-  $('paragraphTitle').textContent=placed?'テキストボックスを追加':'段落を追加';
+  const placed=!!request.placement||request.replace;
+  $('paragraphAdd').textContent=request.replace?'置換':'追加';
+  $('paragraphTitle').textContent=request.replace?'空白をテキストボックスに置換':placed?'テキストボックスを追加':'段落を追加';
   $('paragraphPrompt').textContent=placed?'指定した枠に入れる文章':'選択した段落の直後に入れる文章';
   paragraphValue.value='';
   paragraphError.hidden=true;
@@ -9168,12 +9248,12 @@ $('imagePlacementFile').addEventListener('change',e=>{
  $('paragraphAdd').onclick=()=>{
   try{
    const request=paragraphTarget,value=paragraphValue.value;
-   if(!value.trim()||value.includes('\0'))throw Error('追加する文章を入力してください。');
+   if(!value.trim()||value.includes('\0'))throw Error(request?.replace?'置換する文章を入力してください。':'追加する文章を入力してください。');
    if(!request||request.target!==selected||request.before!==source||
-    request.session!==session||request.loadEpoch!==loadEpoch)throw Error('編集中の資料が変化しました。段落を選び直してください。');
-   if(request.placement){
+    request.session!==session||request.loadEpoch!==loadEpoch)throw Error('編集中の資料が変化しました。'+(request?.replace?'空白':'段落')+'を選び直してください。');
+   if(request.placement||request.replace){
     if(trusted||insertionBlocked()||request.revision!==pageRevision)throw Error('ページを確認してから、もう一度お試しください。');
-    const change=patchAbsolutePlacement(source,'text',request.placement,value);
+    const change=request.replace?patchSpaceReplacement(selected,'text',value):patchAbsolutePlacement(source,'text',request.placement,value);
     paragraphError.hidden=true;
     beginTableChange(change,selected,false);
     setParagraphBusy(true);
