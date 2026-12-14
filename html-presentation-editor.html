@@ -3019,6 +3019,7 @@ function patchFillEmptyText(s,target,value){
  function handleDeletionFit(change,d){
   if(d.error||frame.clientWidth!==change.fitViewport.width||frame.clientHeight!==change.fitViewport.height){
    rejectTableChange(d.error==='text-box-fit'?'文字が枠に収まりません。文章を短くするか、キャンセルして空白を広げてください。':
+    d.error==='text-box-css'?'資料のCSSにより文章の表示や改行を維持できないため、置換を中止しました。':
     d.error==='limit'?'配置の照合対象が多いため、変更を中止しました。':
     '他の要素の配置や表示を確認できないため、変更を中止しました。');return;
   }
@@ -3367,6 +3368,7 @@ function patchDesign(s,index,oldText,pairs){
   return {src,width:decoded.naturalWidth,height:decoded.naturalHeight};
  }
  let imageInsertRequest=null,imagePlacement=null;
+ const imageInsertChecking='画像を確認中…';
  function spaceDirty(){
  return selected?.kind==='space'&&['spaceWidth','spaceHeight'].some(id=>$(id).value!==''||$(id).validity.badInput);
 }
@@ -3622,7 +3624,11 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   $('addParagraph').disabled=paragraphInsertBlocked();
   syncImagePlacementButton();
  }
- function clearImageInsert(){imageInsertRequest=null;syncSaveButton();endImagePlacement();$('imageInsertStatus').textContent=''}
+ function clearImageInsert(){
+  // Clear only the progress message belonging to the cancelled replacement.
+  if(imageInsertRequest?.replace&&$('spaceStatus').textContent===imageInsertChecking)$('spaceStatus').textContent='';
+  imageInsertRequest=null;syncSaveButton();endImagePlacement();$('imageInsertStatus').textContent='';
+ }
  function cancelImageRead(){
   if(!imageSaveBlocked()){endImagePlacement();return}
   if(imageReading)$('imageStatus').textContent='';
@@ -3717,13 +3723,13 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
   return imageInsertRequest;
  }
  async function insertImageFile(file,request){
-  const status=$(request.replace?'spaceStatus':'imageInsertStatus'),checking='画像を確認中…';
+  const status=$(request.replace?'spaceStatus':'imageInsertStatus'),checking=imageInsertChecking;
   try{
    if(!currentImageInsert(request))return;
    status.textContent=checking;
    const image=await readInsertImage(file,()=>currentImageInsert(request));
    if(request!==imageInsertRequest)return;
-   if(!currentImageInsert(request))throw Error('画像の読み込み中に編集状態が変わったため、挿入を中止しました。');
+   if(!currentImageInsert(request))throw Error('画像の読み込み中に編集状態が変わったため、'+(request.replace?'置換':'挿入')+'を中止しました。');
    beginTableChange(request.replace?patchSpaceReplacement(request.target,'image',image.src):patchImageInsert(request.before,request.target,image.src),request.target,false);
   }catch(err){
    if(request===imageInsertRequest){if(request.replace)status.textContent=err.message;else insertionNotice(err.message)}
@@ -6301,7 +6307,8 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
        ['Top','Right','Bottom','Left'].some(side=>parseFloat(css['padding'+side])||parseFloat(css['border'+side+'Width']))||
        ['::before','::after'].some(p=>!['none','normal'].includes(getComputedStyle(spacer,p).content)))throw Error();
       if(deletion.replace==='text'){
-       if(css.whiteSpace!=='pre-wrap'||parseFloat(css.fontSize)===0||css.webkitTextFillColor==='rgba(0, 0, 0, 0)'||!textBoxFits(spacer,rect))return reply({error:'text-box-fit'});
+       if(css.whiteSpace!=='pre-wrap'||parseFloat(css.fontSize)===0||css.webkitTextFillColor==='rgba(0, 0, 0, 0)')return reply({error:'text-box-css'});
+       if(!textBoxFits(spacer,rect))return reply({error:'text-box-fit'});
       }else if(!spacer.complete||!spacer.naturalWidth||css.objectFit!=='contain'||css.objectPosition!=='50% 50%')throw Error();
      }else if(space&&(!spacer||!verifiedSpaceBox(spacer,space)))throw Error();
 
@@ -9241,9 +9248,9 @@ $('imagePlacementFile').addEventListener('change',e=>{
  $('paragraphAdd').onclick=()=>{
   try{
    const request=paragraphTarget,value=paragraphValue.value;
-   if(!value.trim()||value.includes('\0'))throw Error('追加する文章を入力してください。');
+   if(!value.trim()||value.includes('\0'))throw Error(request?.replace?'置換する文章を入力してください。':'追加する文章を入力してください。');
    if(!request||request.target!==selected||request.before!==source||
-    request.session!==session||request.loadEpoch!==loadEpoch)throw Error('編集中の資料が変化しました。段落を選び直してください。');
+    request.session!==session||request.loadEpoch!==loadEpoch)throw Error('編集中の資料が変化しました。'+(request?.replace?'空白':'段落')+'を選び直してください。');
    if(request.placement||request.replace){
     if(trusted||insertionBlocked()||request.revision!==pageRevision)throw Error('ページを確認してから、もう一度お試しください。');
     const change=request.replace?patchSpaceReplacement(selected,'text',value):patchAbsolutePlacement(source,'text',request.placement,value);

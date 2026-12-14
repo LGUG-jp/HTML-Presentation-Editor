@@ -7794,6 +7794,10 @@ test('201 空白を複数行の文章に置換し、失敗時の入力と履歴�
   await selectedSpace(page, 1);
   await click(page, 'spaceText');
   const input = field(page, 'paragraphValue'), long = 'abc\n'.repeat(20);
+  await click(page, 'paragraphAdd');
+  await status(page, 'paragraphError', /^置換する文章を入力してください。$/);
+  assert.equal(await source(page), blank);
+  await history(page, 1, 0);
   await input.fill(long);
   await click(page, 'paragraphAdd');
   await status(page, 'paragraphError', /収まりません/);
@@ -7875,6 +7879,26 @@ test('202 自由配置の空白を縦長の画像に置換する', async page =>
   await click(page, 'spaceSelectNext');
   await selectedSpace(page, 1);
   const before = await deletionGeometry(page, ['[data-hpe-space]']);
+  // Exercise cancellation during a deliberately suspended file read without
+  // relying on file size, decoding speed or native file-dialog timing.
+  const cancelled=await page.evaluate(async()=>{
+    const request=Object.assign(beginImageInsert(),{replace:true,revision:pageRevision});
+    let resume;
+    const file={size:8,arrayBuffer:()=>new Promise(resolve=>{resume=resolve})};
+    const reading=insertImageFile(file,request);
+    const progress=$('spaceStatus').textContent;
+    if(!resume)throw Error('Replacement read did not start');
+    cancelImageRead();
+    const afterCancel=$('spaceStatus').textContent;
+    resume(new Uint8Array([137,80,78,71,13,10,26,10]).buffer);
+    await reading;
+    return {progress,afterCancel,afterRead:$('spaceStatus').textContent,
+      active:!!imageInsertRequest,selected:selected?.kind};
+  });
+  assert.deepEqual(cancelled,{progress:'画像を確認中…',afterCancel:'',afterRead:'',active:false,selected:'space'});
+  await selectedSpace(page, 1);
+  await history(page, 0, 0);
+  assert.deepEqual(await deletionGeometry(page, ['[data-hpe-space]']), before);
   const cancel = page.waitForEvent('filechooser');
   await click(page, 'spaceImage');
   await (await cancel).setFiles([]);
@@ -7956,6 +7980,24 @@ test('204 空白の置換で周囲の色が変わる場合は中止し、選択�
   await selectedSpace(page, 1);
   assert.equal(await source(page), raw);
   await history(page, 0, 0);
+
+  // CSS conflicts must not be reported as text overflowing the frame.
+  for(const [i,rule] of ['font-size:0','color:transparent','white-space:normal'].entries()){
+    const protectedRaw=html('<style>body{position:relative;width:600px;height:400px}p{'+rule+' !important}</style>'+
+      legacyAbsoluteSpace(20,100,180,80));
+    await loadPayload(page, 'css-conflict-'+i+'.html', protectedRaw);
+    await click(page, 'spaceSelectNext');
+    await selectedSpace(page, 1);
+    await click(page, 'spaceText');
+    await field(page, 'paragraphValue').fill('内容');
+    await click(page, 'paragraphAdd');
+    await status(page, 'paragraphError', /資料のCSS.*置換を中止/);
+    assert.equal(await field(page, 'paragraphValue').inputValue(), '内容');
+    await click(page, 'paragraphCancel');
+    await selectedSpace(page, 1);
+    assert.equal(await source(page), protectedRaw);
+    await history(page, 0, 0);
+  }
 });
 
 test('142 段落の余白を維持して削除し、保存したスペースを再編集できる', async page => {
