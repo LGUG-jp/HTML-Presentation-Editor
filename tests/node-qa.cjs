@@ -850,6 +850,132 @@ contract('N29 スライド認識・拡張ルール判定・ページ削除制限
 });
 
 // ---------------------------------------------------------------------------
+// N30: #135/#136/#137 regressions (directEdit text-box-fit status, zero-space
+// status overwrite after completion, and flex replaced-image resize)
+test('N30 直接編集枠超過時のステータス更新・空白0件メッセージ非上書き・Flex内画像の幅縮小（#135/#136/#137）', async t => {
+  // 1. #135: text-box-fit reject during active directEdit updates #status from 「部分更新中」
+  const fixedDoc = doc('<div id="box" style="width:200px;height:40px;overflow:hidden">短い文</div>');
+  t.w.acceptInput(fixedDoc, 'fixed.html');
+  t.w.eval(`
+    ready = true;
+    const idx = all(parse(source)).findIndex(e => e.id === 'box');
+    const token = 'tok135';
+    directEdit = { index: idx, awaiting: true, text: '短い文', style: null };
+    pending = { token, timer: null, direct: directEdit };
+    $('status').textContent = '部分更新中';
+    handlePendingPatchMessage({ kind: 'reject', token, reason: 'text-box-fit' });
+  `);
+  assert.equal(t.status(), 'テキストが枠に収まりません。文章を短くしてください。');
+  assert.equal(t.w.eval('directEdit.awaiting'), false);
+
+  // 2. #136: initial space-count: 0 after startPreview(msg) preserves completion message,
+  // while subsequent 0-count / spaceShowToggle / showPage still shows zero-space notice
+  t.w.acceptInput(base, 'space.html');
+  t.w.eval(`
+    showSpaces = true;
+    startPreview(source, '画像を反映しました。');
+    $('status').textContent = readyMessage;
+    applySpaceCount(0);
+  `);
+  assert.equal(t.status(), '画像を反映しました。');
+  // Subsequent zero-space update (e.g. scroll) still displays notice
+  t.w.eval('applySpaceCount(0);');
+  assert.equal(t.status(), '表示範囲内に空白がありません。');
+  // Non-zero clears notice
+  t.w.eval('applySpaceCount(2);');
+  assert.equal(t.status(), '');
+  // Turning spaceShowToggle ON resets preserveReadyStatusForZeroSpace so 0-count notifies immediately
+  t.w.eval(`
+    showSpaces = false;
+    startPreview(source, '保存しました。');
+    $('status').textContent = readyMessage;
+    $('spaceShowToggle').disabled = false;
+    $('spaceShowToggle').onclick();
+    applySpaceCount(0);
+  `);
+  assert.equal(t.status(), '表示範囲内に空白がありません。');
+
+  // 3. #137: imageFlexState resolves align-self:auto against parent align-items, and commitImage applies only needed flex overrides
+  const flexCase = (parentCss, itemCss, rawBasis) => JSON.parse(JSON.stringify(t.w.imageFlexState(parentCss, itemCss, rawBasis)));
+  // Flex default (parent align-items: normal, item align-self: auto) -> flexed & stretch (original #137 case)
+  assert.deepEqual(flexCase({ display: 'flex', alignItems: 'normal' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'), { flexed: true, stretch: true });
+  // Flex parent align-items: center, item align-self: auto -> flexed only, preserves centering
+  assert.deepEqual(flexCase({ display: 'flex', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'), { flexed: true, stretch: false });
+  // Flex parent align-items: center, item align-self: normal -> normal stretches in flex
+  assert.deepEqual(flexCase({ display: 'flex', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'normal' }, '26px'), { flexed: true, stretch: true });
+  // Flex parent align-items: stretch, item class align-self: center -> flexed only, preserves class align-self
+  assert.deepEqual(flexCase({ display: 'flex', alignItems: 'stretch' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'center' }, '26px'), { flexed: true, stretch: false });
+  // Grid parent with stale flex: 1 1 26px -> non-flex
+  assert.deepEqual(flexCase({ display: 'grid', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'), { flexed: false, stretch: false });
+  // Block parent -> non-flex
+  assert.deepEqual(flexCase({ display: 'block', alignItems: 'normal' }, { flexGrow: '0', flexBasis: 'auto', alignSelf: 'auto' }, 'auto'), { flexed: false, stretch: false });
+
+  assert.equal(JSON.stringify(t.w.validImageFlex({ flexed: true, stretch: false })), JSON.stringify({ flexed: true, stretch: false }));
+  assert.equal(t.w.validImageFlex(null), null);
+  assert.equal(t.w.validImageFlex([]), null);
+  assert.equal(t.w.validImageFlex({ flexed: 'yes', stretch: true }), null);
+
+  const flexImgDoc = doc(
+    '<style>.centered{flex:1 1 26px;align-self:center}</style>' +
+    '<div style="display:flex;height:130px">' +
+    '<img id="f1" alt="a" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="flex:1 1 26px;width:440px;height:130px">' +
+    '<img id="f2" class="centered" alt="b" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:440px;height:130px">' +
+    '<img id="fn" alt="n" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="flex:1 1 26px;align-self:normal;width:440px;height:130px">' +
+    '</div>' +
+    '<div style="display:grid;align-items:center;height:130px">' +
+    '<img id="g1" alt="g" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="flex:1 1 26px;width:440px;height:130px">' +
+    '</div>' +
+    '<div>' +
+    '<img id="nf" alt="c" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:440px;height:130px">' +
+    '</div>'
+  );
+  t.w.acceptInput(flexImgDoc, 'flex.html');
+  const runCommitImage = (id, flex) => t.w.eval(`(() => {
+    ready = true;
+    const parsed = parse(source), elements = all(parsed);
+    const idx = elements.findIndex(e => e.id === ${JSON.stringify(id)});
+    const el = elements[idx];
+    selected = { id: String(idx), index: idx, kind: 'image', tag: el.localName, source, range: locateStartTag(source, parsed, idx, el), flex: ${JSON.stringify(flex)} };
+    commitImage(null, 'width', '120px');
+    const next = pending.next;
+    clearTimeout(pending.timer);
+    pending = null;
+    return all(parse(next)).find(e => e.id === ${JSON.stringify(id)}).getAttribute('style');
+  })()`);
+
+  // f1: flex item with stretch -> adds flex-grow:0, flex-shrink:0, flex-basis:auto, align-self:flex-start
+  const f1Style = runCommitImage('f1', flexCase({ display: 'flex', alignItems: 'normal' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'));
+  assert.match(f1Style, /width:\s*120px/i);
+  assert.match(f1Style, /flex-grow:\s*0/i);
+  assert.match(f1Style, /flex-shrink:\s*0/i);
+  assert.match(f1Style, /flex-basis:\s*auto/i);
+  assert.match(f1Style, /align-self:\s*flex-start/i);
+
+  // f2: flex item with CSS-class align-self: center -> resets flex-grow/shrink/basis, does NOT overwrite align-self
+  const f2Style = runCommitImage('f2', flexCase({ display: 'flex', alignItems: 'stretch' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'center' }, '26px'));
+  assert.match(f2Style, /width:\s*120px/i);
+  assert.match(f2Style, /flex-grow:\s*0/i);
+  assert.match(f2Style, /flex-basis:\s*auto/i);
+  assert.doesNotMatch(f2Style, /align-self:\s*flex-start/i);
+
+  // fn: flex item with align-self: normal -> normal acts like stretch in flex, so overwritten to flex-start (both via flex & fallback)
+  const fnStyle = runCommitImage('fn', flexCase({ display: 'flex', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'normal' }, '26px'));
+  assert.match(fnStyle, /align-self:\s*flex-start/i);
+  const fnFallbackStyle = runCommitImage('fn', null);
+  assert.match(fnFallbackStyle, /align-self:\s*flex-start/i);
+
+  // g1: grid item with stale flex: 1 1 26px -> preview reports non-flex, so flex/align-self are NOT added
+  const g1Style = runCommitImage('g1', flexCase({ display: 'grid', alignItems: 'center' }, { flexGrow: '1', flexBasis: '26px', alignSelf: 'auto' }, '26px'));
+  assert.match(g1Style, /width:\s*120px/i);
+  assert.doesNotMatch(g1Style, /flex-grow|flex-shrink|flex-basis|align-self/i);
+
+  // nf: block-container non-flex image -> flex properties are NOT added
+  const nfStyle = runCommitImage('nf', flexCase({ display: 'block', alignItems: 'normal' }, { flexGrow: '0', flexBasis: 'auto', alignSelf: 'auto' }, 'auto'));
+  assert.match(nfStyle, /width:\s*120px/i);
+  assert.doesNotMatch(nfStyle, /flex-grow|flex-shrink|flex-basis|align-self/i);
+});
+
+// ---------------------------------------------------------------------------
 // Known product bugs: kept visible, and the run fails once one is fixed so the
 // mark can be removed. Each entry names its Issue. None at present (K01 was #92).
 const known = [];

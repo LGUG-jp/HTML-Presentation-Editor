@@ -1070,10 +1070,13 @@ function checkHtmlSize(s, message='HTMLの上限は'+maxLabel+'です（UTF-8）
 }
 const editSizeError='変更後のHTMLが'+maxLabel+'を超えるため中止しました。';
 document.querySelector('.file').title='編集中の資料。自己完結型のUTF-8 HTML（'+maxLabel+'まで）。信頼できる資料だけを開いてください。';
-let showSpaces=false,deferredSpaceCount=null,cellEditRequest=null;
+let showSpaces=false,deferredSpaceCount=null,preserveReadyStatusForZeroSpace=false,cellEditRequest=null;
  const spaceCountNotice='表示範囲内に空白がありません。';
  function clearSpaceCountNotice(){if($('status').textContent===spaceCountNotice)$('status').textContent=''}
- function applySpaceCount(count){if(count===0)$('status').textContent=spaceCountNotice;else clearSpaceCountNotice()}
+ function applySpaceCount(count){
+  if(preserveReadyStatusForZeroSpace){preserveReadyStatusForZeroSpace=false;if(count===0)return}
+  if(count===0)$('status').textContent=spaceCountNotice;else clearSpaceCountNotice();
+ }
  function flushSpaceCount(){
   const notice=deferredSpaceCount;
   if(!notice)return;
@@ -2556,7 +2559,15 @@ function patchFillEmptyText(s,target,value){
   return !tableSizeScope()||!ready||!!pending||rendered!==source||
    codeDirty()||designDirty()||tableBorderDirty()||$('tableValue').value!==''||codeComposing||tableComposing;
  }
- function validTableDimensions(v){
+ // This function also runs inside the sandboxed preview.
+ function imageFlexState(parentCss,itemCss,rawBasis){
+  if(!parentCss||!['flex','inline-flex'].includes(parentCss.display))return {flexed:false,stretch:false};
+  const basis=rawBasis??itemCss.flexBasis;
+  const effectiveAlign=!itemCss.alignSelf||itemCss.alignSelf==='auto'?(parentCss.alignItems||'normal'):itemCss.alignSelf;
+  return {flexed:parseFloat(itemCss.flexGrow)>0||basis!=='auto',stretch:['normal','stretch'].includes(effectiveAlign)};
+ }
+ function validImageFlex(v){return v&&typeof v==='object'&&!Array.isArray(v)&&typeof v.flexed==='boolean'&&typeof v.stretch==='boolean'?{flexed:v.flexed,stretch:v.stretch}:null}
+function validTableDimensions(v){
   return !!v&&['width','height','outerWidth','outerHeight'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&v[k]>=0&&v[k]<1e7)&&
    typeof v.visualMismatch==='boolean'&&typeof v.transformed==='boolean';
  }
@@ -3991,7 +4002,19 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
    const changes=[];
    if(src!==null)changes.push(['src',src]);
    if(value){
-    const change=styleChange(base,[[axis,value],[other,'auto'],['aspect-ratio','auto']]);
+    const pairs=[[axis,value],[other,'auto'],['aspect-ratio','auto']];
+    const flex=selected.flex;
+    if(flex){
+     if(flex.flexed)pairs.push(['flex-grow','0'],['flex-shrink','0'],['flex-basis','auto']);
+     if(flex.stretch)pairs.push(['align-self','flex-start']);
+    }else{
+     const flexGrow=base.style.flexGrow,flexBasis=base.style.flexBasis;
+     if((flexGrow&&flexGrow!=='0')||(flexBasis&&flexBasis!=='auto')){
+      pairs.push(['flex-grow','0'],['flex-shrink','0'],['flex-basis','auto']);
+      if(!base.style.alignSelf||['auto','normal','stretch'].includes(base.style.alignSelf))pairs.push(['align-self','flex-start']);
+     }
+    }
+    const change=styleChange(base,pairs);
     style=change[1];changes.push(change);
    }
    return changes;
@@ -4089,7 +4112,7 @@ function validScrollSnapshot(v){
   if(e.key==='ArrowRight')return 'next';
   return null;
  }
- function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage,referenceShortcut,referencePreview,makeRangeStyleRules,rangeFontStacks,findStaticPageRule,findExtendedPageRule){
+ function bridge(key,attribute,candidates,restorePosition,layoutProperties,checkOnReady,trustedPreview,pageConfig,clipboardImage,referenceShortcut,referencePreview,makeRangeStyleRules,rangeFontStacks,findStaticPageRule,findExtendedPageRule,imageFlexState){
    let mode='edit',revision=0;
   const send=(kind,extra={})=>parent.postMessage({key,kind,...extra,revision},'*');
   if(!trustedPreview)window.addEventListener('paste',e=>{
@@ -5123,7 +5146,8 @@ SOFTWARE.
    const selection=fragment?'fragment':kinds.get(id);
    if(selection==='fragmentHost'||selection==='block'&&(from===undefined||!fragmentChildren(el,id)))return false;
    const value=fragment?fragment.data:selection==='text'?el.textContent:null;
-   send(cellToken===null?'selected':'cell-edit-selected',{id,selection,value,node:fragment?nodeIndex:null,from,tableChild,cellToken,cellDirect,size:selection==='table'&&el.localName==='table'?tableDimensions(el):null,current:['image','table','fragment'].includes(selection)?null:currentStyle(el)});
+   const imageFlex=selection==='image'?imageFlexState(el.parentElement?getComputedStyle(el.parentElement):null,getComputedStyle(el),el.computedStyleMap?.().get('flex-basis')?.toString()):null;
+   send(cellToken===null?'selected':'cell-edit-selected',{id,selection,value,node:fragment?nodeIndex:null,from,tableChild,cellToken,cellDirect,size:selection==='table'&&el.localName==='table'?tableDimensions(el):null,imageFlex,current:['image','table','fragment'].includes(selection)?null:currentStyle(el)});
    return true;
   }
   function hoverTarget(e){if(referencePreview||mode!=='edit'||placement)return;const fragment=hitFragment(e),el=fragment?.node??(selectable(e.target)&&!['fragmentHost','block'].includes(kinds.get(e.target.getAttribute(attribute)))?e.target:null);targets.hover=el!==targets.sel?el:null;placeMarks()}
@@ -7313,14 +7337,14 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
   if(pageWanted===null)pageState=null;
   position=validScrollSnapshot(position)&&(!previousPage||pageWanted!==null)?position:null;
   const tableMarkup=tableIndex===null?null:tableIndex==='body'?doc.body.outerHTML:elements[tableIndex].outerHTML;
-  session=nextSession;attr=nextAttribute;baseNotice=notice;ready=false;previewScroll=position;deferredSpaceCount=null;
+  session=nextSession;attr=nextAttribute;baseNotice=notice;ready=false;previewScroll=position;deferredSpaceCount=null;preserveReadyStatusForZeroSpace=Boolean(msg);
   readyMessage=msg||(trusted?'文章をクリックしてください。':'文章・箱・画像・表・区切り線をクリックしてください。');
   if(!trusted&&previousPage&&pageWanted===null)readyMessage+=' ページ構造が変わったため初期表示に戻しました。';
   const script=doc.createElement('script');script.setAttribute('nonce',session);
   script.textContent='('+bridge.toString()+')('+JSON.stringify(session)+','+JSON.stringify(attr)+','+JSON.stringify(candidates)+','+
    JSON.stringify(position).replace(/</g,'\\u003c')+','+JSON.stringify(boxLayoutProperties)+','+JSON.stringify(tableIndex===null?null:String(tableIndex))+','+
    JSON.stringify(trusted)+','+JSON.stringify(pages?{count:pages.count,initial:pages.initial,wanted:pageWanted,className:pages.className,tag:pages.tag,activeIndex:pages.activeIndex,ariaInitial:pages.ariaInitial,legacy:pages.legacy}:null)+','+
-   clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+','+makeRangeStyleRules.toString()+','+JSON.stringify(rangeFontStacks)+','+findStaticPageRule.toString()+','+findExtendedPageRule.toString()+');';
+   clipboardImage.toString()+','+referenceShortcut.toString()+','+referencePreview+','+makeRangeStyleRules.toString()+','+JSON.stringify(rangeFontStacks)+','+findStaticPageRule.toString()+','+findExtendedPageRule.toString()+','+imageFlexState.toString()+');';
   doc.head.prepend(script);
   prependCspMeta(doc,"default-src 'none'; script-src "+(trusted?"'unsafe-inline'":"'nonce-"+session+"'")+"; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
   const markup=serializeSrcdoc(doc);
@@ -7398,6 +7422,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){
    const current=currentValues();
    for(const id of segFields)if($(id).value===current?.[id])$(id).value='';
    if(selected.tag==='table'){selected.size=validTableDimensions(d.size)?d.size:null;refreshTableSize()}
+   if(selected.kind==='image')selected.flex=validImageFlex(d.imageFlex);
    refreshEditState();return true;
   }
   if(!discardDraftOK())return;
@@ -7436,6 +7461,7 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){
     space:kind==='space'?spaceSpec(el):null,node,tag:el.localName,old:d.value,parents,
     range:isFragment?{start:range.start,end:range.end}:range,source,
     size:el.localName==='table'&&validTableDimensions(d.size)?d.size:null,
+    flex:kind==='image'?validImageFlex(d.imageFlex):null,
     table:isFragment?null:selectedTable(el,elements),
     lineAllowed:kind!=='space'&&!isFragment&&lineAllowed(el),
     paragraphIndex,paragraphInsertAllowed:paragraphIndex!==null&&lineAllowed(paragraph)
@@ -7656,8 +7682,8 @@ function render(msg,keepCodeGroup=false,position=null,pageIndex=null){
     const direct=pending.direct;
     pending=null;
     const message='テキストが枠に収まりません。文章を短くしてください。';
+    $('status').textContent=message;
     if(direct&&direct===directEdit){direct.awaiting=false;syncDirectControls();directNotice(message)}
-    else $('status').textContent=message;
     refreshEditState();
    }else rejectTextPatch('表示要素が変化したため更新を中止しました。');
   }
@@ -8350,6 +8376,7 @@ function setInteractionMode(mode){
    if(trusted||pageRequest||!ready||!pageState||pending||anyPanelComposing()||imageReading)return;
    if(!Number.isInteger(index)||index<0||index>=pageState.count||index===pageState.index||!discardDraftOK(true))return;
    if(referencePreview)$('referenceNotice').textContent='';
+   preserveReadyStatusForZeroSpace=false;
    const seq=createToken(),revision=++pageRevision;
    pageRequest={kind:'show',seq,revision,index,timer:setTimeout(()=>{
     if(pageRequest?.seq===seq)restorePageAfterFailure('ページ切替の応答がないため、変更前のページを再表示しました。');
@@ -9400,7 +9427,7 @@ for(const id of ['imageFile','imageAxis','imageSize'])$(id).addEventListener('in
   };
   $('spaceShowToggle').onclick=()=>{
    if($('spaceShowToggle').disabled)return;
-   showSpaces=!showSpaces;
+   showSpaces=!showSpaces;preserveReadyStatusForZeroSpace=false;
    syncImagePlacementButton();syncHighlight();
   };
   $('spaceSelectNext').onclick=()=>{
