@@ -6390,6 +6390,10 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     }catch{reply({error:true})}
    }
    function isEmptyableTextBox(el){
+    // A fixed flow box created by space replacement supports the same
+    // clear/refill operation as a free-positioned box. Do not classify
+    // ordinary paragraphs or children of a placed box as that box itself.
+    if(placedTextBoxFor(el)===el)return true;
     const css=getComputedStyle(el);
     if(['absolute','fixed'].includes(css.position)||hasBoxDecoration(css))return true;
     const p=el.parentElement;
