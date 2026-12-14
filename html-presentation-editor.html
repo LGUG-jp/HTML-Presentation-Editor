@@ -4005,8 +4005,10 @@ function imageInsertScope(){return !trusted&&Number.isInteger(selected?.paragrap
     const pairs=[[axis,value],[other,'auto'],['aspect-ratio','auto']];
     const flex=selected.flex;
     if(flex){
-     if(flex.flexed)pairs.push(['flex-grow','0'],['flex-shrink','0'],['flex-basis','auto']);
-     if(flex.stretch)pairs.push(['align-self','flex-start']);
+     if(flex.flexed){
+      pairs.push(['flex-grow','0'],['flex-shrink','0'],['flex-basis','auto']);
+      if(flex.stretch)pairs.push(['align-self','flex-start']);
+     }
     }else{
      const flexGrow=base.style.flexGrow,flexBasis=base.style.flexBasis;
      if((flexGrow&&flexGrow!=='0')||(flexBasis&&flexBasis!=='auto')){
