@@ -8245,6 +8245,8 @@ function acceptInput(s,inputName){
   }
   throw err;
  }
+ // A diff opened while the file was being read still describes the previous document.
+ if($('diffDialog').open)$('diffDialog').close();
  if(first){
   syncSaveButton();
   if(!hasOpenDialog())$('stage').focus({preventScroll:true});
