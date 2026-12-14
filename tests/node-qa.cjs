@@ -812,6 +812,21 @@ contract('N29 スライド認識・拡張ルール判定・ページ削除制限
   assert.equal(pageRoots.legacy, false);
   assert.equal(w.staticSlideRoots(pageDoc, true), null);
 
+  // 4b. aria-hidden descendant/related rules vs general UI rules (#129 P2-02)
+  const ariaUiDom = new JSDOM('<!doctype html><html><head><style>.slide[aria-hidden="true"]{display:none}.ui-hidden[aria-hidden="true"]{display:none}</style></head><body><section class="slide" aria-hidden="false"><p>1</p><span class="ui-hidden" aria-hidden="true">u</span></section><section class="slide" aria-hidden="true"><p>2</p></section></body></html>');
+  try {
+    const ariaUiDoc = ariaUiDom.window.document;
+    const ariaUiPlan = w.staticPagePlan(ariaUiDoc, 'data-hpe-test');
+    assert.equal(w.findExtendedPageRule(ariaUiDoc, ariaUiPlan, w.findStaticPageRule)?.mode, 'aria-hidden');
+  } finally { ariaUiDom.window.close(); }
+
+  const ariaDescDom = new JSDOM('<!doctype html><html><head><style>.slide[aria-hidden="true"]{display:none}[aria-hidden="true"] p{display:none}</style></head><body><section class="slide" aria-hidden="false"><p>1</p></section><section class="slide" aria-hidden="true"><p>2</p></section></body></html>');
+  try {
+    const ariaDescDoc = ariaDescDom.window.document;
+    const ariaDescPlan = w.staticPagePlan(ariaDescDoc, 'data-hpe-test');
+    assert.equal(w.findExtendedPageRule(ariaDescDoc, ariaDescPlan, w.findStaticPageRule), null);
+  } finally { ariaDescDom.window.close(); }
+
   // 5. Rejections: nested slides, hidden attribute, duplicate ids, mixed tags, plain web page
   assert.equal(w.staticSlideRoots(parseDoc('<!doctype html><html><body><section class="slide"><section class="slide">nested</section></section></body></html>')), null);
   assert.equal(w.staticSlideRoots(parseDoc('<!doctype html><html><body><section class="slide">1</section><section class="slide" hidden>2</section></body></html>')), null);

@@ -8076,12 +8076,36 @@ test('205 縦スクロール型スライド（#129再現例10枚）の一覧・�
   const yAfterEdit = await f.evaluate(() => window.scrollY);
   assert.ok(yAfterEdit > 500);
 
-  // Undo/Redo preserves scroll position and source integrity.
+  // Undo/Redo preserves active page, scroll position, and source integrity.
   await click(page, 'undo');
   await history(page, 0, 1);
+  await flowPage(page, 5, 10);
+  assert.ok(Math.abs(await f.evaluate(() => window.scrollY) - yAfterEdit) <= 20);
   assert.equal(await source(page), raw);
   await click(page, 'redo');
   await history(page, 1, 0);
+  await flowPage(page, 5, 10);
+  assert.ok(Math.abs(await f.evaluate(() => window.scrollY) - yAfterEdit) <= 20);
+
+  // Zoom / viewport height change re-syncs active flow page while preserving selection, draft, and history.
+  await field(page, 'zoomLevel').selectOption('1');
+  await pick(page, '#p5', '本文5の編集');
+  await field(page, 'fontSize').fill('24');
+  await f.evaluate(() => {
+    const s5 = document.getElementById('s5');
+    const vh = window.innerHeight;
+    const targetY = window.scrollY + s5.getBoundingClientRect().bottom - Math.floor(vh * 0.55);
+    window.scrollTo({ top: targetY, behavior: 'instant' });
+  });
+  await flowPage(page, 5, 10);
+  await field(page, 'zoomLevel').selectOption('0.5');
+  await flowPage(page, 6, 10);
+  assert.equal(await page.evaluate(() => selected?.old ?? null), '本文5の編集');
+  assert.equal(await field(page, 'fontSize').inputValue(), '24');
+  assert.equal(await field(page, 'styleApply').isDisabled(), false);
+  await click(page, 'styleClear');
+  await history(page, 1, 0);
+
   const saved = await download(page, 'deck10_編集済.html');
   assert.match(saved.toString(), /本文5の編集/);
   assert.match(saved.toString(), /aria-roledescription="スライド"/);
@@ -8151,8 +8175,29 @@ test('207 .page縦スクロール型と非対応・誤認識防止（通常Web�
   await loadPayload(page, 'hidden-attr.html', html('<section class="slide"><p>1</p></section><section class="slide" hidden><p>2</p></section>'));
   assert.equal(await field(page, 'slideRail').isVisible(), false);
 
-  // Conflicting aria-hidden CSS rule -> rejected safely
+  // Horizontal flex, multi-column grid, and clipped non-scrollable containers -> fall back to ordinary preview (#129 P2-01)
+  await loadPayload(page, 'flex-row.html', html('<style>.deck{display:flex;flex-direction:row;gap:12px}.slide{width:300px;height:200px;flex:none}</style>' +
+    '<div class="deck"><section class="slide"><h2>H1</h2><p>1</p></section><section class="slide"><h2>H2</h2><p>2</p></section></div>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  assert.equal(await field(page, 'pageNext').isVisible(), false);
+
+  await loadPayload(page, 'grid-2col.html', html('<style>.deck{display:grid;grid-template-columns:1fr 1fr;gap:12px}.slide{height:200px}</style>' +
+    '<div class="deck"><section class="slide"><h2>G1</h2><p>1</p></section><section class="slide"><h2>G2</h2><p>2</p></section></div>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  assert.equal(await field(page, 'pageNext').isVisible(), false);
+
+  await loadPayload(page, 'clipped-deck.html', html('<style>.deck{height:250px;overflow:hidden}.slide{width:600px;height:300px}</style>' +
+    '<div class="deck"><section class="slide"><h2>C1</h2><p>1</p></section><section class="slide"><h2>C2</h2><p>2</p></section></div>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  assert.equal(await field(page, 'pageNext').isVisible(), false);
+
+  // Conflicting aria-hidden CSS rules (direct and descendant selector without .slide) -> rejected safely (#129 P2-02)
   await loadPayload(page, 'aria-conflict.html', html('<style>.slide[aria-hidden="true"]{display:none}.slide[aria-hidden="true"] p{color:red}</style>' +
+    '<section class="slide" aria-hidden="false"><p>1</p></section><section class="slide" aria-hidden="true"><p>2</p></section>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  await status(page, 'status', /自動切替に対応していません/);
+
+  await loadPayload(page, 'aria-desc-conflict.html', html('<style>.slide[aria-hidden="true"]{display:none}[aria-hidden="true"] p{display:none}</style>' +
     '<section class="slide" aria-hidden="false"><p>1</p></section><section class="slide" aria-hidden="true"><p>2</p></section>'));
   assert.equal(await field(page, 'slideRail').isVisible(), false);
   await status(page, 'status', /自動切替に対応していません/);

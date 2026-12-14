@@ -4135,11 +4135,15 @@ function validScrollSnapshot(v){
      if(r.width<1||r.height<1)return false;
      rects.push(r);
     }
-    for(let i=0;i<rects.length;i++){
-     const a=rects[i];
-     for(let j=i+1;j<rects.length;j++){
-      const b=rects[j];
-      if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)return false;
+    for(let i=1;i<rects.length;i++){
+     if(rects[i].top<rects[i-1].bottom-1||rects[i].top<=rects[i-1].top+0.5)return false;
+    }
+    const first=rects[0],last=rects[rects.length-1];
+    for(let anc=pages[0].parentElement;anc;anc=anc.parentElement){
+     const oy=getComputedStyle(anc).overflowY;
+     if(oy==='hidden'||oy==='clip'){
+      const ar=anc.getBoundingClientRect();
+      if(last.bottom>ar.bottom+1||first.top<ar.top-1)return false;
      }
     }
     return true;
@@ -5113,7 +5117,7 @@ SOFTWARE.
   document.addEventListener('mouseover',hoverTarget,true);
   document.addEventListener('mousemove',hoverTarget,true);
  document.documentElement.addEventListener('mouseleave',()=>{targets.hover=null;placeMarks()});
- let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics();placeMarks()})});
+ let metricsQueued=false;window.addEventListener('resize',()=>{if(metricsQueued)return;metricsQueued=true;requestAnimationFrame(()=>{metricsQueued=false;metrics();placeMarks();syncFlowActive()})});
   function pickClick(e,hit=hitFragment(e)){
    // Real text and foreground objects win. A container's own background
    // must not hide its descendant spaces, which have pointer-events:none.
@@ -7061,7 +7065,21 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    const showPat=/^\.slide\[aria-hidden=["']?false["']?\]$/i;
    const slides=Array.from(doc.querySelectorAll('.slide'));
    const matchesNow=sel=>{try{return !!doc.querySelector(sel)}catch{return true}};
-   const matchesSlide=sel=>{try{return slides.some(s=>s.matches(sel))}catch{return true}};
+   const ariaAttrPat=/\[\s*(?:(?:\*|[-\w]+)?\|\s*)?aria-hidden(?:\s*[~|^$*]?=\s*(?:"[^"]*"|'[^']*'|[^\]]*))?\s*(?:[is]\s*)?\]/gi;
+   function ariaSelectorDependsOnSlide(sel){
+    const relaxed=sel.replace(ariaAttrPat,'[aria-hidden]');
+    try{if(!doc.querySelector(relaxed))return false}catch{return true}
+    if(/:(?:has|is|where|not)\([^)]*aria-hidden/i.test(relaxed))return true;
+    for(const part of relaxed.split(',')){
+     if(!/\[aria-hidden\]/i.test(part))continue;
+     for(const rawCompound of part.trim().split(/[\s>+~]+/)){
+      if(!/\[aria-hidden\]/i.test(rawCompound))continue;
+      const compound=rawCompound.replace(/::[-\w]+(?:\([^)]*\))?/g,'');
+      try{if(slides.some(s=>s.matches(compound)))return true}catch{return true}
+     }
+    }
+    return false;
+   }
    function visitAria(rules,top){
     for(const rule of rules){
      if(rule instanceof CSSMediaRule&&rule.conditionText.trim()==='print')continue;
@@ -7073,7 +7091,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       else if(top&&sel==='.slide'&&display==='none'){if(baseHide)invalid=true;else baseHide=rule}
       else if(top&&sel==='.slide'&&['block','flex','grid'].includes(display)){/* base visible display */}
       else if(/\.slide\b/.test(sel)&&display&&matchesNow(sel)){invalid=true}
-      else if(/\[\s*(?:(?:\*|[-\w]+)?\|\s*)?aria-hidden\b/i.test(sel)&&((/\.slide\b/.test(sel)&&matchesNow(sel))||(display&&matchesSlide(sel)))){invalid=true}
+      else if(/\[\s*(?:(?:\*|[-\w]+)?\|\s*)?aria-hidden\b/i.test(sel)&&ariaSelectorDependsOnSlide(sel)){invalid=true}
       if(rule.cssRules?.length)visitAria(rule.cssRules,false);
      }else if(rule.cssRules)visitAria(rule.cssRules,false);
     }
@@ -8894,7 +8912,7 @@ function setInteractionMode(mode){
  }
  new ResizeObserver(()=>{
   for(const button of visibleThumbs){
-   const mini=button.querySelector('iframe'),slide=mini?.contentDocument?.querySelector('.slide.on');
+   const mini=button.querySelector('iframe'),slide=mini?.contentDocument?.querySelector('[data-hpe-thumb-target="1"],.slide.on');
    if(slide)fitThumbnail(mini,slide);
   }
  }).observe(slideRail);
