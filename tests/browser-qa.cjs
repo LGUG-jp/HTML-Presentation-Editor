@@ -8201,6 +8201,23 @@ test('207 .page縦スクロール型と非対応・誤認識防止（通常Web�
     '<section class="slide" aria-hidden="false"><p>1</p></section><section class="slide" aria-hidden="true"><p>2</p></section>'));
   assert.equal(await field(page, 'slideRail').isVisible(), false);
   await status(page, 'status', /自動切替に対応していません/);
+
+  // Pseudo-element selector observing slide aria-hidden -> rejected safely (#129 review P2-01)
+  await loadPayload(page, 'aria-pseudo-conflict.html', html('<style>.slide[aria-hidden="true"]{display:none}[aria-hidden="true"] p::before{content:"非表示時の文言"}</style>' +
+    '<section class="slide" aria-hidden="false"><p>1</p></section><section class="slide" aria-hidden="true"><p>2</p></section>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  await status(page, 'status', /自動切替に対応していません/);
+
+  // Inner scrollable container computes visible overlap against the scroller clip bounds (#129 review P2-02)
+  await loadPayload(page, 'inner-scroll.html', html('<style>body{margin:0}#scroller{height:300px;overflow-y:auto}.slide{height:300px;box-sizing:border-box}</style>' +
+    '<div id="scroller"><section class="slide"><h2>S1</h2><p>1</p></section><section class="slide"><h2>S2</h2><p>2</p></section><section class="slide"><h2>S3</h2><p>3</p></section></div>'));
+  await flowPage(page, 1, 3);
+  const innerFrame = await frame(page);
+  await innerFrame.locator('#scroller').evaluate((el) => { el.scrollTop = 225; });
+  await flowPage(page, 2, 3);
+  await click(page, 'pageNext');
+  await flowPage(page, 3, 3);
+  assert.ok(await innerFrame.locator('#scroller').evaluate((el) => el.scrollTop >= 550));
 });
 
 test('142 段落の余白を維持して削除し、保存したスペースを再編集できる', async page => {

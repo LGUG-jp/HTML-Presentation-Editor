@@ -4148,14 +4148,27 @@ function validScrollSnapshot(v){
     }
     return true;
    }
+   function flowViewportBounds(pages){
+    const vh=window.innerHeight||document.documentElement.clientHeight||1;
+    let top=0,bottom=vh;
+    for(let anc=pages[0]?.parentElement;anc&&anc!==document.documentElement;anc=anc.parentElement){
+     const oy=getComputedStyle(anc).overflowY;
+     if(['auto','scroll','hidden','clip'].includes(oy)){
+      const ar=anc.getBoundingClientRect();
+      top=Math.max(top,ar.top);
+      bottom=Math.min(bottom,ar.bottom);
+     }
+    }
+    return bottom>top?{top,bottom}:{top:0,bottom:vh};
+   }
    function activeFlowPage(pages){
     if(!pages?.length)return null;
-    const vh=window.innerHeight||document.documentElement.clientHeight||1;
+    const {top:vTop,bottom:vBot}=flowViewportBounds(pages);
     let best=0,bestOverlap=-1,bestDist=Infinity;
     for(let i=0;i<pages.length;i++){
      const r=pages[i].getBoundingClientRect();
-     const overlap=Math.max(0,Math.min(r.bottom,vh)-Math.max(r.top,0));
-     const dist=Math.abs(r.top);
+     const overlap=Math.max(0,Math.min(r.bottom,vBot)-Math.max(r.top,vTop));
+     const dist=Math.abs(r.top-vTop);
      if(overlap>bestOverlap+0.5||(Math.abs(overlap-bestOverlap)<=0.5&&dist<bestDist)){
       best=i;bestOverlap=overlap;bestDist=dist;
      }
@@ -7066,15 +7079,15 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    const slides=Array.from(doc.querySelectorAll('.slide'));
    const matchesNow=sel=>{try{return !!doc.querySelector(sel)}catch{return true}};
    const ariaAttrPat=/\[\s*(?:(?:\*|[-\w]+)?\|\s*)?aria-hidden(?:\s*[~|^$*]?=\s*(?:"[^"]*"|'[^']*'|[^\]]*))?\s*(?:[is]\s*)?\]/gi;
+   const pseudoElPat=/(?:::[-\w]+(?:\([^)]*\))?|:(?:before|after|first-line|first-letter)\b)/gi;
    function ariaSelectorDependsOnSlide(sel){
-    const relaxed=sel.replace(ariaAttrPat,'[aria-hidden]');
+    const relaxed=sel.replace(ariaAttrPat,'[aria-hidden]').replace(pseudoElPat,'');
     try{if(!doc.querySelector(relaxed))return false}catch{return true}
     if(/:(?:has|is|where|not)\([^)]*aria-hidden/i.test(relaxed))return true;
     for(const part of relaxed.split(',')){
      if(!/\[aria-hidden\]/i.test(part))continue;
-     for(const rawCompound of part.trim().split(/[\s>+~]+/)){
-      if(!/\[aria-hidden\]/i.test(rawCompound))continue;
-      const compound=rawCompound.replace(/::[-\w]+(?:\([^)]*\))?/g,'');
+     for(const compound of part.trim().split(/[\s>+~]+/)){
+      if(!/\[aria-hidden\]/i.test(compound))continue;
       try{if(slides.some(s=>s.matches(compound)))return true}catch{return true}
      }
     }
