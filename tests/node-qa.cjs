@@ -850,6 +850,95 @@ contract('N29 スライド認識・拡張ルール判定・ページ削除制限
 });
 
 // ---------------------------------------------------------------------------
+// N30: #135/#136/#137 regressions (directEdit text-box-fit status, zero-space
+// status overwrite after completion, and flex replaced-image resize)
+test('N30 直接編集枠超過時のステータス更新・空白0件メッセージ非上書き・Flex内画像の幅縮小（#135/#136/#137）', async t => {
+  // 1. #135: text-box-fit reject during active directEdit updates #status from 「部分更新中」
+  const fixedDoc = doc('<div id="box" style="width:200px;height:40px;overflow:hidden">短い文</div>');
+  t.w.acceptInput(fixedDoc, 'fixed.html');
+  t.w.eval(`
+    ready = true;
+    const idx = all(parse(source)).findIndex(e => e.id === 'box');
+    const token = 'tok135';
+    directEdit = { index: idx, awaiting: true, text: '短い文', style: null };
+    pending = { token, timer: null, direct: directEdit };
+    $('status').textContent = '部分更新中';
+    handlePendingPatchMessage({ kind: 'reject', token, reason: 'text-box-fit' });
+  `);
+  assert.equal(t.status(), 'テキストが枠に収まりません。文章を短くしてください。');
+  assert.equal(t.w.eval('directEdit.awaiting'), false);
+
+  // 2. #136: initial space-count: 0 after startPreview(msg) preserves completion message,
+  // while subsequent 0-count / spaceShowToggle / showPage still shows zero-space notice
+  t.w.acceptInput(base, 'space.html');
+  t.w.eval(`
+    showSpaces = true;
+    startPreview(source, '画像を反映しました。');
+    $('status').textContent = readyMessage;
+    applySpaceCount(0);
+  `);
+  assert.equal(t.status(), '画像を反映しました。');
+  // Subsequent zero-space update (e.g. scroll) still displays notice
+  t.w.eval('applySpaceCount(0);');
+  assert.equal(t.status(), '表示範囲内に空白がありません。');
+  // Non-zero clears notice
+  t.w.eval('applySpaceCount(2);');
+  assert.equal(t.status(), '');
+  // Turning spaceShowToggle ON resets preserveReadyStatusForZeroSpace so 0-count notifies immediately
+  t.w.eval(`
+    showSpaces = false;
+    startPreview(source, '保存しました。');
+    $('status').textContent = readyMessage;
+    $('spaceShowToggle').disabled = false;
+    $('spaceShowToggle').onclick();
+    applySpaceCount(0);
+  `);
+  assert.equal(t.status(), '表示範囲内に空白がありません。');
+
+  // 3. #137: commitImage on flex-item image resets flex-grow/shrink/basis and align-self safely
+  const flexImgDoc = doc(
+    '<div style="display:flex;height:130px">' +
+    '<img id="f1" alt="a" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="flex:1 1 26px;width:440px;height:130px">' +
+    '<img id="f2" alt="b" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="flex:1 1 26px;align-self:center;width:440px;height:130px">' +
+    '<img id="nf" alt="c" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:440px;height:130px">' +
+    '</div>'
+  );
+  t.w.acceptInput(flexImgDoc, 'flex.html');
+  const runCommitImage = id => t.w.eval(`(() => {
+    ready = true;
+    const parsed = parse(source), elements = all(parsed);
+    const idx = elements.findIndex(e => e.id === ${JSON.stringify(id)});
+    const el = elements[idx];
+    selected = { id: String(idx), index: idx, kind: 'image', tag: el.localName, source, range: locateStartTag(source, parsed, idx, el) };
+    commitImage(null, 'width', '120px');
+    const next = pending.next;
+    clearTimeout(pending.timer);
+    pending = null;
+    return all(parse(next)).find(e => e.id === ${JSON.stringify(id)}).getAttribute('style');
+  })()`);
+
+  // f1: default/unset align-self -> adds flex-grow:0, flex-shrink:0, flex-basis:auto, align-self:flex-start
+  const f1Style = runCommitImage('f1');
+  assert.match(f1Style, /width:\s*120px/i);
+  assert.match(f1Style, /flex-grow:\s*0/i);
+  assert.match(f1Style, /flex-shrink:\s*0/i);
+  assert.match(f1Style, /flex-basis:\s*auto/i);
+  assert.match(f1Style, /align-self:\s*flex-start/i);
+
+  // f2: explicit align-self: center -> preserved (not overwritten with flex-start)
+  const f2Style = runCommitImage('f2');
+  assert.match(f2Style, /width:\s*120px/i);
+  assert.match(f2Style, /flex-grow:\s*0/i);
+  assert.match(f2Style, /align-self:\s*center/i);
+  assert.doesNotMatch(f2Style, /align-self:\s*flex-start/i);
+
+  // nf: non-flex image -> flex properties are NOT added
+  const nfStyle = runCommitImage('nf');
+  assert.match(nfStyle, /width:\s*120px/i);
+  assert.doesNotMatch(nfStyle, /flex-grow|flex-shrink|flex-basis|align-self/i);
+});
+
+// ---------------------------------------------------------------------------
 // Known product bugs: kept visible, and the run fails once one is fixed so the
 // mark can be removed. Each entry names its Issue. None at present (K01 was #92).
 const known = [];
