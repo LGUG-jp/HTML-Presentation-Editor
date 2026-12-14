@@ -5094,10 +5094,12 @@ test('92 静的ページ認識・前次移動・CSSOMと非対応資料',async p
   await click(page,'pagePrev');await staticPage(page,1,3);
   assert.equal(await preview(page).locator('.slide.on #p2').count(),1);
   assert.equal(await source(page),active);
-  // A scroll document and a conflicting active rule do not get navigation.
+  // A flow-stacked scroll document keeps all slides visible, gets scroll navigation, and blocks page deletion (#129).
   const scroll=staticDeck('<p id="p2">2枚目</p>','<style>.slide{display:block}</style>');
   await paste(page,scroll);
-  assert.equal(await field(page,'pageNext').isVisible(),false);
+  await until(async()=>assert.equal(await field(page,'pageNumber').innerText(),'1 / 3'));
+  assert.equal(await field(page,'pageNext').isVisible(),true);
+  assert.equal(await field(page,'pageDelete').isVisible(),false);
   assert.equal(await preview(page).locator('section.slide:visible').count(),3);
   const conflict=staticDeck('<p id="p2">2枚目</p>',pageCss+'<style>.slide.on p{display:none}</style>');
   await paste(page,conflict);
@@ -7998,6 +8000,224 @@ test('204 空白の置換で周囲の色が変わる場合は中止し、選択�
     assert.equal(await source(page), protectedRaw);
     await history(page, 0, 0);
   }
+});
+
+async function flowPage(page, current, total) {
+  await until(async () => {
+    assert.equal(await field(page, 'pageNumber').innerText(), current + ' / ' + total);
+    assert.equal(await page.locator('#slideList button').nth(current - 1).getAttribute('aria-current'), 'page');
+  });
+}
+
+test('205 縦スクロール型スライド（#129再現例10枚）の一覧・サムネイル・スクロール同期・編集位置維持と保存', async page => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const slides = Array.from({ length: 10 }, (_, i) =>
+    `<section id="s${i + 1}" class="slide" aria-roledescription="スライド" aria-label="${i + 1} / 10" data-menu="m${i + 1}">` +
+    `<h2>ページ${i + 1}</h2><p id="p${i + 1}">本文${i + 1}</p></section>`).join('\n');
+  const raw = '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"><style>' +
+    '.viewport{width:1440px;margin:0 auto}.slide{width:1440px;height:810px;position:relative;overflow:hidden;background:#f8fafc}' +
+    '.slide+.slide{margin-top:18px}.slide[aria-hidden=true]{display:none}' +
+    'html.play .slide{margin-top:0}html.play .slide[aria-hidden=false]{display:block}' +
+    '</style></head><body><div class="viewport"><main id="deck">' + slides + '</main></div>' +
+    '<script>const slides=Array.from(document.querySelectorAll("#deck > section.slide"));' +
+    'function show(i){slides.forEach((s,j)=>s.setAttribute("aria-hidden",String(j!==i)))}' +
+    'document.documentElement.classList.add("play");show(0);</script></body></html>';
+  await loadPayload(page, 'deck10.html', raw);
+  await flowPage(page, 1, 10);
+  assert.equal(await field(page, 'slideRail').isVisible(), true);
+  assert.equal(await field(page, 'pageDelete').isVisible(), false);
+  assert.equal(await preview(page).locator('section.slide:visible').count(), 10);
+
+  // Check first, middle, and last thumbnails render without hitting the 4096px viewport cap.
+  const cards = page.locator('#slideList button');
+  assert.equal(await cards.count(), 10);
+  const checkThumb = async (idx, heading) => {
+    const card = cards.nth(idx);
+    await card.scrollIntoViewIfNeeded();
+    await until(async () => {
+      assert.match(await card.getAttribute('aria-label'), new RegExp(heading + '$'));
+      const info = await card.evaluate(btn => {
+        const mini = btn.querySelector('iframe');
+        const el = mini?.contentDocument?.querySelector('[data-hpe-thumb-target="1"]');
+        if (!el || mini.style.visibility !== '') return null;
+        const r = el.getBoundingClientRect();
+        return { text: el.querySelector('h2')?.textContent, w: r.width, h: r.height };
+      });
+      assert.ok(info && info.text === heading && info.w > 0 && info.h > 0, 'Thumbnail not ready for ' + heading);
+    });
+  };
+  await checkThumb(0, 'ページ1');
+  await checkThumb(4, 'ページ5');
+  await checkThumb(9, 'ページ10');
+
+  // Click slide list items to jump to last, first, and middle slides without changing source/history.
+  await clickStableNavigation(page, cards.nth(9), 'slide 10');
+  await flowPage(page, 10, 10);
+  const f = await frame(page);
+  assert.ok(await f.evaluate(() => window.scrollY > 1000));
+  await clickStableNavigation(page, cards.nth(0), 'slide 1');
+  await flowPage(page, 1, 10);
+  assert.ok(await f.evaluate(() => window.scrollY <= 16));
+  await clickStableNavigation(page, cards.nth(4), 'slide 5');
+  await flowPage(page, 5, 10);
+  assert.equal(await source(page), raw);
+  await history(page, 0, 0);
+
+  // Manual scroll updates the active slide indicator without disrupting selection.
+  await f.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await f.locator('#s7').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await flowPage(page, 7, 10);
+  await clickStableNavigation(page, cards.nth(4), 'slide 5');
+  await flowPage(page, 5, 10);
+  await pick(page, '#p5', '本文5');
+  await manualText(page, '本文5の編集');
+  await history(page, 1, 0);
+  await flowPage(page, 5, 10);
+  const yAfterEdit = await f.evaluate(() => window.scrollY);
+  assert.ok(yAfterEdit > 500);
+
+  // Undo/Redo preserves active page, scroll position, and source integrity.
+  await click(page, 'undo');
+  await history(page, 0, 1);
+  await flowPage(page, 5, 10);
+  assert.ok(Math.abs(await f.evaluate(() => window.scrollY) - yAfterEdit) <= 20);
+  assert.equal(await source(page), raw);
+  await click(page, 'redo');
+  await history(page, 1, 0);
+  await flowPage(page, 5, 10);
+  assert.ok(Math.abs(await f.evaluate(() => window.scrollY) - yAfterEdit) <= 20);
+
+  // Zoom / viewport height change re-syncs active flow page while preserving selection, draft, and history.
+  await field(page, 'zoomLevel').selectOption('1');
+  await pick(page, '#p5', '本文5の編集');
+  await field(page, 'fontSize').fill('24');
+  await f.evaluate(() => {
+    const s5 = document.getElementById('s5');
+    const vh = window.innerHeight;
+    const targetY = window.scrollY + s5.getBoundingClientRect().bottom - Math.floor(vh * 0.55);
+    window.scrollTo({ top: targetY, behavior: 'instant' });
+  });
+  await flowPage(page, 5, 10);
+  await field(page, 'zoomLevel').selectOption('0.5');
+  await flowPage(page, 6, 10);
+  assert.equal(await page.evaluate(() => selected?.old ?? null), '本文5の編集');
+  assert.equal(await field(page, 'fontSize').inputValue(), '24');
+  assert.equal(await field(page, 'styleApply').isDisabled(), false);
+  await click(page, 'styleClear');
+  await history(page, 1, 0);
+
+  const saved = await download(page, 'deck10_編集済.html');
+  assert.match(saved.toString(), /本文5の編集/);
+  assert.match(saved.toString(), /aria-roledescription="スライド"/);
+  assert.match(saved.toString(), /html\.play \.slide\[aria-hidden=false\]/);
+});
+
+test('206 aria-hidden初期非表示方式と.slide.active方式の切替・サムネイル・一般UI非干渉・保存', async page => {
+  const ariaRaw = html('<style>.slide{width:960px;height:540px;background:#fff}.slide[aria-hidden="true"]{display:none}.ui-hidden[aria-hidden="true"]{display:none}</style>' +
+    '<main><section class="slide" aria-hidden="false"><h2>A1</h2><p id="a1">1枚目</p><span id="ui" class="ui-hidden" aria-hidden="true">非表示UI</span></section>' +
+    '<section class="slide" aria-hidden="true"><h2>A2</h2><p id="a2">2枚目</p></section>' +
+    '<section class="slide" aria-hidden="true"><h2>A3</h2><p id="a3">3枚目</p></section></main>');
+  await loadPayload(page, 'aria-deck.html', ariaRaw);
+  await staticPage(page, 1, 3);
+  assert.equal(await field(page, 'pageDelete').isVisible(), false);
+  const f = await frame(page);
+  const bodyBefore = await f.evaluate(() => document.body.outerHTML);
+  assert.equal(await preview(page).locator('#ui').isVisible(), false);
+  await click(page, 'pageNext');
+  await staticPage(page, 2, 3);
+  assert.equal(await f.evaluate(() => document.body.outerHTML), bodyBefore);
+  assert.equal(await preview(page).locator('#a2').isVisible(), true);
+  assert.equal(await preview(page).locator('#a1').isVisible(), false);
+  await pick(page, '#a2', '2枚目');
+  await manualText(page, '2枚目改');
+  await history(page, 1, 0);
+  await staticPage(page, 2, 3);
+  const savedAria = await download(page, 'aria-deck_編集済.html');
+  assert.match(savedAria.toString(), /aria-hidden="false"><h2>A1<\/h2>/);
+  assert.match(savedAria.toString(), /aria-hidden="true"><h2>A2<\/h2><p id="a2">2枚目改<\/p>/);
+
+  // .slide.active class switching
+  const activeRaw = html('<style>.slide{display:none;width:960px;height:540px}.slide.active{display:flex;flex-direction:column}</style>' +
+    '<section class="slide"><h2>B1</h2><p id="b1">一</p></section>' +
+    '<section class="slide active"><h2>B2</h2><p id="b2">二</p></section>' +
+    '<section class="slide"><h2>B3</h2><p id="b3">三</p></section>');
+  await Promise.all([answer(page, true, /破棄/), loadPayload(page, 'active-deck.html', activeRaw)]);
+  await staticPage(page, 2, 3);
+  assert.equal(await field(page, 'pageDelete').isVisible(), false);
+  await click(page, 'pagePrev');
+  await staticPage(page, 1, 3);
+  assert.equal(await preview(page).locator('#b1').isVisible(), true);
+  assert.equal(await source(page), activeRaw);
+});
+
+test('207 .page縦スクロール型と非対応・誤認識防止（通常Webページ・入れ子・hidden属性・競合CSS）', async page => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const pageFlow = html('<style>.page{width:800px;height:500px;margin:16px auto;background:#f8fafc}</style>' +
+    '<section class="page"><h2>P1</h2><p>1</p></section>' +
+    '<section class="page"><h2>P2</h2><p>2</p></section>' +
+    '<section class="page"><h2>P3</h2><p>3</p></section>');
+  await loadPayload(page, 'page-flow.html', pageFlow);
+  await flowPage(page, 1, 3);
+  assert.equal(await field(page, 'pageDelete').isVisible(), false);
+  await click(page, 'pageNext');
+  await flowPage(page, 2, 3);
+
+  // Plain web page -> no slide list
+  await loadPayload(page, 'plain.html', html('<section><h2>記事1</h2><p>本文1</p></section><section><h2>記事2</h2><p>本文2</p></section>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  assert.equal(await field(page, 'pageNext').isVisible(), false);
+
+  // Nested pseudo slides -> rejected
+  await loadPayload(page, 'nested.html', html('<section class="slide"><section class="slide"><p>入れ子</p></section></section>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+
+  // hidden attribute slides -> rejected conservatively
+  await loadPayload(page, 'hidden-attr.html', html('<section class="slide"><p>1</p></section><section class="slide" hidden><p>2</p></section>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+
+  // Horizontal flex, multi-column grid, and clipped non-scrollable containers -> fall back to ordinary preview (#129 P2-01)
+  await loadPayload(page, 'flex-row.html', html('<style>.deck{display:flex;flex-direction:row;gap:12px}.slide{width:300px;height:200px;flex:none}</style>' +
+    '<div class="deck"><section class="slide"><h2>H1</h2><p>1</p></section><section class="slide"><h2>H2</h2><p>2</p></section></div>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  assert.equal(await field(page, 'pageNext').isVisible(), false);
+
+  await loadPayload(page, 'grid-2col.html', html('<style>.deck{display:grid;grid-template-columns:1fr 1fr;gap:12px}.slide{height:200px}</style>' +
+    '<div class="deck"><section class="slide"><h2>G1</h2><p>1</p></section><section class="slide"><h2>G2</h2><p>2</p></section></div>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  assert.equal(await field(page, 'pageNext').isVisible(), false);
+
+  await loadPayload(page, 'clipped-deck.html', html('<style>.deck{height:250px;overflow:hidden}.slide{width:600px;height:300px}</style>' +
+    '<div class="deck"><section class="slide"><h2>C1</h2><p>1</p></section><section class="slide"><h2>C2</h2><p>2</p></section></div>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  assert.equal(await field(page, 'pageNext').isVisible(), false);
+
+  // Conflicting aria-hidden CSS rules (direct and descendant selector without .slide) -> rejected safely (#129 P2-02)
+  await loadPayload(page, 'aria-conflict.html', html('<style>.slide[aria-hidden="true"]{display:none}.slide[aria-hidden="true"] p{color:red}</style>' +
+    '<section class="slide" aria-hidden="false"><p>1</p></section><section class="slide" aria-hidden="true"><p>2</p></section>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  await status(page, 'status', /自動切替に対応していません/);
+
+  await loadPayload(page, 'aria-desc-conflict.html', html('<style>.slide[aria-hidden="true"]{display:none}[aria-hidden="true"] p{display:none}</style>' +
+    '<section class="slide" aria-hidden="false"><p>1</p></section><section class="slide" aria-hidden="true"><p>2</p></section>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  await status(page, 'status', /自動切替に対応していません/);
+
+  // Pseudo-element selector observing slide aria-hidden -> rejected safely (#129 review P2-01)
+  await loadPayload(page, 'aria-pseudo-conflict.html', html('<style>.slide[aria-hidden="true"]{display:none}[aria-hidden="true"] p::before{content:"非表示時の文言"}</style>' +
+    '<section class="slide" aria-hidden="false"><p>1</p></section><section class="slide" aria-hidden="true"><p>2</p></section>'));
+  assert.equal(await field(page, 'slideRail').isVisible(), false);
+  await status(page, 'status', /自動切替に対応していません/);
+
+  // Inner scrollable container computes visible overlap against the scroller clip bounds (#129 review P2-02)
+  await loadPayload(page, 'inner-scroll.html', html('<style>body{margin:0}#scroller{height:300px;overflow-y:auto}.slide{height:300px;box-sizing:border-box}</style>' +
+    '<div id="scroller"><section class="slide"><h2>S1</h2><p>1</p></section><section class="slide"><h2>S2</h2><p>2</p></section><section class="slide"><h2>S3</h2><p>3</p></section></div>'));
+  await flowPage(page, 1, 3);
+  const innerFrame = await frame(page);
+  await innerFrame.locator('#scroller').evaluate((el) => { el.scrollTop = 225; });
+  await flowPage(page, 2, 3);
+  await click(page, 'pageNext');
+  await flowPage(page, 3, 3);
+  assert.ok(await innerFrame.locator('#scroller').evaluate((el) => el.scrollTop >= 550));
 });
 
 test('142 段落の余白を維持して削除し、保存したスペースを再編集できる', async page => {
