@@ -5997,10 +5997,13 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
       if(sideBySide||childElements.some(c=>c.localName==='div'))
        throw Error('複数の要素をまとめる親コンテナは削除できません。内側の要素を選択して削除してください。');
      }
-     for(const sub of element.querySelectorAll('div')){
+     let decoratedBlocks=0;
+     for(const sub of element.querySelectorAll('p,h1,h2,h3,h4,h5,h6,blockquote,div')){
       const sc=getComputedStyle(sub);
-      if(hasBoxDecoration(sc)||['absolute','fixed'].includes(sc.position)||
-       ['flex','inline-flex','grid','inline-grid'].includes(sc.display))
+      const independent=hasBoxDecoration(sc)||['absolute','fixed'].includes(sc.position)||
+       ['flex','inline-flex','grid','inline-grid'].includes(sc.display);
+      if(!independent)continue;
+      if(sub.localName==='div'||['absolute','fixed'].includes(sc.position)||++decoratedBlocks>1)
        throw Error('独立したテキストボックスを含む親コンテナは削除できません。内側のボックスを選択して削除してください。');
      }
      const hasBlockChildren=!!element.querySelector('p,h1,h2,h3,h4,h5,h6,blockquote,div');
@@ -6337,16 +6340,29 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
     }
     return false;
    }
+   const emptySelfSkipProps=new Set(['min-height','min-width','min-block-size','min-inline-size','-webkit-min-logical-height','-webkit-min-logical-width']);
+   const emptySelfPxProps=new Set(['width','height','inline-size','block-size','perspective-origin','transform-origin']);
    function emptyBoxSelfSnapshot(el){
-    const r=el.getBoundingClientRect(),css=getComputedStyle(el);
-    const before=getComputedStyle(el,'::before'),after=getComputedStyle(el,'::after');
-    return [r.x,r.y,r.width,r.height,css.display,css.visibility,css.opacity,css.position,css.boxSizing,
-     css.backgroundColor,css.backgroundImage,css.backgroundSize,css.backgroundPosition,
-     css.borderTopWidth,css.borderRightWidth,css.borderBottomWidth,css.borderLeftWidth,
-     css.borderTopStyle,css.borderRightStyle,css.borderBottomStyle,css.borderLeftStyle,
-     css.borderTopColor,css.borderRightColor,css.borderBottomColor,css.borderLeftColor,
-     css.borderRadius,css.boxShadow,css.marginTop,css.marginRight,css.marginBottom,css.marginLeft,
-     css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft,before.content,after.content];
+    const r=el.getBoundingClientRect(),style=getComputedStyle(el),values=[r.x,r.y,r.width,r.height];
+    for(const prop of style){
+     if(emptySelfSkipProps.has(prop))continue;
+     const val=style.getPropertyValue(prop);
+     if(emptySelfPxProps.has(prop)){
+      const parts=val.split(/\s+/);
+      if(parts.length&&parts.every(p=>/^-?\d+(?:\.\d+)?px$/.test(p))){
+       values.push(prop,parts.length,...parts.map(parseFloat));
+       continue;
+      }
+     }
+     values.push(val);
+    }
+    for(const pseudo of ['::before','::after']){
+     const pc=getComputedStyle(el,pseudo);
+     values.push(pc.content);
+     if(['none','normal'].includes(pc.content))continue;
+     for(const prop of pc)values.push(pc.getPropertyValue(prop));
+    }
+    return values;
    }
    function collectEmptyTextNodes(excludeEl){
     const nodes=[document.documentElement,document.body];

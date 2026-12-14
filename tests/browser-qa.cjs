@@ -10710,6 +10710,7 @@ test('196 テキストボックス全体のレイアウト維持削除・親選�
     '<div class="withTbl" style="background:#efe;padding:8px"><table><tr><td>表セル</td></tr></table><p>表付き</p></div>'+
     '<div id="namedBox" style="background:#fef;padding:8px"><p>ID付き</p></div>'+
     '<div class="dense"><div class="card d1"><p>密グリッド</p></div><div class="card"><p>隣</p></div></div>'+
+    '<div class="stackBoxes" style="background:#f8fafc;padding:8px"><p class="sb1" style="background:#eef;border:1px solid #99c;padding:6px">独立箱1</p><p class="sb2" style="background:#efe;border:1px solid #9c9;padding:6px">独立箱2</p></div>'+
     '</section>'
   );
   await reloadPayload('textbox-reject.html',rejectRaw);
@@ -10718,6 +10719,14 @@ test('196 テキストボックス全体のレイアウト維持削除・親選�
   // 4a. Multi-card flex parent container rejected.
   await pick(page,'.r1 p','カードA');
   await selectParentDiv('first');
+  await click(page,'textDelete');
+  await status(page,'status',/親コンテナ|独立したテキストボックス/);
+  assert.equal(await source(page),rejectRaw);
+  await history(page,0,0);
+
+  // 4a2. Normal-flow decorated parent div containing multiple decorated <p> boxes rejected.
+  await pick(page,'.sb1','独立箱1');
+  await selectParentDiv();
   await click(page,'textDelete');
   await status(page,'status',/親コンテナ|独立したテキストボックス/);
   assert.equal(await source(page),rejectRaw);
@@ -10948,12 +10957,14 @@ test('197 テキストボックス文章の全消去・寸法維持・再入力�
   const rejectRaw=html(
     '<style>body{margin:0}.slide{width:720px;height:520px;padding:24px;background:#fff}'+
     '.vanish{background:#eef;padding:10px}.vanish:empty{display:none}'+
+    '.clipped{width:240px;height:64px;background:#eef;border:2px solid #99c;padding:10px}.clipped:empty{clip-path:inset(0 50% 0 0)}'+
     '.okBox{background:#eef;padding:10px}</style>'+
     '<section class="slide on">'+
     '<p class="plain">通常段落</p>'+
     '<p class="mixed">前半<b>太字</b>後半</p>'+
     '<table><tr><td class="cell">セル文字</td></tr></table>'+
     '<div class="vanish">消える箱</div>'+
+    '<p class="clipped">切り抜き箱</p>'+
     '<div class="imp" style="background:#eef !important;padding:10px">重要指定</div>'+
     '<div class="okBox">通常ボックス</div>'+
     '</section>'
@@ -10992,6 +11003,10 @@ test('197 テキストボックス文章の全消去・寸法維持・再入力�
 
   // 3e. :empty { display: none } rejected without modifying source/history.
   await doubleClickText(page,'.vanish');
+  await expectDirectReject('',/維持できない/);
+
+  // 3e2. :empty { clip-path: inset(0 50% 0 0) } changes box appearance despite unchanged rect -> rejected.
+  await doubleClickText(page,'.clipped');
   await expectDirectReject('',/維持できない/);
 
   // 3f. Complex inline CSS (!important) on auto-height box rejected.
