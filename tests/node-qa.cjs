@@ -770,6 +770,56 @@ test('N28 テキストボックスの文章全消去・寸法保持スタイル�
   assert.throws(() => w.patchEmptyText(omitted, getTarget(omitted, '.open'), '', null), /終了タグ/);
 });
 
+contract('N29 スライド認識・拡張ルール判定・ページ削除制限（#129）', w => {
+  const parseDoc = markup => w.parse(markup);
+
+  // 1. Legacy .slide.on
+  const legacyDoc = parseDoc('<!doctype html><html><head><style>.slide{display:none}.slide.on{display:block}</style></head><body><section class="slide on"><h1>1</h1></section><section class="slide"><h2>2</h2></section></body></html>');
+  const legacyRoots = w.staticSlideRoots(legacyDoc);
+  assert.equal(legacyRoots.pages.length, 2);
+  assert.equal(legacyRoots.legacy, true);
+  assert.equal(legacyRoots.className, 'slide');
+  assert.equal(legacyRoots.tag, 'section');
+  assert.equal(w.staticSlideRoots(legacyDoc, true).pages.length, 2);
+
+  // 2. Issue #129 reproduction: 10 section.slide under main#deck (JS-stopped flow)
+  const deck10 = '<!doctype html><html><head><style>.slide{width:1440px;height:810px}.slide+.slide{margin-top:18px}.slide[aria-hidden=true]{display:none}html.play .slide[aria-hidden=false]{display:block}</style></head><body><div class="viewport"><main id="deck">' +
+    Array.from({ length: 10 }, (_, i) => '<section id="s' + (i + 1) + '" class="slide" aria-roledescription="スライド" aria-label="' + (i + 1) + ' / 10"><h1>ページ' + (i + 1) + '</h1></section>').join('') +
+    '</main></div></body></html>';
+  const deckDoc = parseDoc(deck10);
+  const deckRoots = w.staticSlideRoots(deckDoc);
+  assert.equal(deckRoots.pages.length, 10);
+  assert.equal(deckRoots.ariaInitial, null);
+  const deckPlan = w.staticPagePlan(deckDoc, 'data-hpe-test');
+  assert.equal(deckPlan.count, 10);
+  assert.equal(deckDoc.querySelectorAll('[data-hpe-test-page]').length, 10);
+
+  // 3. Initial aria-hidden deck
+  const ariaDoc = parseDoc('<!doctype html><html><head><style>.slide[aria-hidden="true"]{display:none}</style></head><body><main><section class="slide" aria-hidden="false"><h1>1</h1></section><section class="slide" aria-hidden="true"><h2>2</h2></section><section class="slide" aria-hidden="true"><h2>3</h2></section></main></body></html>');
+  const ariaRoots = w.staticSlideRoots(ariaDoc);
+  assert.equal(ariaRoots.pages.length, 3);
+  assert.equal(ariaRoots.ariaInitial, 0);
+
+  // 4. .slide.active and .page flow
+  const activeDoc = parseDoc('<!doctype html><html><head><style>.slide{display:none}.slide.active{display:flex}</style></head><body><section class="slide"><h1>1</h1></section><section class="slide active"><h2>2</h2></section></body></html>');
+  const activeRoots = w.staticSlideRoots(activeDoc);
+  assert.equal(activeRoots.activeIndex, 1);
+
+  const pageDoc = parseDoc('<!doctype html><html><body><section class="page"><h1>1</h1></section><section class="page"><h2>2</h2></section></body></html>');
+  const pageRoots = w.staticSlideRoots(pageDoc);
+  assert.equal(pageRoots.className, 'page');
+  assert.equal(pageRoots.pages.length, 2);
+  assert.equal(pageRoots.legacy, false);
+  assert.equal(w.staticSlideRoots(pageDoc, true), null);
+
+  // 5. Rejections: nested slides, hidden attribute, duplicate ids, mixed tags, plain web page
+  assert.equal(w.staticSlideRoots(parseDoc('<!doctype html><html><body><section class="slide"><section class="slide">nested</section></section></body></html>')), null);
+  assert.equal(w.staticSlideRoots(parseDoc('<!doctype html><html><body><section class="slide">1</section><section class="slide" hidden>2</section></body></html>')), null);
+  assert.equal(w.staticSlideRoots(parseDoc('<!doctype html><html><body><section id="dup" class="slide">1</section><section id="dup" class="slide">2</section></body></html>')), null);
+  assert.equal(w.staticSlideRoots(parseDoc('<!doctype html><html><body><section class="slide">1</section><div class="slide">2</div></body></html>')), null);
+  assert.equal(w.staticSlideRoots(parseDoc('<!doctype html><html><body><section><h1>普通のページ1</h1></section><section><h2>普通のページ2</h2></section></body></html>')), null);
+});
+
 // ---------------------------------------------------------------------------
 // Known product bugs: kept visible, and the run fails once one is fixed so the
 // mark can be removed. Each entry names its Issue. None at present (K01 was #92).
