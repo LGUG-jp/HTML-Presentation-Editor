@@ -11928,6 +11928,111 @@ test('208 中央・右揃え、資料内フォントの切り分け、空欄セ�
   await check('td.right','right');assert.equal(await input.inputValue(),'12000');await close();
 });
 
+clipboardTest('209 同じ語・強調・リンクの部分インライン編集、幅超過、保存と再読込',async page=>{
+  const raw=html('<style>body{margin:32px;font:20px/32px sans-serif}#wrap{width:66px}</style>'+
+    '<p id="mix">同じ<strong>同じ</strong>同じ<em>斜体</em><span style="color:#13579b">青文字</span>'+
+    '<a href="https://example.invalid/?a=1&amp;b=2" target="_blank" title="同じ" style="text-decoration:underline dotted #a12345">同じ</a>末尾</p>'+
+    '<p id="line" style="color:#123456;text-decoration:underline dashed">前<span style="color:red">部分</span>後</p>'+
+    '<p id="wrap">前<strong>折り返しあり</strong>後</p><p id="nest">前<span><em>入れ子</em></span>後</p>');
+  await loadPayload(page,'mixed.html',raw);
+  const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue');
+  const inline=()=>dialog.evaluate(el=>el.classList.contains('inlineEdit'));
+  async function open(selector,index,value,expected=true){
+    await doubleClickText(page,selector,index);
+    await dialog.waitFor({state:'visible'});
+    assert.equal(await input.inputValue(),value);
+    assert.equal(await inline(),expected,selector+' '+index);
+    if(!expected)return;
+    const [x,right]=await preview(page).locator(selector).evaluate((el,i)=>{
+      const r=document.createRange();r.selectNodeContents(el.childNodes[i]);
+      const b=r.getBoundingClientRect();return [b.left,b.right];
+    },index);
+    const a=await previewClientPoint(page,{x,y:0}),b=await previewClientPoint(page,{x:right,y:0});
+    const box=await input.boundingBox();
+    assert.ok(Math.abs(box.x+1-a.x)<1.5&&Math.abs(box.x+box.width-1-b.x)<1.5,selector);
+  }
+  async function close(key='Escape'){
+    await input.press(key);await dialog.waitFor({state:'hidden'});
+  }
+  for(const zoom of ['0.5','1']){
+    await field(page,'zoomLevel').selectOption(zoom);
+    await open('#mix strong',0,'同じ');
+    await input.fill('短');assert.ok(await inline());await close();
+    await open('#mix',2,'同じ');await close();
+  }
+  // Both runs include this exact edge. Wait for the iframe's selection message.
+  const boundary=await preview(page).locator('#mix strong').evaluate(el=>{
+    const b=el.getBoundingClientRect();return {x:b.left,y:b.top+b.height/2};
+  });
+  const point=await previewClientPoint(page,boundary);
+  await page.mouse.dblclick(point.x,point.y);
+  await preview(page).locator('#mix').evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  assert.equal(await dialog.isVisible(),false);
+  await open('#wrap strong',0,'折り返しあり',false);await close();
+  await open('#nest em',0,'入れ子',false);await close();
+  await open('#mix',0,'同じ');
+  await input.dispatchEvent('compositionstart');
+  await input.fill('変換中の長い文字列');
+  await input.evaluate(el=>el.setSelectionRange(1,4,'backward'));
+  assert.ok(await inline());
+  await input.dispatchEvent('compositionend');
+  assert.equal(await inline(),false);
+  assert.deepEqual(await input.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection,el===document.activeElement]),
+    ['変換中の長い文字列',1,4,'backward',true]);
+  await close();
+  await open('#line span',0,'部分');
+  assert.deepEqual(await input.evaluate(el=>{
+    const css=getComputedStyle(el);return [css.textDecorationStyle,css.textDecorationColor];
+  }),['dashed','rgb(18, 52, 86)']);
+  await close();
+  await open('#mix a',0,'同じ');
+  assert.deepEqual(await input.evaluate(el=>{
+    const css=getComputedStyle(el);return [css.textDecorationStyle,css.textDecorationColor];
+  }),['dotted','rgb(161, 35, 69)']);
+  await input.fill('');await input.press('Control+Enter');
+  await status(page,'directTextError',/空の文章/);await close();
+  await history(page,0,0);assert.equal(await source(page),raw);
+  let expected=raw;
+  for(const [selector,index,old,value,from,to,property,style] of [
+    ['#mix',2,'同じ','後方','</strong>同じ','</strong>後方'],
+    ['#mix strong',0,'同じ','太字','<strong>同じ','<strong>太字','fontWeight','700'],
+    ['#mix em',0,'斜体','斜','<em>斜体','<em>斜','fontStyle','italic'],
+    ['#mix span',0,'青文字','色付き','青文字','色付き','color','rgb(19, 87, 155)'],
+    ['#mix a',0,'同じ','詳細','同じ</a>','詳細</a>','textDecorationLine','underline']
+  ]){
+    await open(selector,index,old);
+    if(property)assert.equal(await input.evaluate((el,key)=>getComputedStyle(el)[key],property),style);
+    await input.fill(value);await close('Control+Enter');await ready(page);
+    expected=expected.replace(from,to);
+    assert.equal(await source(page),expected);
+  }
+  await history(page,5,0);
+  assert.equal((await frame(page)).url(),'about:srcdoc');
+  assert.equal(await preview(page).locator('a[href]').count(),0);
+  assert.equal(page.context().pages().length,1);
+  await click(page,'undo');await ready(page);await history(page,4,1);
+  assert.equal(await source(page),expected.replace('詳細</a>','同じ</a>'));
+  await click(page,'redo');await ready(page);assert.equal(await source(page),expected);
+  await open('#mix',6,'末尾');
+  const pasted='<b>追加</b>&長い文章';
+  await copyImageToClipboard(page,20,20,pasted);await input.selectText();await page.keyboard.press('Control+v');
+  assert.equal(await inline(),false);assert.equal(await input.inputValue(),pasted);
+  await close('Control+Enter');await ready(page);
+  expected=expected.replace('末尾','&lt;b&gt;追加&lt;/b&gt;&amp;長い文章');
+  await history(page,6,0);
+  const saved=await download(page,'mixed_編集済.html');assert.equal(saved.toString(),expected);
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'reopened.html',saved)]);
+  assert.equal(await source(page),expected);
+  await open('#mix a',0,'詳細');await close();
+  // An indistinguishable replacement in the preview is still a different node.
+  await open('#mix strong',0,'太字');
+  await input.fill('更新');
+  await preview(page).locator('#mix strong').evaluate(el=>el.firstChild.replaceWith(el.firstChild.cloneNode()));
+  await input.press('Control+Enter');await status(page,'directTextError',/入力は保持しています/);
+  assert.equal(await input.inputValue(),'更新');assert.equal(await source(page),expected);
+  await close();await history(page,0,0);
+});
+
 test('189 文章の直接編集ポップアップを元の文字から離して配置し縦横リサイズできる', async page => {
   await page.setViewportSize({width:1440,height:900});
   const raw=html('<style>body{margin:0;height:2100px;font:24px sans-serif}p{position:fixed;width:260px;margin:0;text-align:center;text-shadow:1px 1px gray}'+
