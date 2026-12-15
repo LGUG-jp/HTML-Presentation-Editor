@@ -11851,9 +11851,69 @@ test('185 HTMLソース反映で静的ページを維持し構造変更時は初
   await status(page,'status',/ページ構造が変わったため初期表示/);
 });
 
+test('208 中央・右揃え、資料内フォントの切り分け、空欄セルのインライン編集',async page=>{
+  const raw=html('<style>'+qaFontCss+'body{margin:32px;font:20px/28px sans-serif}'+
+    '#web{font-family:"qa",sans-serif}#fallback{font-family:serif,QA}'+
+    'p,td,th{border:2px solid black;padding:4px 24px 4px 8px}p{width:340px}td,th{width:120px;height:44px}'+
+    '.center{text-align:center}.right{text-align:right}.left{text-align:left}</style>'+
+    '<h2 id="web">WEB</h2><p id="fallback">Font</p><p id="title" class="center">令和8年度</p>'+
+    '<p id="end" style="text-align:end">123</p><p id="left">左揃え</p>'+
+    '<table><tr><th class="left"></th><th class="center"></th><th class="right"></th></tr>'+
+    '<tr><td class="left"></td><td class="center"></td><td class="right"></td></tr></table>');
+  await loadPayload(page,'aligned.html',raw);
+  const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue');
+  async function check(selector,align,empty=false){
+    const target=preview(page).locator(selector);
+    if(empty)await target.dblclick();
+    else await doubleClickText(page,selector);
+    await dialog.waitFor({state:'visible'});
+    assert.equal(await dialog.evaluate(el=>el.classList.contains('inlineEdit')),!!align,selector);
+    if(!align)return;
+    assert.equal(await input.evaluate(el=>getComputedStyle(el).textAlign),align,selector);
+    const edges=await target.evaluate(el=>{
+      const b=el.getBoundingClientRect(),s=getComputedStyle(el);
+      return [b.left+parseFloat(s.borderLeftWidth)+parseFloat(s.paddingLeft),
+        b.right-parseFloat(s.borderRightWidth)-parseFloat(s.paddingRight)];
+    });
+    const [left,right]=await Promise.all(edges.map(x=>previewClientPoint(page,{x,y:0})));
+    const box=await input.boundingBox();
+    assert.ok(Math.abs(box.x+1-left.x)<2&&Math.abs(box.x+box.width-1-right.x)<2,selector);
+  }
+  async function close(key='Escape'){
+    await input.press(key);await dialog.waitFor({state:'hidden'});
+  }
+  for(const zoom of ['1','0.5']){
+    await field(page,'zoomLevel').selectOption(zoom);
+    await check('#title','center');await input.fill('令和10年度');await close();
+    await check('#end','right');await close();
+    await check('#left','left');await close();
+  }
+  for(const selector of ['#web','#fallback']){
+    await check(selector,null);await close();
+  }
+  await field(page,'zoomLevel').selectOption('1');
+  for(const tag of ['th','td'])for(const align of ['left','center','right']){
+    await check(tag+'.'+align,align,true);
+    assert.equal(await input.inputValue(),'');
+    await close('Control+Enter');
+  }
+  await history(page,0,0);assert.equal(await source(page),raw);
+  await check('td.right','right',true);await input.fill('1200');await close('Control+Enter');
+  await ready(page);await check('td.right','right');await input.fill('12000');await close('Control+Enter');
+  await ready(page);await history(page,2,0);
+  const changed=raw.replace('<td class="right"></td>','<td class="right">12000</td>');
+  assert.equal(await source(page),changed);
+  await click(page,'undo');await ready(page);assert.equal(await preview(page).locator('td.right').textContent(),'1200');
+  await click(page,'redo');await ready(page);assert.equal(await source(page),changed);
+  const saved=await download(page,'aligned_編集済.html');
+  assert.equal(saved.toString(),changed);
+  await Promise.all([answer(page,true,/破棄/),loadPayload(page,'aligned-reopened.html',saved)]);
+  await check('td.right','right');assert.equal(await input.inputValue(),'12000');await close();
+});
+
 test('189 文章の直接編集ポップアップを元の文字から離して配置し縦横リサイズできる', async page => {
   await page.setViewportSize({width:1440,height:900});
-  const raw=html('<style>body{margin:0;height:2100px;font:24px sans-serif}p{position:fixed;width:260px;margin:0;text-align:center}'+
+  const raw=html('<style>body{margin:0;height:2100px;font:24px sans-serif}p{position:fixed;width:260px;margin:0;text-align:center;text-shadow:1px 1px gray}'+
     '#upper{top:20px;left:12px}#lower{right:12px;bottom:8px}#scrolled{position:absolute;top:1500px;left:12px}</style>'+
     '<p id="upper">上の文章</p><p id="lower">画面端の文章</p><p id="scrolled">スクロール先の文章</p>');
   await loadPayload(page,'direct-popup.html',raw);
