@@ -970,7 +970,7 @@ SOFTWARE.
   <section aria-labelledby="helpPdf"><h3 id="helpPdf">PDF保存</h3><p>資料のJSを停止し、未反映の入力を確定または取り消して［PDF保存］を押します。対応する静的スライドまたはフロー型資料全体を標準の印刷プレビューに表示します。PDFを保存する前に全ページの文字・画像・背景・順序・改ページと用紙、向き、余白、倍率、背景グラフィックを確認してください。画面表示との完全一致は保証しません。動的生成ページ、内部スクロール、寸法を確認できない資料、50ページ超または印刷用容量上限を超える資料は対応外です。長いフロー型資料はA4縦・余白12mmを基準に、通常の文書ブロック単位で改ページします。印刷設定を変えた場合も必ず全ページを確認してください。長い資料にスタイルシートや複雑な配置がある場合、1ブロックがページに収まらない場合、配置を照合できない場合はPDF保存を中止します。その際はHTMLで保存し、信頼できる資料に限りブラウザーで直接開いて印刷してください（直接開く場合はエディターの隔離・JS停止等の保護は適用されません）。資料独自の印刷用CSSや印刷設定によって、文字・画像が欠けたり配置が変わったりする場合があります。印刷用CSSを検出した場合は確認を表示し、続行または取消を選べます。検出は完全ではありません。欠落があればPDFを保存せず取り消し、必要ならHTMLで保存して信頼できる資料に限り直接印刷してください（隔離・JS停止等の保護は適用されません）。PDF保存はHTMLの保存・原本・履歴を変更しません。</p></section>
   <section aria-labelledby="helpPractice"><h3 id="helpPractice">体験型ヘルプ</h3><p>練習用のサンプルを通常の編集画面で開きます。編集中の資料がある場合は切り替えます。未保存の変更がある場合は確認します。</p><button id="helpSample" type="button">サンプルで使い方を学ぶ</button><p id="helpSampleError" role="alert"></p></section>
   <section aria-labelledby="helpText"><h3 id="helpText">文章・書式</h3>
-   <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。中央揃え・Webフォント・複雑な配置では安全なポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。画面に空きがあれば、ポップアップは元の文字を避けて表示します。入力欄の右下をドラッグすると縦横のサイズを調整できます。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
+   <ul><li>対応する文章はプレビュー上でダブルクリック、または選択後にEnterを押すと編集できます。安全に重ねられる横書きの単一文章では、その位置で段落の幅を使って入力できます。枠外クリック・Ctrl+Enterで反映し、Escで取り消せます。資料のJS停止中は、1行の文章に含まれる太字・斜体・色付き文字・リンクの表示文字も個別に編集できます。入力がその部分の幅を超えるとポップアップに切り替わります。Webフォントや複雑な配置では最初からポップアップを使う場合があります。資料のJS実行中（編集モード）はポップアップを使います。画面に空きがあれば、ポップアップは元の文字を避けて表示します。入力欄の右下をドラッグすると縦横のサイズを調整できます。</li><li>［文字書式］ではサイズ・文字色・太字などを変更できます。フォント名は現在の書式を示します。B（太字）・I（斜体）・U（下線）は各1つのボタンで切り替えます。揃えはアイコンで選びます。マウスを合わせるかTabキーでフォーカスすると説明が出ます。オレンジは未反映（解除予定は破線）、？は選択肢にない現在値です。不明な書式は1回押すと有効、もう一度で無効を指定できます。編集パネル上部の［クリア］で未反映の変更を取り消し、［反映］で確定します。親のセクションや段落は上部の［親要素を選択］アイコンから選べます。削除は上部のゴミ箱アイコンを使います。</li><li>段落・見出し・箇条書きの中のひとまとまりの文字をドラッグで選ぶと、選択部分のフォントや書式を変更できます。文字書式と通常のブロックのサイズは折りたたまずに表示します。［背景］では背景色と要素全体の不透明度を、［枠線］では角丸と枠線の表示を設定します。どちらも折りたたまずに表示します。不透明度は背景だけでなく文字や枠線にも適用されます。枠線をオンにすると種類・太さ・色を指定でき、オフで四辺の線を消せます。一部だけの枠線や異なる枠線は変更するまで維持します。</li><li>［文章を追加］から［段落の直後］を選ぶと、選択した段落の直後に追加できます。［範囲を指定して配置］では、ページ上で枠をドラッグし、文章を入力して［追加］を押します。</li></ul>
   </section>
   <section aria-labelledby="helpImage"><h3 id="helpImage">画像・空白</h3>
    <ul><li>上部の［文章を追加］または［画像を追加］から配置方法を選びます。段落を選んで［段落の直後］を押すと、その直後に追加できます。［範囲を指定して配置］ではページ上で枠をドラッグします。画像はファイルを先に選びます。PNG・JPEG・WebPに対応します。範囲指定中はプレビューの下に操作案内が出ます。［取消］またはEscで取り消せます。</li><li>クリップボードの画像はCtrl+Vで貼り付けられます。段落を選択している場合は直後に挿入、画像を選択している場合は差し替え、未選択の場合は配置範囲を指定します。文章やHTMLソースの入力欄では通常の貼り付けになります。</li><li>画像の大きさは選択枠の右下のハンドルや右の［画像］で調整します。移動ハンドル（✥）が表示された画像・テキストボックスは、同じページ内で移動できます。</li><li>対応する自由配置のテキストボックスは、四隅・辺のハンドルまたは右の［配置・サイズ］で調整できます。文字の大きさは変えません。［高さを文章に合わせる］は現在の幅のまま高さを自動にします。子要素を含めて文字が収まらない、周囲と重なる、既存CSSで安全に変更できない場合は反映しません。数値入力は［反映］まで保持し、［クリア］で取り消せます。</li><li>対応する段落を選んで［段落の後に空白］を押し、ドラッグで空白の大きさを指定します。通常フローの段落が対象です。自由配置の空白を任意の位置に新規挿入する機能は廃止しました。以前の資料に含まれる空白の編集や、文章・画像の削除時にレイアウトを維持するための空白の自動生成は引き続き利用できます。</li><li>対応する文章・テキストボックス・画像を選び、Deleteキーまたは編集パネルの削除ボタンで削除します。内側の文章を選んでいるときは［親要素を選択］でテキストボックス全体を選べます。他の要素の位置を保つため、空白に置き換わる場合があります。テキストボックスを残して文章だけをすべて消去し、あとからダブルクリックやEnterで再入力することもできます。［空白を表示］をオンにすると既存の空白が点線で表示されます。コンテナで隠れた部分は表示・選択しません。変形などで表示範囲を安全に判定できない空白は表示対象外です。空白をクリックすると編集でき、文章・画像等が重なる場合やキーボード操作では隣の［空白を順に選択］を利用できます。オフにすると空白の一覧表示を隠します。選択済みの編集枠は維持します。</li></ul>
@@ -1761,9 +1761,19 @@ function selectionKind(el){
 
  // Mixed text is a direct, nonblank text child of an existing HTML element.
  // Keep ordinary element selection and every original inline tag unchanged.
+ // Only expose a link's existing text slot. Keep anchors out of general
+ // element editing, range formatting and script-enabled previews.
+ function simpleTextLink(el){
+  return el.localName==='a'&&el.hasAttribute('href')&&el.childNodes.length===1&&el.firstChild.nodeType===3&&!!el.firstChild.data.trim();
+ }
  function fragmentIndexes(el){
+  if(!trusted&&el?.namespaceURI===HTML_NS&&simpleTextLink(el)){
+   const parent=el.parentElement;
+   return parent&&allowed.has(parent.tagName)&&parent.childNodes.length>1&&parent.closest('body')&&
+    !el.hasAttribute('contenteditable')&&!parent.closest(excluded+',svg,math,[contenteditable]')?[0]:[];
+  }
   if(trusted||!el||el.namespaceURI!==HTML_NS||!allowed.has(el.tagName)||!el.closest('body')||el.closest(excluded+',svg,math')||el.childNodes.length<2||el.childNodes.length>256)return [];
-  if(Array.from(el.children).some(c=>c.namespaceURI!==HTML_NS||c.matches(excluded+',svg,math,base,iframe,frame,frameset,object,embed,portal,link,meta[http-equiv]')))return [];
+  if(Array.from(el.children).some(c=>c.namespaceURI!==HTML_NS||!simpleTextLink(c)&&c.matches(excluded+',svg,math,base,iframe,frame,frameset,object,embed,portal,link,meta[http-equiv]')))return [];
   return Array.from(el.childNodes).flatMap((n,i)=>n.nodeType===3&&n.data.trim()?[i]:[]);
  }
  const blockTags=new Set('P H1 H2 H3 H4 H5 H6 LI DT DD BLOCKQUOTE FIGCAPTION CAPTION'.split(' '));
@@ -5453,7 +5463,7 @@ SOFTWARE.
   }
 
    // Match the existing exact text-node selection. Never make the document editable.
-   let lastDirectClick=null,directDoubleClick=null;
+   let lastDirectClick=null,directDoubleClick=null,directNode=null;
    function directTextTarget(e,hit=hitFragment(e)){
     const el=hit?.el??e.target;
     if(!selectable(el))return null;
@@ -5511,6 +5521,41 @@ SOFTWARE.
     }
     return false;
    }
+   // A flat line of text and simple inline children. Use the actual range,
+   // never the width of the enclosing paragraph or a search for its value.
+   const mixedTags='strong,em,b,i,span,a';
+   function mixedBlock(el){return el.matches(mixedTags)?el.parentElement:el}
+   function mixedLine(target,bounds){
+    const {el,textNode}=target;
+    const block=mixedBlock(el);
+    if(!block?.matches('p,h1,h2,h3,h4,h5,h6,li,div,blockquote,dt,dd,figcaption')||
+     !['block','flow-root','list-item'].includes(getComputedStyle(block).display)||
+     !block.children.length||block.childNodes.length>256||block.closest('[contenteditable]'))return null;
+    let previous=null,found=false;
+    for(const child of block.childNodes){
+     if(child.nodeType===8)continue;
+     let node=child;
+     if(child.nodeType===1){
+      if(!child.matches(mixedTags)||child.childNodes.length!==1)return null;
+      const css=getComputedStyle(child);
+      if(css.display!=='inline'||css.position!=='static'||css.verticalAlign!=='baseline'||
+       css.direction!=='ltr'||css.transform!=='none'||css.float!=='none')return null;
+      node=child.firstChild;
+     }
+     if(node.nodeType!==3)return null;
+     const rects=textRects(node);
+     if(!rects.length&&!node.data.trim())continue;
+     if(rects.length!==1)return null;
+     const r=rects[0];
+     if(r.bottom<=bounds.top||r.top>=bounds.bottom||previous&&r.left<previous.right)return null;
+     if(node===textNode)found=true;
+     previous=r;
+    }
+    if(!found)return null;
+    const lines=decorationLines(el);
+    if(lines.some(line=>line!=='underline'))return null;
+    return {node:target.node,length:textNode.length,underline:lines.includes('underline')};
+   }
    function inlineTextGeometry(target,bounds){
     const style=getComputedStyle(target.el),empty=!!target.empty;
     const align=style.textAlign==='start'?'left':style.textAlign==='end'?'right':style.textAlign;
@@ -5518,6 +5563,9 @@ SOFTWARE.
      !['left','right','center'].includes(align)||style.textTransform!=='none'||
      parseFloat(style.textIndent)!==0||style.textShadow!=='none'||style.whiteSpace!=='normal'||
      style.fontFamily.length>240||usesPreviewFont(style.fontFamily))return null;
+    const partial=!empty&&(target.node!==null||style.display==='inline');
+    const segment=partial?mixedLine(target,bounds):null;
+    if(partial&&!segment)return null;
     const box=target.el.getBoundingClientRect();
     // Collapsed borders share the winning edge with the adjacent cell.
     // The client box already accounts for conflict resolution on each side.
@@ -5525,7 +5573,7 @@ SOFTWARE.
     const innerLeft=box.left+(collapsed?target.el.clientLeft:parseFloat(style.borderLeftWidth));
     const innerRight=collapsed?innerLeft+target.el.clientWidth:box.right-parseFloat(style.borderRightWidth);
     const contentLeft=innerLeft+parseFloat(style.paddingLeft);
-    const contentRight=innerRight-parseFloat(style.paddingRight);
+    const contentRight=segment?bounds.right:innerRight-parseFloat(style.paddingRight);
     const lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
     if(empty){
      if(!['td','th'].includes(target.el.localName)||style.display!=='table-cell'||!['auto',align].includes(style.textAlignLast)||
@@ -5539,10 +5587,9 @@ SOFTWARE.
      bounds=new DOMRect(contentLeft,y,contentRight-contentLeft,lineHeight);
     }else{
      const rects=textRects(target.textNode);
-     if(target.node!==null||target.el.childNodes.length!==1||!rects.length||
-      !['block','flow-root','list-item','table-cell'].includes(style.display)||
-      /[\t\r\n]| {2,}/.test(target.value))return null;
-     if(align!=='left'){
+     if(!rects.length||/[\t\r\n]| {2,}/.test(target.value))return null;
+     if(!segment&&(target.el.childNodes.length!==1||!['block','flow-root','list-item','table-cell'].includes(style.display)))return null;
+     if(!segment&&align!=='left'){
       if(rects.length!==1||style.display==='list-item'||!['auto',align].includes(style.textAlignLast))return null;
       // Floats and other layout constraints can shift the actual line.
       const offset=align==='right'?bounds.right-contentRight:(bounds.left+bounds.right-contentLeft-contentRight)/2;
@@ -5550,7 +5597,7 @@ SOFTWARE.
       if(Math.abs(offset)>1||floatOverlapsLine(target.el,contentLeft,contentRight,bounds.top-leading,bounds.bottom+leading))return null;
      }
     }
-    const editLeft=empty||align!=='left'?contentLeft:bounds.left;
+    const editLeft=!segment&&(empty||align!=='left')?contentLeft:bounds.left;
     const editWidth=contentRight-editLeft;
     if(!Number.isFinite(editWidth)||editWidth<1||editLeft<0||contentRight>innerWidth||
      bounds.left<0||bounds.top<0||bounds.right>innerWidth||bounds.bottom>innerHeight||
@@ -5573,7 +5620,7 @@ SOFTWARE.
     }
     if(!/^rgb\(\d+, \d+, \d+\)$/.test(style.color))return null;
     const caret=empty?null:document.caretRangeFromPoint?.(target.clickX,target.clickY);
-    return {rect:[bounds.left,bounds.top,bounds.width,bounds.height],editLeft,align,editWidth,fontFamily:style.fontFamily,
+    return {rect:[bounds.left,bounds.top,bounds.width,bounds.height],editLeft,align:segment?'left':align,editWidth,segment,fontFamily:style.fontFamily,
      weight:style.fontWeight,style:style.fontStyle,color:style.color,background:background||'rgb(255, 255, 255)',
      lineHeight,letterSpacing:parseFloat(style.letterSpacing)||0,
      caret:caret?.startContainer===target.textNode?caret.startOffset:null};
@@ -5585,9 +5632,12 @@ SOFTWARE.
      return {id:target.id,node:null,value:null,rect:[left,top,width,height],clickX,
       textRect:[left,top,width,height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline:trustedPreview?null:inlineTextGeometry(target)};
     }
+    if(target.textNode.parentElement!==target.el||target.textNode.data!==target.value||
+     (target.node===null?target.el.firstChild:fragmentNode(target.el,target.node))!==target.textNode)return null;
     const range=document.createRange();range.selectNodeContents(target.textNode);
     const {left,top,width,height}=target.rect,bounds=range.getBoundingClientRect();
     target.clickX=clickX;target.clickY=clickY;
+    directNode=target.textNode;
     const inline=trustedPreview?null:inlineTextGeometry(target,bounds);
     if(inline&&keyboard)inline.caret=null;
     const visible=inline?bounds:directVisibleBounds(target.el,bounds)??bounds;
@@ -5659,6 +5709,17 @@ SOFTWARE.
     const target=directTextTarget(e);
     const confirmed=directDoubleClick;directDoubleClick=null;
     if(!target||confirmed!==target.textNode)return;
+    // At a shared edge Chromium may choose either inline element. Do not
+    // open an editor when another text range also contains the click.
+    if(!trustedPreview&&!target.empty&&(target.node!==null||target.el.matches(mixedTags))){
+     const block=mixedBlock(target.el);
+     if(block&&block.childNodes.length<=256){
+      for(const child of block.childNodes){
+       const other=child.nodeType===3?child:child.firstChild;
+       if(other?.nodeType===3&&other!==target.textNode&&textRectAt(other,e))return;
+      }
+     }
+    }
     e.preventDefault();requestDirectText(target,e.clientX,e.clientY);
    }
    if(!trustedPreview)document.addEventListener('dblclick',e=>{
@@ -7099,7 +7160,7 @@ function insertionFitLayout(element,phase,space=null,resizing=false){
    const el=originals.get(d.id);
    const isFragment=Number.isInteger(d.node);
    const node=isFragment?fragmentNode(el,d.node):el?.firstChild;
-   if(!node||!selectable(el)||unique(d.id)!==el||node.nodeType!==3||node.data!==d.old||(isFragment?typeof d.expected!=='string'||el.outerHTML!==d.expected:kinds.get(d.id)!=='text'||el.textContent!==d.old)){
+   if(!node||(!trustedPreview&&node!==directNode)||!selectable(el)||unique(d.id)!==el||node.nodeType!==3||node.data!==d.old||(isFragment?typeof d.expected!=='string'||el.outerHTML!==d.expected:kinds.get(d.id)!=='text'||el.textContent!==d.old)){
     send('reject',{seq:d.seq});return;
    }
    const before=document.getAnimations().map(a=>a.currentTime);
@@ -7947,7 +8008,13 @@ function applyText(direct){
    if(d.value!==null||x<left-1||y<top-1||x+w>left+width+1||y+h>top+height+1||
     v.editLeft!==x||v.editWidth!==w)return null;
   }else if(d.clickX<x-1||d.clickX>x+w+1)return null;
-  return {rect:[x,y,w,h],editLeft:v.editLeft,align:v.align,editWidth:v.editWidth,fontFamily:v.fontFamily,weight:v.weight,style:v.style,color:v.color,background:v.background,
+  const segment=v.segment;
+  if(segment){
+   if(empty||segment.node!==d.node||segment.length!==d.value.length||typeof segment.underline!=='boolean'||
+    v.align!=='left'||v.editLeft!==x||Math.abs(v.editWidth-w)>.01||
+    v.rect.some((n,i)=>n!==d.textRect[i]||n!==d.rect[i]))return null;
+  }else if(d.node!==null)return null;
+  return {segment,rect:[x,y,w,h],editLeft:v.editLeft,align:v.align,editWidth:v.editWidth,fontFamily:v.fontFamily,weight:v.weight,style:v.style,color:v.color,background:v.background,
    lineHeight:v.lineHeight,letterSpacing:v.letterSpacing,caret:!empty&&Number.isInteger(v.caret)&&v.caret>=0&&v.caret<=d.value.length?v.caret:null};
  }
  function growInlineText(){
@@ -7955,6 +8022,14 @@ function applyText(direct){
   const available=Math.max(0,document.documentElement.clientHeight-directDialog.getBoundingClientRect().top-8);
   if(available<directEdit.inlineHeight){
    directEdit.forcePopup=true;positionDirectText();return;
+  }
+  if(directEdit.inline.segment){
+   // Keep the same focused textarea, text and selection through the switch.
+   // A composing IME owns the caret until compositionend.
+   if(!directComposing&&(directValue.value.includes('\n')||directValue.scrollWidth>directValue.clientWidth+1)){
+    directEdit.forcePopup=true;positionDirectText();
+   }
+   return;
   }
   const max=Math.min(available,Math.max(directEdit.inlineHeight,Math.min(200,document.documentElement.clientHeight*.4)));
   directValue.style.height=directEdit.inlineHeight+'px';
@@ -7992,16 +8067,18 @@ function applyText(direct){
   if(inline&&!directEdit.reflowed&&!directEdit.forcePopup){
    const [,iy,,ih]=inline.rect,x=fr.left+inline.editLeft*sx-1;
    // Center the single-line text in the original line box when it has extra leading.
-   const leading=inline.align==='left'?0:Math.max(0,inline.lineHeight-ih)/2;
+   const leading=!inline.segment&&inline.align==='left'?0:Math.max(0,inline.lineHeight-ih)/2;
    const y=fr.top+(iy-leading)*sy-1;
    const w=inline.editWidth*sx+2,h=Math.max(12,ih*sy+2,inline.lineHeight*sy+2);
-   if(x>=8&&y>=8&&w>=32&&x+w<=vw-8&&y+h<=vh-8&&h<=200){
+   if(x>=8&&y>=8&&w>=(inline.segment?4:32)&&x+w<=vw-8&&y+h<=vh-8&&h<=200){
     directEdit.inlineActive=true;directEdit.inlineHeight=h;
     directDialog.classList.add('inlineEdit');
     Object.assign(directDialog.style,{left:x+'px',top:y+'px',width:w+'px'});
     Object.assign(directValue.style,{width:w+'px',fontSize:clamp(directEdit.fontSize*sx,6,300)+'px',
      textAlign:inline.align,fontFamily:inline.fontFamily,fontWeight:inline.weight,fontStyle:inline.style,color:inline.color,
      backgroundColor:inline.background,lineHeight:inline.lineHeight*sy+'px',letterSpacing:inline.letterSpacing*sx+'px'});
+    if(inline.segment)Object.assign(directValue.style,{height:h+'px',whiteSpace:'pre',overflow:'hidden',
+     textDecorationLine:inline.segment.underline?'underline':'none',boxShadow:'none'});
     growInlineText();
     return;
    }
@@ -8206,7 +8283,7 @@ function applyText(direct){
  });
  directValue.addEventListener('input',()=>{if(!directEdit?.failed)directNotice('');growInlineText()});
  directValue.addEventListener('compositionstart',()=>{directComposing=true;syncDirectControls()});
- directValue.addEventListener('compositionend',()=>{directComposing=false;syncDirectControls()});
+ directValue.addEventListener('compositionend',()=>{directComposing=false;syncDirectControls();growInlineText()});
  directDialog.addEventListener('keydown',e=>{
   directImeEscape=e.key==='Escape'&&(isImeKeyEvent(e)||directComposing);
   if(isImeKeyEvent(e)||directComposing)return;

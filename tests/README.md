@@ -83,6 +83,8 @@ Remove-Item Env:QA_SCREENSHOTS
 
 ケース46〜49は装飾混在文章の部分編集、同一文言とコメント・文字参照、複数行の選択枠・IME・直接編集の確定、親選択と不一致時の拒否を扱います。ケース50〜51では拡大縮小時のクリック座標と範囲枠、スクロール、表セルへの切り替え、改行文字参照、保存結果を確認します。0.1a10では全51件をWindowsのChromeとEdgeで検証しました。[0.1a10の仕様・検証結果](https://github.com/LGUG-jp/HTML-Presentation-Editor/blob/0b5ab70c2efa1b2f21f38ed7e44c3e217db2c32c/docs/MIXED-TEXT-EDITING-0.1a10.md)
 
+ケース209は、装飾とリンクを含む1行の文章で、等倍・50%表示の入力位置、境界クリック、長文貼り付け、取消、Undo/Redo、保存再読込、対象の差し替え時の拒否を確認します。変換中の切替抑止はイベントで模擬しています。Windows版Edge・Chromeでは日本語IMEで太字部分の幅を超える文字を変換し、変換が中断されず、確定後に入力と選択範囲を保ってポップアップに移ることを確認してください。
+
 ケース52〜56は0.1公開前のUI/UX最終改修を扱います。52はキー操作（Ctrl+S・Ctrl+Z・Ctrl+Y・Ctrl+Shift+Z、入力欄内の標準動作、保存の抑止）と反映ボタンの有効条件、53は未反映の操作行の固定表示（1366×768・1093×614・760×900）、54は未選択・編集不可・サンプル表示の案内、55は読み込み時の自動幅合わせと手動倍率・部分更新後の倍率維持、56は選択対象ごとの見出し・主要操作、書式・背景・枠線の独立表示と表の罫線の折りたたみ、未反映の入力の保持、入力エラーの欄表示を確認します。全56件をWindowsのChromeとEdgeで検証しました。[実装・検証記録](https://github.com/LGUG-jp/HTML-Presentation-Editor/blob/0b5ab70c2efa1b2f21f38ed7e44c3e217db2c32c/docs/UI-FINAL-0.1.md)
 
 ケース57〜61はF1を扱います。57は階層での選択、文字と枠線、現在値、固定反映行、コードへの移動、表示倍率・アニメーション、BOM・CRLF、履歴と再読み込みを確認します。58は部分文章との連続操作と子要素のCSS、59はプレビューの不一致、通知の送信元・セッション、資料JS実行中の制限を扱います。60は区切り線と曖昧な位置の拒否、61は対象タグと対象外での既存操作を確認します。キャプチャはケース57の `27-f1-fragment-path.png` と `28-f1-paragraph-style.png` です。[F1の実装・検証記録](https://github.com/LGUG-jp/HTML-Presentation-Editor/blob/0b5ab70c2efa1b2f21f38ed7e44c3e217db2c32c/docs/PARAGRAPH-STYLE-F1.md)

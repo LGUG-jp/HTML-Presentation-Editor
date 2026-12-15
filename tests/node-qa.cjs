@@ -770,6 +770,20 @@ test('N28 テキストボックスの文章全消去・寸法保持スタイル�
   assert.throws(() => w.patchEmptyText(omitted, getTarget(omitted, '.open'), '', null), /終了タグ/);
 });
 
+contract('N31 リンクを含む文章は表示文字だけを置換し、同じ語・属性・タグを保つ（#143）', w => {
+  const raw = H('<p>同じ<strong>同じ</strong>同じ<a title="同じ" href="#end">同じ</a></p>');
+  const doc = w.parse(raw), elements = Array.from(doc.querySelectorAll('*'));
+  const p = elements.indexOf(doc.querySelector('p')), a = elements.indexOf(doc.querySelector('a'));
+  assert.equal(w.patchFragment(raw, p, 2, '同じ', '後'), raw.replace('</strong>同じ', '</strong>後'));
+  assert.equal(w.patchFragment(raw, a, 0, '同じ', '<&>'), raw.replace('同じ</a>', '&lt;&amp;&gt;</a>'));
+  assert.throws(() => w.patchFragment(raw, a, 0, '別', '後'), /元ソース/);
+  assert.throws(() => w.patchFragment(raw, a, 0, '同じ', ''), /空の文章/);
+  assert.throws(() => w.patchFragment(raw, p, 1, '同じ', '後'), /元ソース/);
+  for (const body of ['<p>前<a href="#end"><em>同じ</em></a></p>', '<form><p>前<a href="#end">同じ</a></p></form>']) {
+    assert.equal(w.fragmentIndexes(w.parse(H(body)).querySelector('a')).length, 0);
+  }
+});
+
 contract('N29 スライド認識・拡張ルール判定・ページ削除制限（#129）', w => {
   const parseDoc = markup => w.parse(markup);
 
