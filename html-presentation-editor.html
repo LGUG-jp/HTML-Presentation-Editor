@@ -5201,11 +5201,17 @@ SOFTWARE.
    if(property==='-webkit-text-stroke-color'&&style.webkitTextStrokeWidth==='0px')return '';
    return style.getPropertyValue(property);
   }
-  function decorationLines(el){
+  function decorationLines(el,underline=null){
    const lines=new Set();
    for(let parent=el;parent;parent=parent.parentElement){
     const css=getComputedStyle(parent);
-    if(css.display!=='contents')for(const line of css.textDecorationLine.split(' '))if(line!=='none')lines.add(line);
+    if(css.display!=='contents')for(const line of css.textDecorationLine.split(' '))if(line!=='none'){
+     lines.add(line);
+     // The nearest element drawing the underline supplies its own color and style.
+     if(line==='underline'&&underline&&!underline.style){
+      underline.style=css.textDecorationStyle;underline.color=css.textDecorationColor;
+     }
+    }
     // Decorations propagate through the inline formatting context.
     if(['inline-block','inline-flex','inline-grid','inline-table','table-cell'].includes(css.display)||
      /^(absolute|fixed)$/.test(css.position)||css.cssFloat!=='none')break;
@@ -5552,9 +5558,9 @@ SOFTWARE.
      previous=r;
     }
     if(!found)return null;
-    const lines=decorationLines(el);
+    const underline={},lines=decorationLines(el,underline);
     if(lines.some(line=>line!=='underline'))return null;
-    return {node:target.node,length:textNode.length,underline:lines.includes('underline')};
+    return {node:target.node,length:textNode.length,underline:lines.includes('underline')?underline:null};
    }
    function inlineTextGeometry(target,bounds){
     const style=getComputedStyle(target.el),empty=!!target.empty;
@@ -8010,7 +8016,10 @@ function applyText(direct){
   }else if(d.clickX<x-1||d.clickX>x+w+1)return null;
   const segment=v.segment;
   if(segment){
-   if(empty||segment.node!==d.node||segment.length!==d.value.length||typeof segment.underline!=='boolean'||
+   const u=segment.underline;
+   if(u!==null&&(!u||!['solid','double','dotted','dashed','wavy'].includes(u.style)||
+    typeof u.color!=='string'||u.color.length>128||!CSS.supports('color',u.color)))return null;
+   if(empty||segment.node!==d.node||segment.length!==d.value.length||
     v.align!=='left'||v.editLeft!==x||Math.abs(v.editWidth-w)>.01||
     v.rect.some((n,i)=>n!==d.textRect[i]||n!==d.rect[i]))return null;
   }else if(d.node!==null)return null;
@@ -8078,7 +8087,8 @@ function applyText(direct){
      textAlign:inline.align,fontFamily:inline.fontFamily,fontWeight:inline.weight,fontStyle:inline.style,color:inline.color,
      backgroundColor:inline.background,lineHeight:inline.lineHeight*sy+'px',letterSpacing:inline.letterSpacing*sx+'px'});
     if(inline.segment)Object.assign(directValue.style,{height:h+'px',whiteSpace:'pre',overflow:'hidden',
-     textDecorationLine:inline.segment.underline?'underline':'none',boxShadow:'none'});
+     textDecorationLine:inline.segment.underline?'underline':'none',boxShadow:'none',
+     textDecorationStyle:inline.segment.underline?.style??'',textDecorationColor:inline.segment.underline?.color??''});
     growInlineText();
     return;
    }

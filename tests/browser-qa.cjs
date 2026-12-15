@@ -11931,7 +11931,8 @@ test('208 中央・右揃え、資料内フォントの切り分け、空欄セ�
 clipboardTest('209 同じ語・強調・リンクの部分インライン編集、幅超過、保存と再読込',async page=>{
   const raw=html('<style>body{margin:32px;font:20px/32px sans-serif}#wrap{width:66px}</style>'+
     '<p id="mix">同じ<strong>同じ</strong>同じ<em>斜体</em><span style="color:#13579b">青文字</span>'+
-    '<a href="https://example.invalid/?a=1&amp;b=2" target="_blank" title="同じ" style="text-decoration:underline">同じ</a>末尾</p>'+
+    '<a href="https://example.invalid/?a=1&amp;b=2" target="_blank" title="同じ" style="text-decoration:underline dotted #a12345">同じ</a>末尾</p>'+
+    '<p id="line" style="color:#123456;text-decoration:underline dashed">前<span style="color:red">部分</span>後</p>'+
     '<p id="wrap">前<strong>折り返しあり</strong>後</p><p id="nest">前<span><em>入れ子</em></span>後</p>');
   await loadPayload(page,'mixed.html',raw);
   const dialog=field(page,'directTextDialog'),input=field(page,'directTextValue');
@@ -11979,7 +11980,15 @@ clipboardTest('209 同じ語・強調・リンクの部分インライン編集�
   assert.deepEqual(await input.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection,el===document.activeElement]),
     ['変換中の長い文字列',1,4,'backward',true]);
   await close();
+  await open('#line span',0,'部分');
+  assert.deepEqual(await input.evaluate(el=>{
+    const css=getComputedStyle(el);return [css.textDecorationStyle,css.textDecorationColor];
+  }),['dashed','rgb(18, 52, 86)']);
+  await close();
   await open('#mix a',0,'同じ');
+  assert.deepEqual(await input.evaluate(el=>{
+    const css=getComputedStyle(el);return [css.textDecorationStyle,css.textDecorationColor];
+  }),['dotted','rgb(161, 35, 69)']);
   await input.fill('');await input.press('Control+Enter');
   await status(page,'directTextError',/空の文章/);await close();
   await history(page,0,0);assert.equal(await source(page),raw);
