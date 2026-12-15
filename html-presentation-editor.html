@@ -5483,6 +5483,34 @@ SOFTWARE.
     }
     return false;
    }
+   // A left float can narrow a right-aligned line without moving its right edge.
+   // Include floats in preceding subtrees, even when pointer-events is none.
+   function floatOverlapsLine(el,left,right,top,bottom){
+    let root=el;
+    while(root.parentElement&&root!==document.body){
+     const css=getComputedStyle(root);
+     if(css.display==='contents'){root=root.parentElement;continue}
+     if(css.display!=='block'||css.float!=='none'||['absolute','fixed'].includes(css.position)||
+      !['visible','clip'].includes(css.overflowX))break;
+     root=root.parentElement;
+    }
+    if(root===el)return false;
+    const walk=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);
+    walk.currentNode=el;
+    const margin=value=>Math.max(0,parseFloat(value)||0);
+    let remaining=512;
+    for(let node=walk.previousNode();node&&node!==root;node=walk.previousNode()){
+     // Bound work on very large documents; uncertain layouts use the popup.
+     if(--remaining<0)return true;
+     const css=getComputedStyle(node);
+     if(css.float==='none')continue;
+     const r=node.getBoundingClientRect();
+     if(!r.width&&!r.height)continue;
+     if(r.left-margin(css.marginLeft)<right&&r.right+margin(css.marginRight)>left&&
+      r.top-margin(css.marginTop)<bottom&&r.bottom+margin(css.marginBottom)>top)return true;
+    }
+    return false;
+   }
    function inlineTextGeometry(target,bounds){
     const style=getComputedStyle(target.el),empty=!!target.empty;
     const align=style.textAlign==='start'?'left':style.textAlign==='end'?'right':style.textAlign;
@@ -5491,14 +5519,21 @@ SOFTWARE.
      parseFloat(style.textIndent)!==0||style.textShadow!=='none'||style.whiteSpace!=='normal'||
      style.fontFamily.length>240||usesPreviewFont(style.fontFamily))return null;
     const box=target.el.getBoundingClientRect();
-    const contentLeft=box.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
-    const contentRight=box.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
+    // Collapsed borders share the winning edge with the adjacent cell.
+    // The client box already accounts for conflict resolution on each side.
+    const collapsed=style.display==='table-cell'&&style.borderCollapse==='collapse';
+    const innerLeft=box.left+(collapsed?target.el.clientLeft:parseFloat(style.borderLeftWidth));
+    const innerRight=collapsed?innerLeft+target.el.clientWidth:box.right-parseFloat(style.borderRightWidth);
+    const contentLeft=innerLeft+parseFloat(style.paddingLeft);
+    const contentRight=innerRight-parseFloat(style.paddingRight);
     const lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
     if(empty){
      if(!['td','th'].includes(target.el.localName)||style.display!=='table-cell'||!['auto',align].includes(style.textAlignLast)||
       !['top','middle','bottom'].includes(style.verticalAlign))return null;
-     const top=box.top+parseFloat(style.borderTopWidth)+parseFloat(style.paddingTop);
-     const bottom=box.bottom-parseFloat(style.borderBottomWidth)-parseFloat(style.paddingBottom);
+     const innerTop=box.top+(collapsed?target.el.clientTop:parseFloat(style.borderTopWidth));
+     const innerBottom=collapsed?innerTop+target.el.clientHeight:box.bottom-parseFloat(style.borderBottomWidth);
+     const top=innerTop+parseFloat(style.paddingTop);
+     const bottom=innerBottom-parseFloat(style.paddingBottom);
      if(bottom-top<lineHeight-1)return null;
      const y=style.verticalAlign==='top'?top:style.verticalAlign==='bottom'?bottom-lineHeight:(top+bottom-lineHeight)/2;
      bounds=new DOMRect(contentLeft,y,contentRight-contentLeft,lineHeight);
@@ -5511,7 +5546,8 @@ SOFTWARE.
       if(rects.length!==1||style.display==='list-item'||!['auto',align].includes(style.textAlignLast))return null;
       // Floats and other layout constraints can shift the actual line.
       const offset=align==='right'?bounds.right-contentRight:(bounds.left+bounds.right-contentLeft-contentRight)/2;
-      if(Math.abs(offset)>1)return null;
+      const leading=Math.max(0,lineHeight-bounds.height)/2;
+      if(Math.abs(offset)>1||floatOverlapsLine(target.el,contentLeft,contentRight,bounds.top-leading,bounds.bottom+leading))return null;
      }
     }
     const editLeft=empty||align!=='left'?contentLeft:bounds.left;

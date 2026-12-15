@@ -11858,6 +11858,12 @@ test('208 中央・右揃え、資料内フォントの切り分け、空欄セ�
     '.center{text-align:center}.right{text-align:right}.left{text-align:left}</style>'+
     '<h2 id="web">WEB</h2><p id="fallback">Font</p><p id="title" class="center">令和8年度</p>'+
     '<p id="end" style="text-align:end">123</p><p id="left">左揃え</p>'+
+    '<p class="center" id="wrapCenter" style="width:80px">ABC DEF GHI JKL MNO PQR STU</p>'+
+    '<p class="right" id="wrapRight" style="width:80px">ABC DEF GHI JKL MNO PQR STU</p>'+
+    '<div style="float:left;width:100px;height:60px;background:red;pointer-events:none"></div>'+
+    '<p class="right" id="floatRight">123</p><p class="right" id="cleared" style="clear:both">456</p>'+
+    '<table style="border-collapse:collapse"><tr><td id="thick" style="text-align:right;border:8px solid">123</td>'+
+    '<td id="blank" style="text-align:center;border:8px solid;border-left-width:14px"></td></tr></table>'+
     '<table><tr><th class="left"></th><th class="center"></th><th class="right"></th></tr>'+
     '<tr><td class="left"></td><td class="center"></td><td class="right"></td></tr></table>');
   await loadPayload(page,'aligned.html',raw);
@@ -11868,10 +11874,16 @@ test('208 中央・右揃え、資料内フォントの切り分け、空欄セ�
     else await doubleClickText(page,selector);
     await dialog.waitFor({state:'visible'});
     assert.equal(await dialog.evaluate(el=>el.classList.contains('inlineEdit')),!!align,selector);
-    if(!align)return;
+    if(!align){
+      assert.equal(await input.evaluate(el=>el.style.textAlign),'',selector);
+      return;
+    }
     assert.equal(await input.evaluate(el=>getComputedStyle(el).textAlign),align,selector);
     const edges=await target.evaluate(el=>{
       const b=el.getBoundingClientRect(),s=getComputedStyle(el);
+      // The shared 14px border wins over the neighboring 8px border.
+      if(el.id==='thick')return [b.left+4+8,b.right-7-24];
+      if(el.id==='blank')return [b.left+7+8,b.right-4-24];
       return [b.left+parseFloat(s.borderLeftWidth)+parseFloat(s.paddingLeft),
         b.right-parseFloat(s.borderRightWidth)-parseFloat(s.paddingRight)];
     });
@@ -11888,10 +11900,15 @@ test('208 中央・右揃え、資料内フォントの切り分け、空欄セ�
     await check('#end','right');await close();
     await check('#left','left');await close();
   }
-  for(const selector of ['#web','#fallback']){
+  for(const selector of ['#web','#fallback','#wrapCenter','#wrapRight']){
     await check(selector,null);await close();
   }
   await field(page,'zoomLevel').selectOption('1');
+  await check('#end','right');await close();
+  await check('#floatRight',null);await close();
+  await check('#cleared','right');await close();
+  await check('#thick','right');await close();
+  await check('#blank','center',true);await close();
   for(const tag of ['th','td'])for(const align of ['left','center','right']){
     await check(tag+'.'+align,align,true);
     assert.equal(await input.inputValue(),'');
