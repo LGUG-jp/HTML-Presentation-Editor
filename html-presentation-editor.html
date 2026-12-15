@@ -392,7 +392,7 @@ dialog h2{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}
 #directTextDialog .dlgActions{margin-top:8px}
 #directTextDialog.inlineEdit{padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
 #directTextDialog.inlineEdit #directTextTitle,#directTextDialog.inlineEdit #directTextHint{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-#directTextDialog.inlineEdit #directTextValue{min-height:0;max-height:none;padding:0 1px;border:1px solid var(--accent);border-radius:2px;resize:none;outline:none;box-shadow:0 0 0 1px var(--accent)}
+#directTextDialog.inlineEdit #directTextValue{min-height:0;max-height:none;padding:0;border:1px solid var(--accent);border-radius:2px;resize:none;outline:none;box-shadow:0 0 0 1px var(--accent)}
 /* Direct editing has no floating command row. The modal fallback retains explicit commands. */
 #directTextDialog.inlineEdit .dlgActions,#directTextDialog.inlineEdit #directTextResize{display:none}
 #directTextDialog.inlineEdit #directTextError:not([hidden]){padding:6px;background:var(--surface);border:1px solid var(--danger-line);border-radius:4px}
@@ -5468,23 +5468,93 @@ SOFTWARE.
     const rect=hit?.rect??textRectAt(node,e);
     return rect?{id,node:hit?.index??null,value:node.data,el,textNode:node,rect}:null;
    }
-   // A compact overlay is appropriate only when the complete text rectangle is
-   // visible, horizontal and not affected by transforms/complex backgrounds.
+   // The host textarea cannot use fonts defined only inside the preview.
+   function usesPreviewFont(family){
+    if(!document.fonts.size)return false;
+    // Computed family lists may contain quoted commas or CSS escapes.
+    // Keep ambiguous lists on the popup path instead of guessing.
+    const normalize=name=>name.trim().replace(/^"([^"]+)"$|^'([^']+)'$/,'$1$2').toLowerCase();
+    const names=family.split(',').map(normalize);
+    const uncertain=name=>!name||/["'\\]/.test(name);
+    if(names.some(uncertain))return true;
+    for(const face of document.fonts){
+     const name=normalize(face.family);
+     if(uncertain(name)||names.includes(name))return true;
+    }
+    return false;
+   }
+   // A left float can narrow a right-aligned line without moving its right edge.
+   // Include floats in preceding subtrees, even when pointer-events is none.
+   function floatOverlapsLine(el,left,right,top,bottom){
+    let root=el;
+    while(root.parentElement&&root!==document.body){
+     const css=getComputedStyle(root);
+     if(css.display==='contents'){root=root.parentElement;continue}
+     if(css.display!=='block'||css.float!=='none'||['absolute','fixed'].includes(css.position)||
+      !['visible','clip'].includes(css.overflowX))break;
+     root=root.parentElement;
+    }
+    if(root===el)return false;
+    const walk=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);
+    walk.currentNode=el;
+    const margin=value=>Math.max(0,parseFloat(value)||0);
+    let remaining=512;
+    for(let node=walk.previousNode();node&&node!==root;node=walk.previousNode()){
+     // Bound work on very large documents; uncertain layouts use the popup.
+     if(--remaining<0)return true;
+     const css=getComputedStyle(node);
+     if(css.float==='none')continue;
+     const r=node.getBoundingClientRect();
+     if(!r.width&&!r.height)continue;
+     if(r.left-margin(css.marginLeft)<right&&r.right+margin(css.marginRight)>left&&
+      r.top-margin(css.marginTop)<bottom&&r.bottom+margin(css.marginBottom)>top)return true;
+    }
+    return false;
+   }
    function inlineTextGeometry(target,bounds){
-    const style=getComputedStyle(target.el),rects=textRects(target.textNode);
-    // Only a single plain text node in a normal block has a reliable remaining line width.
-    // Mixed inline runs must not cover neighboring text; use the safe popup instead.
-    if(target.node!==null||target.el.childNodes.length!==1||
-     !['block','flow-root','list-item','table-cell'].includes(style.display)||
-     style.writingMode!=='horizontal-tb'||style.direction!=='ltr'||!rects.length||
-     !['left','start'].includes(style.textAlign)||style.textTransform!=='none'||
+    const style=getComputedStyle(target.el),empty=!!target.empty;
+    const align=style.textAlign==='start'?'left':style.textAlign==='end'?'right':style.textAlign;
+    if(style.writingMode!=='horizontal-tb'||style.direction!=='ltr'||
+     !['left','right','center'].includes(align)||style.textTransform!=='none'||
      parseFloat(style.textIndent)!==0||style.textShadow!=='none'||style.whiteSpace!=='normal'||
-     /[\t\r\n]| {2,}/.test(target.value)||document.fonts.size||
-     bounds.left<0||bounds.top<0||bounds.right>innerWidth||bounds.bottom>innerHeight)return null;
+     style.fontFamily.length>240||usesPreviewFont(style.fontFamily))return null;
     const box=target.el.getBoundingClientRect();
-    const contentRight=box.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
-    const editWidth=contentRight-bounds.left;
-    if(!Number.isFinite(editWidth)||editWidth<bounds.width-1||editWidth<1||contentRight>innerWidth)return null;
+    // Collapsed borders share the winning edge with the adjacent cell.
+    // The client box already accounts for conflict resolution on each side.
+    const collapsed=style.display==='table-cell'&&style.borderCollapse==='collapse';
+    const innerLeft=box.left+(collapsed?target.el.clientLeft:parseFloat(style.borderLeftWidth));
+    const innerRight=collapsed?innerLeft+target.el.clientWidth:box.right-parseFloat(style.borderRightWidth);
+    const contentLeft=innerLeft+parseFloat(style.paddingLeft);
+    const contentRight=innerRight-parseFloat(style.paddingRight);
+    const lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
+    if(empty){
+     if(!['td','th'].includes(target.el.localName)||style.display!=='table-cell'||!['auto',align].includes(style.textAlignLast)||
+      !['top','middle','bottom'].includes(style.verticalAlign))return null;
+     const innerTop=box.top+(collapsed?target.el.clientTop:parseFloat(style.borderTopWidth));
+     const innerBottom=collapsed?innerTop+target.el.clientHeight:box.bottom-parseFloat(style.borderBottomWidth);
+     const top=innerTop+parseFloat(style.paddingTop);
+     const bottom=innerBottom-parseFloat(style.paddingBottom);
+     if(bottom-top<lineHeight-1)return null;
+     const y=style.verticalAlign==='top'?top:style.verticalAlign==='bottom'?bottom-lineHeight:(top+bottom-lineHeight)/2;
+     bounds=new DOMRect(contentLeft,y,contentRight-contentLeft,lineHeight);
+    }else{
+     const rects=textRects(target.textNode);
+     if(target.node!==null||target.el.childNodes.length!==1||!rects.length||
+      !['block','flow-root','list-item','table-cell'].includes(style.display)||
+      /[\t\r\n]| {2,}/.test(target.value))return null;
+     if(align!=='left'){
+      if(rects.length!==1||style.display==='list-item'||!['auto',align].includes(style.textAlignLast))return null;
+      // Floats and other layout constraints can shift the actual line.
+      const offset=align==='right'?bounds.right-contentRight:(bounds.left+bounds.right-contentLeft-contentRight)/2;
+      const leading=Math.max(0,lineHeight-bounds.height)/2;
+      if(Math.abs(offset)>1||floatOverlapsLine(target.el,contentLeft,contentRight,bounds.top-leading,bounds.bottom+leading))return null;
+     }
+    }
+    const editLeft=empty||align!=='left'?contentLeft:bounds.left;
+    const editWidth=contentRight-editLeft;
+    if(!Number.isFinite(editWidth)||editWidth<1||editLeft<0||contentRight>innerWidth||
+     bounds.left<0||bounds.top<0||bounds.right>innerWidth||bounds.bottom>innerHeight||
+     bounds.left<editLeft-1||bounds.right>contentRight+1)return null;
     let background='';
     for(let el=target.el;el;el=el.parentElement){
      const c=getComputedStyle(el);
@@ -5497,14 +5567,13 @@ SOFTWARE.
      }
      if(el!==target.el&&el!==document.documentElement&&el!==document.body&&(c.overflowX!=='visible'||c.overflowY!=='visible')){
       const b=el.getBoundingClientRect();
-      if(c.overflowX!=='visible'&&(bounds.left<b.left+el.clientLeft||contentRight>b.left+el.clientLeft+el.clientWidth))return null;
+      if(c.overflowX!=='visible'&&(editLeft<b.left+el.clientLeft||contentRight>b.left+el.clientLeft+el.clientWidth))return null;
       if(c.overflowY!=='visible'&&(bounds.top<b.top+el.clientTop||bounds.bottom>b.top+el.clientTop+el.clientHeight))return null;
      }
     }
     if(!/^rgb\(\d+, \d+, \d+\)$/.test(style.color))return null;
-    const lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
-    const caret=document.caretRangeFromPoint?.(target.clickX,target.clickY);
-    return {rect:[bounds.left,bounds.top,bounds.width,bounds.height],editWidth,fontFamily:style.fontFamily.slice(0,240),
+    const caret=empty?null:document.caretRangeFromPoint?.(target.clickX,target.clickY);
+    return {rect:[bounds.left,bounds.top,bounds.width,bounds.height],editLeft,align,editWidth,fontFamily:style.fontFamily,
      weight:style.fontWeight,style:style.fontStyle,color:style.color,background:background||'rgb(255, 255, 255)',
      lineHeight,letterSpacing:parseFloat(style.letterSpacing)||0,
      caret:caret?.startContainer===target.textNode?caret.startOffset:null};
@@ -5514,7 +5583,7 @@ SOFTWARE.
     if(target.empty){
      const {left,top,width,height}=target.rect;
      return {id:target.id,node:null,value:null,rect:[left,top,width,height],clickX,
-      textRect:[left,top,width,height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline:null};
+      textRect:[left,top,width,height],fontSize:parseFloat(getComputedStyle(target.el).fontSize),inline:trustedPreview?null:inlineTextGeometry(target)};
     }
     const range=document.createRange();range.selectNodeContents(target.textNode);
     const {left,top,width,height}=target.rect,bounds=range.getBoundingClientRect();
@@ -7859,20 +7928,27 @@ function applyText(direct){
   if(type!=='focusin'||e.target!==$('stage'))cancelCellEditRequest();
  },true);
  window.addEventListener('blur',()=>{if(cellEditRequest)cancelCellEditRequest()});
- function validateInlineText(d){
+ function validateInlineText(d,empty){
   const v=d.inline;
   if(!v||typeof v!=='object'||!Array.isArray(v.rect)||v.rect.length!==4||
    !v.rect.every(n=>Number.isFinite(n)&&Math.abs(n)<1e7))return null;
   const [x,y,w,h]=v.rect;
   if(w<=0||h<=0||x<0||y<0||x+w>frame.clientWidth+1||y+h>frame.clientHeight+1||
-   !Number.isFinite(v.editWidth)||v.editWidth<w-1||x+v.editWidth>frame.clientWidth+1||
-   d.clickX<x-1||d.clickX>x+w+1||!Number.isFinite(v.lineHeight)||v.lineHeight<=0||v.lineHeight>1000||
+   !['left','center','right'].includes(v.align)||!Number.isFinite(v.editLeft)||v.editLeft<0||v.editLeft>x+1||
+   !Number.isFinite(v.editWidth)||v.editWidth<1||v.editLeft+v.editWidth<x+w-1||v.editLeft+v.editWidth>frame.clientWidth+1||
+   !Number.isFinite(v.lineHeight)||v.lineHeight<=0||v.lineHeight>1000||
    !Number.isFinite(v.letterSpacing)||Math.abs(v.letterSpacing)>100||
    typeof v.fontFamily!=='string'||v.fontFamily.length>240||!CSS.supports('font-family',v.fontFamily)||
    !/^(?:[1-9]\d{0,2}|1000|normal|bold)$/.test(v.weight)||!['normal','italic','oblique'].includes(v.style)||
    ![v.color,v.background].every(c=>typeof c==='string'&&/^rgb\(\d+, \d+, \d+\)$/.test(c)&&CSS.supports('color',c)))return null;
-  return {rect:[x,y,w,h],editWidth:v.editWidth,fontFamily:v.fontFamily,weight:v.weight,style:v.style,color:v.color,background:v.background,
-   lineHeight:v.lineHeight,letterSpacing:v.letterSpacing,caret:Number.isInteger(v.caret)&&v.caret>=0&&v.caret<=d.value.length?v.caret:null};
+  if(empty){
+   // Padding clicks are valid on a verified empty cell. The input must stay inside it.
+   const [left,top,width,height]=d.rect;
+   if(d.value!==null||x<left-1||y<top-1||x+w>left+width+1||y+h>top+height+1||
+    v.editLeft!==x||v.editWidth!==w)return null;
+  }else if(d.clickX<x-1||d.clickX>x+w+1)return null;
+  return {rect:[x,y,w,h],editLeft:v.editLeft,align:v.align,editWidth:v.editWidth,fontFamily:v.fontFamily,weight:v.weight,style:v.style,color:v.color,background:v.background,
+   lineHeight:v.lineHeight,letterSpacing:v.letterSpacing,caret:!empty&&Number.isInteger(v.caret)&&v.caret>=0&&v.caret<=d.value.length?v.caret:null};
  }
  function growInlineText(){
   if(!directEdit?.inlineActive)return;
@@ -7914,14 +7990,17 @@ function applyText(direct){
   const inline=directEdit.inline;
   directEdit.inlineActive=false;
   if(inline&&!directEdit.reflowed&&!directEdit.forcePopup){
-   const [ix,iy,,ih]=inline.rect,x=fr.left+ix*sx-1,y=fr.top+iy*sy-1;
+   const [,iy,,ih]=inline.rect,x=fr.left+inline.editLeft*sx-1;
+   // Center the single-line text in the original line box when it has extra leading.
+   const leading=inline.align==='left'?0:Math.max(0,inline.lineHeight-ih)/2;
+   const y=fr.top+(iy-leading)*sy-1;
    const w=inline.editWidth*sx+2,h=Math.max(12,ih*sy+2,inline.lineHeight*sy+2);
    if(x>=8&&y>=8&&w>=32&&x+w<=vw-8&&y+h<=vh-8&&h<=200){
     directEdit.inlineActive=true;directEdit.inlineHeight=h;
     directDialog.classList.add('inlineEdit');
     Object.assign(directDialog.style,{left:x+'px',top:y+'px',width:w+'px'});
     Object.assign(directValue.style,{width:w+'px',fontSize:clamp(directEdit.fontSize*sx,6,300)+'px',
-     fontFamily:inline.fontFamily,fontWeight:inline.weight,fontStyle:inline.style,color:inline.color,
+     textAlign:inline.align,fontFamily:inline.fontFamily,fontWeight:inline.weight,fontStyle:inline.style,color:inline.color,
      backgroundColor:inline.background,lineHeight:inline.lineHeight*sy+'px',letterSpacing:inline.letterSpacing*sx+'px'});
     growInlineText();
     return;
@@ -7997,7 +8076,7 @@ function applyText(direct){
   }catch(err){$('status').textContent=err.message;return}
   resetCodeSchedule();cancelResize();autoFit=null;
   directEdit={target:selected,before:source,session,revision:activePreviewRevision(),trusted,loadEpoch,clickX,textRect,fontSize:d.fontSize,
-   frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false,inline:trusted||empty||emptyText?null:validateInlineText(d),inlineActive:false,empty,emptyText};
+   frameWidth:frame.clientWidth,frameHeight:frame.clientHeight,reflowed:false,inline:trusted||emptyText?null:validateInlineText(d,empty),inlineActive:false,empty,emptyText};
   directComposing=directImeEscape=false;directOutside=null;
   directValue.value=normalizeText(emptyText?(selected.emptyTextValue??''):(selected.old??''));directNotice('');
   $('directTextHint').textContent=(selected.kind==='fragment'?'選択した文字部分だけを変更します。':'確定するまで資料は変わりません。')+' 枠外クリックまたはCtrl+Enterで確定、Escで取消。'+(cellNavigationPlan(1)?' Tab／Shift+Tabで前後のセルへ。':'');
